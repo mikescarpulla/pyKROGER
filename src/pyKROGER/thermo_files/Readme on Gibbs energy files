@@ -1,0 +1,1 @@
+The names of these files were established as G0_XXX originally, but technically we compute G = G0(T) + kBT * (logarithmic pressure and mole fraction terms).  Thus we will change the filesnames to be G_XXX eventually to precisely state the quantity computed.  
