@@ -1,0 +1,229 @@
+import os
+import numpy as np
+from scipy.io import loadmat
+from datetime import datetime
+import tkinter as tk
+from tkinter import filedialog
+import global_data
+
+# Reference the conditions and defects structure to the global database
+conditions = global_data.conditions
+defects = global_data.defects
+
+#%% Set Physical Constants
+conditions["q"] = 1.602176565e-19 # elementary charge
+conditions["h"] = 6.62606957e-34 # Plancks constant
+conditions['kB'] = 8.6173324e-5 # Boltzmanns constant
+conditions["mo"] = 9.1093837e-31 # rest mass of electron 
+
+#%% Set problem definition and calculation details
+# Future improvement - make this into a modular ingestion where you can
+# mix and match different subsets of all the defects and it will number
+# the charge states automatically.
+
+#%% Select the .mat file database of defect properties and load it
+# Note: Defects and charge states listed down, one row per. Elements
+# listed as columns in variables like defects.cs_dm. These conventions must
+# be obeyed so that the matrix and vector multiplications used in calculations
+# work out correctly - e.g., when mu vectors and dm vectors are multiplied to
+# get formation energies for each defect.
+
+conditions["defect_db_fname"] = None
+conditions["defect_db_pname"] = None
+
+from mat_file_to_python_dict import mat_file_to_python_dict
+
+if conditions['defect_db_fname'] is None or not isinstance(conditions['defect_db_fname'], str):
+    # If the user doesn't pick one, set it manually here
+    # conditions['defect_db_fname'] = 'Ga2O3_Varley_all_defects_new_072924.mat'
+    conditions['defect_db_fname'] = 'Ga2O3_Varley_all_defects_new_092724.mat'
+
+# You need to make sure the defects file is saved and present in the path the defect_db_pname saves
+if conditions['defect_db_pname'] is None or not isinstance(conditions['defect_db_pname'], str):
+    conditions['defect_db_pname'] = os.getcwd() + os.sep  # Get current working directory and ensure separator
+
+# Load the .mat file
+mat_filepath = os.path.join(conditions['defect_db_pname'], conditions['defect_db_fname'])
+defects.update(mat_file_to_python_dict(mat_filepath)) # creating/updating the global defects structure with data from a .mat file
+
+defect_db_name_root = conditions['defect_db_fname'][:conditions['defect_db_fname'].rfind('.')]  # Strip extension from filename
+
+if len(defects.keys()) < 18:
+    raise ValueError('Defects database file seems to be missing some required parts - carefully check it and try again')
+
+###########################################################
+#Here is a place you can on the fly modify any values in the saved
+# database - for example to check the sensitivity of results on formation
+# energies
+'''
+# %%%%%%%%%%%%%%%%%% Manually increase dHo for Vga and complexes - numbers based on Varley 031424 database
+for ii in list(range(38, 244)) + list(range(252, 560)) + list(range(568, 606)) + list(range(632, 676)):
+    # conditions['defects']['cs_dHo'][ii] = conditions['defects']['cs_dHo'][ii] + 0.5
+    conditions['defects']['cs_dHo'][ii] = conditions['defects']['cs_dHo'][ii] - 0.5
+    # conditions['defects']['cs_dHo'][ii] = conditions['defects']['cs_dHo'][ii] - 1
+
+# %%%%% choose folder and base filename to save calculation run outputs
+save_fname_root = input("Enter the filename for saving results (or press Enter to use default): ")
+
+if not save_fname_root:
+    save_fname_root = conditions['defect_db_fname'].split('.')[0] + '_' + datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    conditions['save_pname'] = conditions['defect_db_pname']  # Default to defect database directory
+elif save_fname_root[-4] == '.':
+    save_fname_root = save_fname_root[:-4]  # Strip file extension if present
+    conditions['save_pname'] = conditions['defect_db_pname']  # Default to defect database directory
+
+conditions['conditions_save_fname'] = save_fname_root + '_calculation_conditions'
+conditions['equilib_save_fname'] = save_fname_root + '_equilib_dark_sol'
+conditions['fullquench_save_fname'] = save_fname_root + '_fullquench_dark_sol'
+conditions['elements_save_fname'] = save_fname_root + '_element_totals'
+conditions['grouping_save_fname'] = save_fname_root + '_grouped_defects'
+
+# Cleanup temporary variables
+del save_fname_root
+'''
+################################
+import tkinter as tk
+from tkinter import filedialog
+
+# Initialize Tkinter and hide the root window
+root = tk.Tk()
+root.withdraw()  # Hide main window
+
+# Open a file save dialog (equivalent to MATLAB uiputfile)
+save_filepath = filedialog.asksaveasfilename(title="Select or type the filename and location for saving results")
+
+if save_filepath:  # If user selects a file
+    conditions['save_pname'], save_fname_root = os.path.split(save_filepath)  # Split into folder and filename
+else:  # If user cancels, use defaults
+    save_fname_root = conditions['defect_db_fname'].split('.')[0] + '_' + datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+    conditions['save_pname'] = conditions['defect_db_pname']  # Default to defect database directory
+
+# Ensure filename has no extension issues
+if save_fname_root[-4] == '.':
+    save_fname_root = save_fname_root[:-4]  # Strip file extension if present
+
+# Assign calculated filenames
+conditions['conditions_save_fname'] = save_fname_root + '_calculation_conditions'
+conditions['equilib_save_fname'] = save_fname_root + '_equilib_dark_sol'
+conditions['fullquench_save_fname'] = save_fname_root + '_fullquench_dark_sol'
+conditions['elements_save_fname'] = save_fname_root + '_element_totals'
+conditions['grouping_save_fname'] = save_fname_root + '_grouped_defects'
+
+
+# %% Calc and Display Options  %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+conditions['plot_log10_min'] = 12  # Threshold for plotting
+conditions['plot_log10_max'] = 20  # Upper bound for plots
+
+# Save to file options
+conditions['save_min'] = 1e12  # Minimum threshold for saving defects
+
+#conditions['stoich_flag'] = 'CdTe' # for CdTe calculations
+conditions['stoich_flag'] = 'Ga2O3' # for Ga2O3 calculations
+
+# Save all the defects and chargestates or just the ones
+# conditions['save_files_flag'] = 'All' # Save all
+conditions['save_files_flag'] = 'Sig_Only'  # Save only significant defects
+
+# conditions['defect_group_flag'] = 'on'
+conditions['defect_group_flag'] = 'Off'
+if conditions['defect_group_flag'] == 'On':
+    conditions['defect_grouping_fname'] = 'Ga2O3_grouping_defects.mat'
+    conditions['defect_grouping_pname'] = os.getcwd() + os.sep
+
+# Statistical mechanics options
+    # Turn on Fermi-Dirac stats for bands or use Boltzmann stats
+# conditions['Boltz_or_FD_flag'] = 'Boltz'
+conditions['Boltz_or_FD_flag'] = 'FD'
+    # Turn on or off site blocking statistics
+#conditions['site_blocking_flag'] = 'On_Infinite'
+#conditions['site_blocking_flag'] = 'On_Finite'
+conditions['site_blocking_flag'] = 'Off'
+    # Turn on or off vibrational entropy. Add 3kB per added atom, remove that for removed atoms.
+    #  G = H-TS so interstiitals should decrease G while vacacnies add it
+#conditions['vib_ent_flag'] = '3kB'
+conditions['vib_ent_flag'] = 'Quantum'
+#conditions['vib_ent_flag'] = 'Off'
+    # Turn on or off T dependent parameters
+conditions['T_dep_bands_flag'] = 'On'
+#conditions['T_dep_bands_flag'] = 'Off'
+
+# Self-trapped holes (STH) options
+    # Give relaxation energy for the STH
+#conditions['sth_flag'] = 0 # Turns off the STH
+conditions['sth_flag'] = 1  # Turns on the STH
+conditions['E_relax_sth1'] = 0.52 # Relaxation energy for STH1's
+conditions['E_relax_sth2'] = 0.53 # Relaxation energy for STH2's
+
+# Matrix chemical potential handling
+#conditions['T_dep_matrix_mu_flag'] = 'Off' # Traditional way for most DFT papers = constant value vs. T
+conditions['T_dep_matrix_mu_flag'] = 'On' # using actual thermochemistry
+
+# Fixed defect concentration handling - Either a constant value 
+#   for all T or different values vs T
+#conditions['T_dep_fixed_defect_flag'] = 'On' 
+conditions['T_dep_fixed_defect_flag'] = 'Off'
+
+#  Interstitial equilibrium handling - paraequilibrium is when we assume that some of the defects like
+#    interstitials will equilibrate like electrons in quenching.
+#conditions['interstitial_equilibrate_at_Tquench_flag'] = 'On'
+#conditions['interstitial_equilibrate_at_Tquench_flag'] = 'Off'
+
+# EF and chemical potential guess options - user can provide guesses for EF or Ef_mu_vec for each T_equilibrium that override automatic
+#   searching for grid searches.  For particleswarm, this guess is just added to the population of particles.   
+#conditions['Ef_mu_guesses_supplied_flag'] = 'On'
+conditions['Ef_mu_guesses_supplied_flag'] = 'Off'
+# conditions["Ef_mu_guesses"] = []  # This creates the variable, but the user needs to put the right values into it at some point below.
+# conditions["Ef_mu_guesses"] = np.ones((11, 1)) * np.array([1, -2])  # Guesses for [Ef, mufixed1, mufixed2, ...] (one row per temperature)
+
+# adjust how fine the steps are for brute force search over Ef for quenching.  spacing = kBT/this.  kBT/2 is too coarse a lot of the time
+conditions['fullquench_EF_search_step_divisor'] = 5 
+
+# Optimization method selection - choose the method of optimization used for finding solutions when elements are constrained - case 3 and 4
+conditions['search_method_flag'] = 'particleswarm_pattern_simplex'
+#conditions['search_method_flag'] = 'grid_fminsearch'
+#conditions['search_method_flag'] = 'particleswarm_pattern'
+
+
+# %% Set options for fminsearch for fixing elements concentrations %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+# Check which search method flag is selected
+if conditions["search_method_flag"] == "grid_fminsearch":
+    
+    # Quicker set
+    conditions["fixed_elements_fmin_MaxFunEvals"] = int(1e5)
+    conditions["fixed_elements_fmin_MaxIter"] = int(1e5)
+    conditions["fixed_elements_fmin_TolX"] = 1e-4
+    conditions["fixed_elements_fmin_TolFun"] = 1e-4
+
+    # Finer set (Uncomment to use)
+    # conditions["fixed_elements_fmin_MaxFunEvals"] = int(1e6)
+    # conditions["fixed_elements_fmin_MaxIter"] = int(1e6)
+    # conditions["fixed_elements_fmin_TolX"] = 1e-5
+    # conditions["fixed_elements_fmin_TolFun"] = 1e-5
+
+elif conditions["search_method_flag"] in ["particleswarm_pattern", "particleswarm_pattern_simplex"]:
+    
+    # These control particle swarm search. Assumption: the list of T's
+    # goes from high to low. For the first T, we do a more exhaustive
+    # search for the solution. Then, for temperatures 2-end, we start out swarm2 
+    # at the prior solution and search within a band a few kBT wide.
+
+    conditions["fixed_elements_swarm_iterlimit_base"] = 20
+    conditions["fixed_elements_swarm_stall_lim"] = 15
+    conditions["fixed_elements_swarm_display_int"] = 5
+    conditions["fixed_elements_swarm1_fine_factor"] = 3
+    conditions["fixed_elements_swarm1_min_size"] = 350
+    conditions["fixed_elements_swarm1_max_size"] = 15000  # 15000 seems to be OK upper limit on a laptop, 20000 is slow
+    conditions["fixed_elements_swarm1_ObjectiveLimit"] = 1e10  # Quit if the best value is better than this
+
+    conditions["fixed_elements_swarm2_fine_factor"] = 3
+    conditions["fixed_elements_swarm2_search_band_kB"] = 2  # We take the solution from the prior temperature and search within a band +/- this*kB for the next one
+    conditions["fixed_elements_swarm2_min_size"] = 300
+    conditions["fixed_elements_swarm2_max_size"] = 15000
+    conditions["fixed_elements_swarm2_ObjectiveLimit"] = 1e8
+
+    if conditions["search_method_flag"] == "particleswarm_pattern_simplex":
+        # These are for the final fminsearch after particleswarm is done.
+        conditions["fixed_elements_fmin_MaxFunEvals"] = int(1e4)
+        conditions["fixed_elements_fmin_MaxIter"] = 7500
+        conditions["fixed_elements_fmin_TolX"] = 1e-5
+        conditions["fixed_elements_fmin_TolFun"] = 1e-5
