@@ -31,7 +31,7 @@ folder that git ignores:
 
 ```
 pyKROGER/
-  G_thermo_local/        <- put G0_O2_gv.py, G0_Ga2O3_ls.py, ... here (ignored by git)
+  G_thermo_local/        <- put G_O2_gv.py, G_Ga2O3_ls.py, ... here (ignored by git)
   src/pykroger/...
 ```
 
@@ -43,7 +43,15 @@ Each substance is one Python file defining one function of the same name,
 `G0_<substance>.py` or `G_<substance>.py`, with the signature of the MATLAB
 files: `G(T, P_tot, X_i, P_units)` in eV per formula unit.  The `.gitignore`
 excludes `G_thermo_local/`, `G_thermo_files/`, `G0_*.py` and `G_*.py` so
-that they cannot be committed by accident.
+that they cannot be committed by accident.  If a folder holds both forms for
+a substance, the `G_` file is used.
+
+To make the Python files from your MATLAB `G_*.m` files:
+
+```
+python tools/convert_matlab_G_functions.py path/to/G_thermo_files G_thermo_local
+python tools/convert_matlab_G_functions.py path/to/G_thermo_files G_thermo_local --check   # compare with Octave
+```
 
 Calculations with T-independent chemical potentials (e.g. the CdTe default
 problem) need no G functions; tests that need them are skipped when none are

@@ -12,7 +12,9 @@ in either naming convention::
     G_O2_gv.py   ->  def G_O2_gv(T, P_tot, X_i, P_units): ...
 
 returning G in eV per formula unit (``_ls`` condensed phases, ``_gv``
-gas/vapor), as the MATLAB files G_<substance>.m of KROGER.
+gas/vapor), as the MATLAB files G_<substance>.m of KROGER.  When a folder
+holds both, the G_ file (the form tools/convert_matlab_G_functions.py
+writes from the MATLAB originals) is used.
 
 Search order for the folder:
   1. the ``folder`` argument of :func:`G_function`, or folders added with
@@ -86,7 +88,7 @@ def G_function(name, folder=None):
         return _cache[key]
     folders = G_thermo_folders(folder)
     for directory in folders:
-        for function_name in ('G0_' + species, 'G_' + species):
+        for function_name in ('G_' + species, 'G0_' + species):
             path = os.path.join(directory, function_name + '.py')
             if os.path.isfile(path):
                 spec = importlib.util.spec_from_file_location('pykroger_G_' + species, path)
@@ -99,7 +101,7 @@ def G_function(name, folder=None):
                 return function
     searched = '\n  '.join(folders) if folders else '(no folder found)'
     raise FileNotFoundError(
-        f'G function for {species} not found (looked for G0_{species}.py and G_{species}.py in:\n  {searched}\n'
+        f'G function for {species} not found (looked for G_{species}.py and G0_{species}.py in:\n  {searched}\n'
         'The G thermochemistry functions are copyrighted and not distributed with pyKROGER: put them in a '
         'local folder named G_thermo_local (see the README), or set PYKROGER_G_THERMO_DIR.')
 
