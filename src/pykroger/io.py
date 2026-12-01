@@ -34,7 +34,10 @@ _MATRIX_FIELDS = {
 
 # 1-based index fields of KROGER databases: name -> value meaning "none" in MATLAB
 _DEFECT_INDEX_FIELDS = {'cs_ID': None, 'cs_indices_lo': None, 'cs_indices_hi': None,
-                        'cs_diffusion_mediator_index': 0}
+                        'cs_diffusion_mediator_index': 0,
+                        # aliases in older kinetic databases
+                        'cs_defect_ID': None, 'defects_cs_lo': None, 'defects_cs_hi': None,
+                        'defect_cs_lo': None, 'defect_cs_hi': None}
 _RXN_INDEX_FIELDS = {'reactants': 0, 'products': 0}
 
 FORMAT_TAG = 'pyKROGER JSON 1'
@@ -293,13 +296,22 @@ def load_defects(path):
     return defects
 
 
+# older KROGER field names -> current names (as workflow_helpers/convert_defects_db_to_current_names.m)
+_OLD_DEFECT_FIELD_NAMES = {'chargestate_names': 'cs_names', 'num_chargestates': 'num_cs', 'cs_charge': 'cs_q',
+                           'cs_dHo': 'cs_Eform', 'defect_num_chargestates_per': 'defect_num_cs_per',
+                           'elementnames': 'element_names', 'numelements': 'num_elements',
+                           'cs_prefactor': 'cs_tot_prefactor'}
+
+
 def _normalize_defects(defects):
-    """Shapes and counts of a raw MATLAB defect database."""
+    """Current field names, shapes and counts of a raw MATLAB defect database."""
+    for old, new in _OLD_DEFECT_FIELD_NAMES.items():
+        if old in defects and new not in defects:
+            defects[new] = defects.pop(old)
     for field in ('num_cs', 'num_defects', 'num_elements'):
         if field in defects:
             defects[field] = int(defects[field])
-    for field in ('cs_names', 'defect_names', 'element_names', 'mu_names', 'mu_names_with_units', 'site_names',
-                  'chargestate_names', 'elementnames'):
+    for field in ('cs_names', 'defect_names', 'element_names', 'mu_names', 'mu_names_with_units', 'site_names'):
         if field in defects and isinstance(defects[field], str):
             defects[field] = [defects[field]]
     if 'cs_formation_vibrational_entropy' in defects:
@@ -307,6 +319,11 @@ def _normalize_defects(defects):
         defects['cs_formation_vibrational_entropy'] = [None if t is None or (isinstance(t, str) and t == '') or
                                                        (isinstance(t, np.ndarray) and t.size == 0)
                                                        else np.atleast_2d(np.asarray(t, dtype=float)) for t in tables]
+    if 'cs_Do' in defects and 'cs_ID' in defects and 'num_defects' in defects:
+        for field in ('cs_Do', 'cs_Emigration'):
+            values = np.atleast_1d(np.asarray(defects.get(field, []), dtype=float))
+            if values.size == defects['num_defects'] and values.size != np.size(defects['cs_ID']):
+                defects[field] = values[np.asarray(defects['cs_ID'], dtype=int) - 1]
     return defects
 
 

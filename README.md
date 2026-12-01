@@ -1,2 +1,97 @@
 # pyKROGER
-Python version of KROGER (originally written in MATLAB and available [here](https://github.com/mikescarpulla/kroger))
+
+Python version of **KROGER**, the defect-concentration program of Mike
+Scarpulla's group (University of Utah).  The MATLAB original is at
+[github.com/mikescarpulla/KROGER](https://github.com/mikescarpulla/KROGER).
+
+pyKROGER 2 is a port of the current MATLAB code (KROGER.EQ, KROGER.FQ, the
+loops and the material set-ups; the kinetic codes KROGER.DK, KROGER.SQ and
+KROGER.D3RP1D and the GUIs follow in later stages, see
+[docs/PORTING_STATUS.md](docs/PORTING_STATUS.md)).  Its results are checked
+against the MATLAB code: the tests compare with results of the MATLAB
+functions run in Octave/MATLAB (`tests/reference`, made by
+`tools/make_reference.py`) and repeat the self-checks of the KROGER examples.
+The first Python port (v1) is kept in `legacy/`.
+
+## Install
+
+```
+pip install -e .            # numpy, scipy, matplotlib
+pip install -e .[mat,test]  # also mat-io (reads KROGER .mat databases) and pytest
+```
+
+Python 3.9 or newer.
+
+## The G thermochemistry functions
+
+The Gibbs energies of the pure substances (`G_O2_gv`, `G_Ga2O3_ls`, ...) hold
+copyrighted thermochemical data.  They may be used internally but **must not
+be redistributed**, so they are not in this repository.  Keep them in a local
+folder that git ignores:
+
+```
+pyKROGER/
+  G_thermo_local/        <- put G0_O2_gv.py, G0_Ga2O3_ls.py, ... here (ignored by git)
+  src/pykroger/...
+```
+
+pyKROGER looks for them, in this order, in folders given with
+`pykroger.thermo.set_G_thermo_folder(...)`, in the folders of the environment
+variable `PYKROGER_G_THERMO_DIR`, in `G_thermo_local` or `G_thermo_files` in
+the current folder or any folder above it, and in `~/.pykroger/G_thermo`.
+Each substance is one Python file defining one function of the same name,
+`G0_<substance>.py` or `G_<substance>.py`, with the signature of the MATLAB
+files: `G(T, P_tot, X_i, P_units)` in eV per formula unit.  The `.gitignore`
+excludes `G_thermo_local/`, `G_thermo_files/`, `G0_*.py` and `G_*.py` so
+that they cannot be committed by accident.
+
+Calculations with T-independent chemical potentials (e.g. the CdTe default
+problem) need no G functions; tests that need them are skipped when none are
+found.
+
+## Quick start
+
+```python
+import numpy as np
+import pykroger
+from pykroger.materials import ga2o3
+
+conditions, defects = ga2o3.default_conditions(np.arange(2100, 499, -200))  # Ga2O3 in O2 at 1 atm
+equilibrium = pykroger.EQ(conditions, defects)          # KROGER.EQ
+quench = pykroger.FQ(equilibrium, conditions, defects)  # KROGER.FQ
+print(equilibrium.EFn, quench.n)
+```
+
+`conditions` and `defects` are `pykroger.Struct`s: dicts whose keys are also
+attributes, holding the same fields as the MATLAB structs.  Copy one with
+`c = conditions.copy()` before changing it (assignment does not copy in
+Python).
+
+Differences from MATLAB:
+
+* **Indices are 0-based**: `cs_ID`, `cs_indices_lo`, `cs_indices_hi` (still
+  inclusive), `indices_of_fixed_elements`, `host_element_sites`,
+  `carrier_site_index`, defect numbers in groupings (padded with -1), loop
+  item numbers and dimensions.  The database loader converts the MATLAB files.
+* Vectors are 1-D numpy arrays (no row/column distinction); per-temperature
+  tables are `num_T x num_items`.
+* Databases: `pykroger.load_defects` reads KROGER `.mat` files directly
+  (MATLAB string arrays need `mat-io`) and the JSON copies of the KROGER
+  databases in `src/pykroger/data` (a bare file name is enough:
+  `load_defects('Ga2O3_Varley_all_defects_new_092724.json')`).
+* Results are saved as pyKROGER JSON (or `.mat` with `pykroger.io.save_mat`).
+* The legacy global searches for fixed element totals ('particleswarm_*',
+  'grid_fminsearch') use SciPy stand-ins; the default Newton solver is the
+  same as in MATLAB.
+
+## Examples and tests
+
+`examples/` holds Python versions of the KROGER examples (`E01_...py`,
+...) and a complete Ga2O3 equilibrium/quench workflow
+(`ga2o3_equilibrium_and_quench.py`).  Run the tests with `pytest`.  The
+correspondence of MATLAB files and Python functions is in
+[docs/MATLAB_to_Python.md](docs/MATLAB_to_Python.md).
+
+## License
+
+GPL-3.0 (see LICENSE).

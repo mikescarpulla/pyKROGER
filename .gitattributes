@@ -1,2 +1,3 @@
-# Auto detect text files and perform LF normalization
 * text=auto
+# MATLAB code: Windows line endings
+*.m text eol=crlf
