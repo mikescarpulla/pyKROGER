@@ -1,0 +1,149 @@
+"""Initial state of KROGER.D3RP1D: the bulk (0D) state and the t = 0 profile.
+
+MATLAB: D3RP/D3RP_initial_bulk.m, D3RP_initial_profile.m.
+"""
+
+import numpy as np
+import scipy.sparse as sparse
+import scipy.sparse.linalg as sparse_linalg
+
+from ..functions import resolve
+from ..kinetics.equilibrium import kinetic_equilibrium, kinetic_fullquench
+from ..kinetics.network import kinetic_network, kinetic_qe_concentrations
+from ..struct import Struct
+
+
+def _family_totals(model, c):
+    return np.array([np.sum(c[members]) for members in model.fam_members])
+
+
+def _fixed_elements(conditions, defects):
+    names = list(defects.element_names)
+    fixed_el = [names.index(name) for name in conditions.get('fixed_element_names', [])]
+    fixed_tot = np.asarray(conditions.get('fixed_element_concs', []), dtype=float).ravel()
+    return fixed_el, fixed_tot
+
+
+def _initial_mu(defects, conditions, T, fixed_el):
+    """conditions.init_mu (num_elements, eV; -inf = absent) sets the initial
+    chemical potentials directly; otherwise they come from the ambient
+    function at ambient_init (elements it does not set are absent)."""
+    if 'init_mu' in conditions:
+        mu = np.array(conditions.init_mu, dtype=float).ravel()
+        mu[fixed_el] = np.nan
+        return mu
+    ambient_mu = resolve(conditions.ambient_mu_function)
+    mu = np.array(ambient_mu(T, conditions.ambient_init, conditions, defects), dtype=float).reshape(int(defects.num_elements))
+    mu[np.isnan(mu)] = -np.inf
+    mu[fixed_el] = np.nan
+    return mu
+
+
+def initial_bulk(model, conditions, defects, rxns, T, init_mode):
+    """Bulk (0D) state of the material at temperature T, for the model built at the same T.
+
+    init_mode:
+      'equilibrium' : full equilibrium at T with the ambient conditions.ambient_init
+      'fullquench'  : full equilibrium at conditions.T_init and ambient_init,
+                      defect family totals frozen, chargestates and carriers
+                      re-equilibrated at T (KROGER full quench)
+      'user'        : family totals from conditions.init_user_cbulk (Ns),
+                      chargestates and carriers equilibrated at T
+    Elements in conditions.fixed_element_names have fixed totals
+    conditions.fixed_element_concs.  Returns (cbulk, E_ref, c_T_init): the
+    concentrations (Ns), the Fermi level (eV) and, for 'fullquench', the
+    equilibrium concentrations at T_init (else None).
+    """
+    fixed_el, fixed_tot = _fixed_elements(conditions, defects)
+    c_T_init = None
+    if init_mode == 'equilibrium':
+        mu = _initial_mu(defects, conditions, T, fixed_el)
+        eq = kinetic_equilibrium(model, conditions, T, mu, fixed_el, fixed_tot)
+        return eq.c, eq.EF, c_T_init
+    if init_mode == 'fullquench':
+        model_init = kinetic_network(defects, conditions, conditions.T_init, rxns)
+        mu = _initial_mu(defects, conditions, conditions.T_init, fixed_el)
+        eq_init = kinetic_equilibrium(model_init, conditions, conditions.T_init, mu, fixed_el, fixed_tot)
+        fq = kinetic_fullquench(model, conditions, T, _family_totals(model, eq_init.c))
+        return fq.c, fq.EF, eq_init.c
+    if init_mode == 'user':
+        user = np.asarray(conditions.init_user_cbulk, dtype=float).ravel()
+        fq = kinetic_fullquench(model, conditions, T, _family_totals(model, user))
+        return fq.c, fq.EF, c_T_init
+    raise ValueError('init_mode must be equilibrium, fullquench, or user')
+
+
+def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR):
+    """Initial state at t = 0 for the isothermal anneal.
+
+    Every defect family keeps its (uniform) bulk total, but its chargestates,
+    the carriers and the STH are put in electronic quasi-equilibrium with a
+    flat electron electrochemical potential E_ref, and Poisson's equation is
+    solved for the resulting band bending (surface Fermi level pinned at the
+    values in bcL/bcR).  Surface (Dirichlet) species are then set to their
+    surface values.  Returns (Y0, info): Y0 (nv x J), row 0 = psi/kBT, rows
+    1.. = ln(c).  With conditions.init_mode = 'user', conditions.init_user_C
+    (Ns x J) gives the family totals profile instead of a uniform bulk.
+    """
+    T = conditions.T_anneal
+    kT = conditions.kB * T
+    J = mesh.J
+    Cfam = np.repeat(_family_totals(model, cbulk)[:, None], J, axis=1)
+    if conditions.init_mode == 'user':
+        user = np.asarray(conditions.init_user_C, dtype=float)
+        for f, members in enumerate(model.fam_members):
+            Cfam[f, :] = user[members, :].sum(axis=0)
+
+    eps_kT = conditions.eps_r * conditions.eps0 * kT
+    h = mesh.h
+    volume = mesh.V
+    e = conditions.q
+    phi = np.zeros(J)
+    phi[0] = bcL.phi
+    has_right = not mesh.symmetric
+    if has_right:
+        phi[J - 1] = bcR.phi
+    dirichlet = np.zeros(J, dtype=bool)
+    dirichlet[0] = True
+    dirichlet[J - 1] = has_right
+    step_max = np.inf
+    for it in range(1, 401):
+        EF_local = E_ref + kT * phi
+        c, dc = kinetic_qe_concentrations(model, conditions, T, EF_local, Cfam)
+        rho = model.q @ c
+        drho = (model.q @ dc) * kT
+        dphi = phi[1:] - phi[:-1]
+        F = np.zeros(J)
+        F[:-1] -= eps_kT * dphi / h
+        F[1:] += eps_kT * dphi / h
+        F -= e * volume * rho
+        diagonal = np.zeros(J)
+        diagonal[:-1] += eps_kT / h
+        diagonal[1:] += eps_kT / h
+        diagonal -= e * volume * drho
+        lower = -eps_kT / h
+        upper = -eps_kT / h
+        F[dirichlet] = 0
+        diagonal[dirichlet] = 1
+        if dirichlet[0]:
+            upper[0] = 0
+        if dirichlet[J - 1]:
+            lower[J - 2] = 0
+        A = sparse.diags([lower, diagonal, upper], [-1, 0, 1], shape=(J, J), format='csc')
+        step = -sparse_linalg.spsolve(A, F)
+        step_max = np.max(np.abs(step))
+        damping = min(1, 5 / max(step_max, 1e-300))
+        phi = phi + damping * step
+        if step_max < 1e-10:
+            break
+    info = Struct(qe_iterations=it, qe_final_step=step_max)
+    EF_local = E_ref + kT * phi
+    c = kinetic_qe_concentrations(model, conditions, T, EF_local, Cfam)[0]
+    dirichlet_left = bcL.type == 1
+    c[dirichlet_left, 0] = bcL.c[dirichlet_left]
+    if has_right:
+        dirichlet_right = bcR.type == 1
+        c[dirichlet_right, J - 1] = bcR.c[dirichlet_right]
+    c = np.maximum(c, 1e-200)
+    Y0 = np.vstack([phi, np.log(c)])
+    return Y0, info

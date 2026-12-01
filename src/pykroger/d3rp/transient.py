@@ -1,0 +1,531 @@
+"""Isothermal time integration of KROGER.D3RP1D.
+
+MATLAB: D3RP/D3RP_transient.m.
+
+ - variable-step BDF2 (BDF1 for the first step, after a mesh change, or
+   after repeated Newton failures)
+ - damped (chord) Newton iterations on (psi/kBT, ln c) with a sparse LU
+ - local error control on ln(c) (weighted by c/(c+atol)) and psi/kBT using
+   the predictor-corrector difference
+ - output stored exactly at conditions.t_out
+ - surface growth: for the element conditions.growth_element (e.g. Ga in
+   Ga2O3) the net flux into each surface is accumulated; those atoms form
+   new crystal with the ambient, so the surface advances by dN/n with
+   n = sum(conditions.num_sites[conditions.growth_element_sites]).  With
+   conditions.surface_growth_flag = 'On' surface nodes are added (in
+   equilibrium with the ambient) or removed (keeping their non-exchanging
+   species) as the surface moves.
+"""
+
+import time
+import warnings
+
+import numpy as np
+import scipy.sparse as sparse
+import scipy.sparse.linalg as sparse_linalg
+
+from ..struct import Struct
+from .assemble import assemble, node_matrix
+from .geometry import mesh_from_nodes
+
+
+def _lu(matrix):
+    """Sparse LU with partial pivoting and no column reordering (the node-major ordering is banded)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return sparse_linalg.splu(matrix.tocsc(), permc_spec='NATURAL', diag_pivot_thresh=1.0,
+                                  options={'SymmetricMode': False})
+
+
+def _index_sets(model, mesh, bcL, bcR):
+    nv = model.Ns + 1
+    J = mesh.J
+    is_u = np.ones((nv, J), dtype=bool)
+    is_u[0, :] = False
+    no_error = np.zeros((nv, J), dtype=bool)
+    no_error[0, 0] = True
+    no_error[1:, 0] = bcL.type == 1
+    has_right = not mesh.symmetric
+    if has_right:
+        no_error[0, J - 1] = True
+        no_error[1:, J - 1] = bcR.type == 1
+    is_u = is_u.ravel(order='F')
+    no_error = no_error.ravel(order='F')
+    if has_right:
+        is_u = np.append(is_u, False)
+        no_error = np.append(no_error, False)
+    return is_u, ~is_u, no_error, is_u.size
+
+
+def _reset_history(t, y, model, conditions, mesh, bcL, bcR):
+    ts0 = Struct(a0=1, dt=1, H=np.zeros((model.Ns, mesh.J)), HD=0)
+    aux = assemble(y, model, conditions, mesh, bcL, bcR, ts0, False)[2]
+    return [t], [y], [aux.c], [aux.D1]
+
+
+def _growth_deficit(y, model, mesh, dm_growth, c0):
+    """Growth-element content of the crystal relative to the perfect host (cm^-2)."""
+    Y = node_matrix(y, model.Ns + 1, mesh.J)
+    c = np.maximum(np.exp(Y[1:]) - c0, 0)
+    return np.sum((dm_growth @ c) * mesh.V)
+
+
+def _insert(mesh, y, model, bc, side, h_insert, floating, c0):
+    """A new surface node of freshly grown crystal in equilibrium with the ambient."""
+    nv = model.Ns + 1
+    J = mesh.J
+    Y = node_matrix(y, nv, J)
+    vR = y[-1] if floating else 0.0
+    new_w = np.log(c0) * np.ones(model.Ns)
+    dirichlet = bc.type == 1
+    new_w[dirichlet] = np.log(bc.c[dirichlet] + c0)
+    if side == 'left':
+        column = np.concatenate([[bc.phi], new_w])
+        Y = np.hstack([column[:, None], Y])
+        x = np.concatenate([[mesh.x[0] - h_insert], mesh.x])
+    else:
+        column = np.concatenate([[bc.phi - vR], new_w])
+        Y = np.hstack([Y, column[:, None]])
+        x = np.concatenate([mesh.x, [mesh.x[-1] + h_insert]])
+    mesh = mesh_from_nodes(mesh, x)
+    y = Y.ravel(order='F')
+    if floating:
+        y = np.append(y, vR)
+    return mesh, y
+
+
+def _remove(mesh, y, model, bc, side, floating, c0):
+    """The surface receded past the first node: drop it, keeping the species
+    that cannot leave (e.g. dopants) in the new surface node."""
+    nv = model.Ns + 1
+    J = mesh.J
+    Y = node_matrix(y, nv, J).copy()
+    vR = y[-1] if floating else 0.0
+    c = np.maximum(np.exp(Y[1:]) - c0, 0)
+    if side == 'left':
+        j_gone, j_kept = 0, 1
+        x = mesh.x[1:]
+    else:
+        j_gone, j_kept = J - 1, J - 2
+        x = mesh.x[:-1]
+    volume_old = mesh.V
+    mesh2 = mesh_from_nodes(mesh, x)
+    volume_kept = mesh2.V[0] if side == 'left' else mesh2.V[-1]
+    keep_species = bc.type == 0
+    c[keep_species, j_kept] = (c[keep_species, j_kept] * volume_old[j_kept] + c[keep_species, j_gone] * volume_old[j_gone]) / volume_kept
+    dirichlet = bc.type == 1
+    c[dirichlet, j_kept] = bc.c[dirichlet]
+    Y[1:] = np.log(c + c0)
+    if side == 'left':
+        Y[0, j_kept] = bc.phi
+        Y = Y[:, 1:]
+    else:
+        Y[0, j_kept] = bc.phi - vR
+        Y = Y[:, :-1]
+    y = Y.ravel(order='F')
+    if floating:
+        y = np.append(y, vR)
+    return mesh2, y
+
+
+def _lagrange(times, values, t_new):
+    out = np.zeros(values[0].shape)
+    for a in range(len(times)):
+        La = 1.0
+        for b in range(len(times)):
+            if b != a:
+                La *= (t_new - times[b]) / (times[a] - times[b])
+        out = out + La * values[a]
+    return out
+
+
+def transient(model, conditions, defects, mesh, bcL, bcR, Y0):
+    """Integrates the anneal from the initial state Y0 (nv x J: psi/kBT, ln c).
+
+    Returns a Struct with t (0 and conditions.t_out), Yc and Xc (unknowns and
+    node positions at each output time), mesh_final, surface growth
+    bookkeeping and solver statistics.
+    """
+    sv = conditions.solver
+    Ns = model.Ns
+    nv = Ns + 1
+    floating = not mesh.symmetric
+    has_right = not mesh.symmetric
+    dm_growth = np.zeros(Ns)
+    n_growth = 1.0
+    has_growth_element = bool(conditions.get('growth_element', ''))
+    if has_growth_element:
+        i_growth = list(defects.element_names).index(conditions.growth_element)
+        dm_growth = model.dm[:, i_growth]
+        n_growth = np.sum(np.asarray(conditions.num_sites, dtype=float)[np.asarray(conditions.growth_element_sites, dtype=int)])
+    grow_on = conditions.get('surface_growth_flag', 'Off') == 'On' and has_growth_element
+    h_insert = conditions.mesh_h0_nm * 1e-7
+    debug = bool(sv.get('debug', False))
+    verbose = sv.get('verbose', 1)
+
+    # ln(c) -> shifted-log variables w = ln(c + c0)
+    c0 = sv.c_shift
+    w_min = np.log(c0)
+    Y0 = np.array(Y0, dtype=float)
+    Y0[1:] = np.log(np.exp(Y0[1:]) + c0)
+    y = Y0.ravel(order='F')
+    if floating:
+        y = np.append(y, 0.0)
+
+    t_out = np.sort(np.atleast_1d(np.asarray(conditions.t_out, dtype=float)).ravel())
+    t_end = t_out[-1]
+    n_out = t_out.size
+    Yc = [None] * (n_out + 1)
+    Xc = [None] * (n_out + 1)
+    Yc[0] = y.copy()
+    Xc[0] = mesh.x.copy()
+    i_out = 0
+
+    th_hist, yh_hist, ch_hist, Dh_hist = _reset_history(0.0, y, model, conditions, mesh, bcL, bcR)
+    G_deficit_0 = _growth_deficit(y, model, mesh, dm_growth, c0)
+    G_res_L = 0.0
+    G_res_R = 0.0
+    G_res_hist = [np.zeros(2)]
+    G_inserted = 0.0
+    n_eff_L = n_growth + dm_growth @ (bcL.c * (bcL.type == 1))
+    n_eff_R = n_growth + dm_growth @ (bcR.c * (bcR.type == 1))
+    growth_out = np.zeros((2, n_out + 1))
+    G_res_out = np.zeros((2, n_out + 1))
+    G_deficit_out = np.zeros(n_out + 1)
+    G_deficit_out[0] = G_deficit_0
+    n_inserted = [0, 0]
+    n_removed = [0, 0]
+
+    # elements with fixed totals that no species can carry through a surface
+    fixed_index = []
+    fixed_total = []
+    if sv.get('conservation_fixer', 'On') == 'On':
+        c_start = np.maximum(np.exp(node_matrix(y, nv, mesh.J)[1:]) - c0, 0)
+        element_names = list(defects.element_names)
+        for name in conditions.get('fixed_element_names', []):
+            k_el = element_names.index(name)
+            carriers_of_element = model.dm[:, k_el] != 0
+            leaks = np.any(bcL.type[carriers_of_element] != 0) or (has_right and np.any(bcR.type[carriers_of_element] != 0))
+            if not leaks:
+                fixed_index.append(k_el)
+                fixed_total.append(np.sum((model.dm[:, k_el] @ c_start) * mesh.V))
+
+    t = 0.0
+    dt = sv.dt0
+    n_steps = 0
+    n_rejected = 0
+    n_failed = 0
+    n_full_newton = 0
+    consecutive_failures = 0
+    force_BDF1 = False
+    n_positivity_retries = 0
+    n_factorizations = 0
+    have_LU = False
+    a0dt_LU = 1.0
+    last_converged_fast = False
+    lu = None
+    lu_size = -1
+    row_scale = None
+    stats = []
+    a1 = a2 = 0.0
+    tic = time.time()
+    while t < t_end * (1 - 1e-12):
+        J = mesh.J
+        is_u, is_phi, no_error, N = _index_sets(model, mesh, bcL, bcR)
+        next_out = t_out[i_out]
+        dt = min(dt, sv.dt_max)
+        if t + dt >= next_out * (1 - 1e-12):
+            dt = next_out - t
+        nh = len(th_hist)
+        use_BDF2 = (sv.bdf_order == 2) and (nh >= 2) and (consecutive_failures < 2) and not force_BDF1
+        if use_BDF2:
+            dt_previous = th_hist[-1] - th_hist[-2]
+            ratio = dt / dt_previous
+            a0 = (1 + 2 * ratio) / (1 + ratio)
+            a1 = -(1 + ratio)
+            a2 = ratio ** 2 / (1 + ratio)
+            H = a1 * ch_hist[-1] + a2 * ch_hist[-2]
+            HD = a1 * Dh_hist[-1] + a2 * Dh_hist[-2]
+            order = 2
+        else:
+            a0 = 1.0
+            H = -ch_hist[-1]
+            HD = -Dh_hist[-1]
+            order = 1
+        ts = Struct(a0=a0, dt=dt, H=H, HD=HD)
+        t_new = t + dt
+        if nh >= 3:
+            y_pred = _lagrange(th_hist[-3:], yh_hist[-3:], t_new)
+            error_factor = dt / (t_new - th_hist[-3])
+        elif nh == 2:
+            y_pred = _lagrange(th_hist[-2:], yh_hist[-2:], t_new)
+            error_factor = 0.5 * dt / (t_new - th_hist[-2])
+        else:
+            y_pred = yh_hist[-1].copy()
+            error_factor = 0.0
+        y_pred[is_u] = np.maximum(np.minimum(y_pred[is_u], sv.u_max), w_min)
+
+        # Newton iterations (chord Newton: the LU factorization is reused while
+        # the iteration contracts fast and refreshed when it does not)
+        y_new = y_pred.copy()
+        converged = False
+        refresh = True
+        if have_LU:
+            same_size = lu_size == N
+            ratio_ok = abs(np.log((a0 / dt) / a0dt_LU)) < np.log(sv.jac_reuse_ratio)
+            refresh = not (same_size and ratio_ok and last_converged_fast)
+        # a chord iteration that does not converge can cycle (a trace species
+        # near its noise floor): the step is tried once more from the
+        # predictor with full Newton before the time step is cut
+        full_newton = False
+        iteration_log = []
+        it = 0
+        for attempt in (1, 2):
+            full_newton = attempt == 2
+            if full_newton:
+                y_new = y_pred.copy()
+                refresh = True
+                n_full_newton += 1
+            d_previous = np.inf
+            iteration_log = []
+            for it in range(1, int(sv.newton_maxit) + 1):
+                if refresh:
+                    F, Jm, _ = assemble(y_new, model, conditions, mesh, bcL, bcR, ts, True)
+                    # rows equilibrated (largest entry 1) before the LU: the
+                    # Jacobian is badly conditioned (fast reactions next to slow
+                    # transport); without it the potential updates are inaccurate
+                    row_scale = 1 / np.asarray(abs(Jm).max(axis=1).todense()).ravel()
+                    lu = _lu(sparse.diags(row_scale) @ Jm)
+                    lu_size = N
+                    n_factorizations += 1
+                    refresh = False
+                    have_LU = True
+                    a0dt_LU = a0 / dt
+                    just_factored = True
+                else:
+                    F = assemble(y_new, model, conditions, mesh, bcL, bcR, ts, False)[0]
+                    just_factored = False
+                if not np.all(np.isfinite(F)):
+                    break
+                dy = -lu.solve(row_scale * F)
+                if not np.all(np.isfinite(dy)):
+                    break
+                du = np.max(np.abs(dy[is_u]))
+                dp = np.max(np.abs(dy[is_phi]))
+                if verbose > 1 or debug:
+                    k_max = int(np.argmax(np.abs(dy) * is_u))
+                    k_phi = int(np.argmax(np.abs(dy) * is_phi))
+                    iteration_log.append(
+                        f'      it {it:2d}  max|du| = {du:9.3e} ({model.names[max(k_max % nv - 1, 0)]} at node {k_max // nv})  '
+                        f'max|dphi| = {dp:9.3e} (node {k_phi // nv})  refresh {int(refresh)}')
+                    if debug:
+                        print(iteration_log[-1])
+                # component-wise limiting of the update; clipping only blocks
+                # convergence for species that are not negligible
+                c_before = np.maximum(np.exp(y_new[is_u]) - c0, 0)
+                weight_before = c_before / (c_before + sv.atol_conc)
+                dy_u = dy[is_u]
+                clipped_u = np.any((np.abs(dy_u) > sv.du_limit) & (weight_before > 1e-6))
+                clipped = clipped_u or (dp > sv.dphi_limit)
+                # a clipped step from a reused factorization is not applied: the
+                # Jacobian is refreshed and the step recomputed
+                if clipped and not just_factored:
+                    refresh = True
+                    continue
+                dy[is_u] = np.clip(dy_u, -sv.du_limit, sv.du_limit)
+                dy[is_phi] = np.clip(dy[is_phi], -sv.dphi_limit, sv.dphi_limit)
+                y_old = y_new
+                y_new = y_new + dy
+                y_new[is_u] = np.maximum(np.minimum(y_new[is_u], sv.u_max), w_min)
+                c_after = np.maximum(np.exp(y_new[is_u]) - c0, 0)
+                weight = np.maximum(c_after / (c_after + sv.atol_conc), weight_before)
+                # actual change (an update pushing a species below c = 0 is projected away)
+                error_u = np.max(np.abs(y_new[is_u] - y_old[is_u]) * weight)
+                d_now = max(error_u, dp / sv.newton_tol_phi * sv.newton_tol)
+                is_converged = (not clipped) and (error_u < sv.newton_tol) and (dp < sv.newton_tol_phi)
+                # roundoff floor: with a fresh Jacobian the update no longer
+                # decreases although it is tiny -> converged to machine precision
+                fresh_jacobian = (not refresh) and (it > 1) and just_factored
+                stalled = fresh_jacobian and (not clipped) and (max(error_u, dp) < sv.newton_floor) and (d_now > 0.5 * d_previous)
+                if is_converged or stalled:
+                    converged = True
+                    break
+                if (d_now > sv.chord_rate * d_previous) or clipped:
+                    refresh = True
+                d_previous = d_now
+                if full_newton:
+                    refresh = True
+            if converged:
+                break
+        last_converged_fast = converged and (it <= sv.jac_reuse_maxit) and not full_newton
+        if not converged and verbose > 1:
+            print(f'    Newton failure at t = {t:10.4e}, dt = {dt:9.3e} (order {order}):')
+            for line in iteration_log[-5:]:
+                print(line)
+        if not converged:
+            n_failed += 1
+            consecutive_failures += 1
+            dt = dt / 4
+            if dt < sv.dt_min:
+                raise RuntimeError(f'D3RP transient: time step below dt_min at t = {t:g} s')
+            continue
+
+        # positivity / conservation check: BDF2 is not positivity preserving;
+        # if a species held at c = 0 violates its balance by more than
+        # atol_conc, redo the step with BDF1
+        ts_unscaled = Struct(ts)
+        ts_unscaled.noscale = True
+        Fu, _, aux_accepted = assemble(y_new, model, conditions, mesh, bcL, bcR, ts_unscaled, False)
+        if use_BDF2:
+            Fu_nodes = node_matrix(Fu, nv, J)
+            concentration_error = np.abs(Fu_nodes[1:]) * dt / (a0 * mesh.V)
+            no_error_nodes = node_matrix(no_error, nv, J)
+            concentration_error[no_error_nodes[1:]] = 0
+            Y_new = node_matrix(y_new, nv, J)
+            at_clamp = Y_new[1:] <= w_min + 1e-9
+            concentration_error[~at_clamp] = 0
+            if np.max(concentration_error) > sv.atol_conc:
+                force_BDF1 = True
+                n_positivity_retries += 1
+                continue
+
+        # local error estimate
+        if error_factor > 0:
+            error_vector = (y_new - y_pred) * error_factor
+            c_new = np.maximum(np.exp(y_new[is_u]) - c0, 0)
+            weights = np.ones(N)
+            weights[is_u] = c_new / (c_new + sv.atol_conc)
+            weights[no_error] = 0
+            error_norm = np.max(np.abs(error_vector) * weights) / sv.rtol
+        else:
+            error_norm = 0.0
+        if error_norm > 1:
+            n_rejected += 1
+            dt = dt * max(0.2, 0.9 * error_norm ** (-1 / (order + 1)))
+            continue
+
+        # accept the step
+        consecutive_failures = 0
+        force_BDF1 = False
+        t = t_new
+        n_steps += 1
+        y = y_new
+        th_hist.append(t)
+        yh_hist.append(y)
+        ch_hist.append(aux_accepted.c)
+        Dh_hist.append(aux_accepted.D1)
+        if len(th_hist) > 3:
+            th_hist = th_hist[-3:]
+            yh_hist = yh_hist[-3:]
+            ch_hist = ch_hist[-3:]
+            Dh_hist = Dh_hist[-3:]
+        stats.append([t, dt, it, error_norm, order])
+        if verbose > 1:
+            print(f'    step {n_steps:5d}  t = {t:10.4e}  dt = {dt:9.3e}  order {order}  Newton {it:2d}  err {error_norm:6.3f}  '
+                  f'(rej {n_rejected}, fail {n_failed}, pos {n_positivity_retries}, LU {n_factorizations})')
+
+        # exact conservation of elements that cannot leave the wafer (e.g.
+        # dopants): restore the conserved total by a uniform rescaling of the
+        # species that contain the element
+        for k_fixed, k_el in enumerate(fixed_index):
+            dm_k = model.dm[:, k_el]
+            total_now = np.sum((dm_k @ aux_accepted.c) * mesh.V)
+            ratio = fixed_total[k_fixed] / total_now
+            if abs(ratio - 1) > 1e-13:
+                species_k = dm_k != 0
+                Yk = node_matrix(y, nv, J).copy()
+                ck = np.maximum(np.exp(Yk[1:]) - c0, 0)
+                ck[species_k, :] = ck[species_k, :] * ratio
+                Yk[1:] = np.log(ck + c0)
+                y = y.copy()
+                y[:nv * J] = Yk.ravel(order='F')
+                aux_accepted.c = ck
+                ch_hist[-1] = ck
+                yh_hist[-1] = y
+
+        # growth-element atoms delivered to the surfaces (atoms/cm2), integrated
+        # with the BDF formula of the species equations (exact conservation)
+        G_out = np.array([-dm_growth @ aux_accepted.Fin_L, 0.0])
+        if has_right:
+            G_out[1] = -dm_growth @ aux_accepted.Fin_R
+        if use_BDF2:
+            G_new = (dt * G_out - a1 * G_res_hist[-1] - a2 * G_res_hist[-2]) / a0
+        else:
+            G_new = G_res_hist[-1] + dt * G_out
+        G_res_hist.append(G_new)
+        if len(G_res_hist) > 3:
+            G_res_hist = G_res_hist[-3:]
+        G_res_L = G_new[0]
+        G_res_R = G_new[1]
+
+        # surface growth / recession by mesh-node insertion or removal
+        mesh_changed = False
+        G_deficit_before = _growth_deficit(y, model, mesh, dm_growth, c0)
+        if grow_on:
+            s_left = -G_res_L / n_eff_L
+            if s_left < mesh.x[0] - 0.5 * h_insert:
+                mesh, y = _insert(mesh, y, model, bcL, 'left', h_insert, floating, c0)
+                n_inserted[0] += 1
+                mesh_changed = True
+            elif s_left > mesh.x[0] + 0.5 * (mesh.x[1] - mesh.x[0]):
+                mesh, y = _remove(mesh, y, model, bcL, 'left', floating, c0)
+                n_removed[0] += 1
+                mesh_changed = True
+            if has_right:
+                s_right = mesh.L0 + G_res_R / n_eff_R
+                if s_right > mesh.x[-1] + 0.5 * h_insert:
+                    mesh, y = _insert(mesh, y, model, bcR, 'right', h_insert, floating, c0)
+                    n_inserted[1] += 1
+                    mesh_changed = True
+                elif s_right < mesh.x[-1] - 0.5 * (mesh.x[-1] - mesh.x[-2]):
+                    mesh, y = _remove(mesh, y, model, bcR, 'right', floating, c0)
+                    n_removed[1] += 1
+                    mesh_changed = True
+        if mesh_changed:
+            th_hist, yh_hist, ch_hist, Dh_hist = _reset_history(t, y, model, conditions, mesh, bcL, bcR)
+            G_res_hist = [G_res_hist[-1]]
+            G_inserted += _growth_deficit(y, model, mesh, dm_growth, c0) - G_deficit_before
+
+        if abs(t - next_out) <= 1e-12 * max(next_out, 1e-30):
+            i_out += 1
+            Yc[i_out] = y.copy()
+            Xc[i_out] = mesh.x.copy()
+            growth_out[:, i_out] = [G_res_L / n_eff_L, G_res_R / n_eff_R]
+            G_res_out[:, i_out] = [G_res_L, G_res_R]
+            G_deficit_out[i_out] = _growth_deficit(y, model, mesh, dm_growth, c0) - G_inserted
+            if verbose:
+                print(f't = {t:10.4e} s  step {n_steps:5d}  dt = {dt:9.3e} s  Newton {it:2d}  rej {n_rejected}  fail {n_failed}  '
+                      f'growth {1e7 * G_res_L / n_eff_L:7.3f} nm  {time.time() - tic:6.1f} s')
+
+        # next step size
+        if error_norm > 0:
+            factor = min(sv.dt_growth_max, max(0.2, 0.9 * error_norm ** (-1 / (order + 1))))
+        else:
+            factor = sv.dt_growth_max
+        if it > sv.newton_slow:
+            factor = min(factor, 1)
+        if use_BDF2:
+            factor = min(factor, 2.0)
+        if mesh_changed:
+            factor = min(factor, 1)
+        dt = dt * factor
+
+    sol = Struct()
+    sol.t = np.concatenate([[0.0], t_out])
+    sol.Yc = Yc
+    sol.Xc = Xc
+    sol.mesh_final = mesh
+    sol.surface_growth_cm = growth_out
+    sol.G_to_surface_cm2 = G_res_out
+    sol.G_deficit_cm2 = G_deficit_out
+    sol.nodes_inserted = np.array(n_inserted)
+    sol.nodes_removed = np.array(n_removed)
+    sol.nsteps = n_steps
+    sol.nrejected = n_rejected
+    sol.nfailed = n_failed
+    sol.full_newton_retries = n_full_newton
+    sol.n_positivity_retries = n_positivity_retries
+    sol.n_factorizations = n_factorizations
+    sol.step_stats = np.array(stats).reshape(-1, 5)
+    sol.wall_time = time.time() - tic
+    return sol

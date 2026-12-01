@@ -2,9 +2,10 @@
 
 MATLAB: D3RP/D3RP_Ga2O3_setup.m, D3RP_Ga2O3_Set_Material_Conditions.m,
 D3RP_Ga2O3_Set_Thermo_Conditions.m, D3RP_Ga2O3_Set_Kinetic_Conditions.m,
-D3RP_Ga2O3_Set_Geometry_BC.m, D3RP_Ga2O3_ambient_mu.m,
-D3RP_Ga2O3_chem_potentials.m.  Indices are 0-based (carrier_site_index,
-growth_element_sites).
+D3RP_Ga2O3_Set_Geometry_BC.m, D3RP_Ga2O3_Set_QFL_Conditions.m,
+D3RP_Ga2O3_ambient_mu.m, D3RP_Ga2O3_chem_potentials.m,
+D3RP_Ga2O3_Build_Database.m, D3RP_Ga2O3_Build_Reactions.m.  Indices are
+0-based (carrier_site_index, growth_element_sites).
 """
 
 import warnings
@@ -12,9 +13,9 @@ import warnings
 import numpy as np
 
 from ..constants import physical_constants
-from ..defects_db import defects_db_load
+from ..defects_db import defects_db_add_defect, defects_db_finalize, defects_db_load, defects_db_new
 from ..functions import register
-from ..kinetics.rxns import rxns_load
+from ..kinetics.rxns import rxns_finalize, rxns_generate, rxns_load, rxns_print
 from ..struct import Struct
 from ..thermo import G
 from .common import set_solver_defaults
@@ -109,6 +110,23 @@ def set_geometry_bc(conditions):
     return conditions
 
 
+def set_qfl_conditions(conditions):
+    """Quasi-Fermi-level (steady-state) calculation: band electrons and holes at
+    EFn and EFp, chargestates and self-trapped carriers from the capture /
+    emission / trapping reactions (pykroger.d3rp.qfl_steady_state)."""
+    conditions.qfl_T = 300
+    # defect totals: 'fullquench' (equilibrium at T_init and ambient_init,
+    # frozen), 'equilibrium' (at qfl_T and ambient_init) or 'user'
+    conditions.qfl_totals_mode = 'fullquench'
+    # 'band_edges': EFn = Ec(T) - qfl_EFn_below_Ec, EFp = Ev(T) + qfl_EFp_above_Ev
+    # 'absolute'  : qfl_EFn, qfl_EFp on the KROGER energy scale
+    conditions.qfl_EF_ref = 'band_edges'
+    conditions.qfl_EFp_above_Ev = np.linspace(4.0, 0.2, 39)
+    conditions.qfl_EFn_below_Ec = 0.1 * np.ones(conditions.qfl_EFp_above_Ev.size)
+    conditions.qfl_tol = 1e-11
+    return conditions
+
+
 def setup():
     """The beta-Ga2O3 kinetic problem: (conditions, defects, rxns)."""
     conditions = physical_constants()
@@ -165,3 +183,184 @@ def ambient_mu(T, pO2, conditions, defects):
 
 ambient_mu.kroger_name = 'D3RP_Ga2O3_ambient_mu'
 register('D3RP_Ga2O3_ambient_mu', ambient_mu)
+
+
+def build_database(source='Ga2O3_Varley_all_defects_new_092724.json', print_summary=False):
+    """The defect database of KROGER.D3RP1D for beta-Ga2O3 (MATLAB: D3RP_Ga2O3_Build_Database.m).
+
+    Built from the Varley KROGER database with the extra per-chargestate
+    fields of the kinetic codes (cs_Do, cs_Emigration and the diffusion
+    tensor shape cs_D_reference_direction, cs_D_axes_prefactor,
+    cs_D_axes_Eact; cs_diffusion_mediator_name; cs_is_placeholder) and the
+    defect fields defect_is_complex, defect_constituents and
+    defect_relax_parent.  Reaction properties are in the rxns database
+    (build_reactions).  PLACEHOLDER: Sn_Ga^0, a shallow donor level
+    Ec0 - Ed_Sn.  The sources of the diffusion parameters are in the comments
+    below and in the MATLAB README_D3RP.md.  Save the result with
+    pykroger.save_json.
+    """
+    src = defects_db_load(source)
+    # CBM at 0 K on KROGER's absolute scale: Eg0 of the material conditions
+    Ec0 = set_material_conditions(Struct()).Eg0
+    Ed_Sn = 0.05                 # Sn_Ga donor ionization energy (eV) - placeholder
+
+    # default diffusion parameters (per chargestate)
+    D0_default = 1e-3            # cm2/s, ~ a^2*nu0/6 with a ~ 3 A, nu0 ~ 1e13 s-1
+    Em_VGa = 1.0                 # Frodason et al. PRB 107, 024109 (2023): 0.97 eV for V_Ga^3- along [001]
+    Em_Gai = 0.8                 # Frodason et al. (2023): 0.72-1.02 eV for Ga_i^3+
+    Em_VO = 2.0                  # placeholder; Kyrtsos et al. PRB 95, 245202 (2017)
+    # O_i along b: McKnight, Lee and Ertekin, PRB 112, 024112 (2025), isolated-interstitial
+    # diffusivities 2.30e-4 (O_i^0) and 6.33e-5 cm2/s (O_i^2-) at 1200 K, barriers 0.28 and
+    # 0.24 eV; O_i^- takes the O_i^2- values
+    D0_Oi = [3.45e-3, 6.45e-4, 6.45e-4]   # cm2/s, q = 0, -1, -2
+    Em_Oi = [0.28, 0.24, 0.24]           # eV
+    # Sn moves only as part of a V_Ga-Sn_Ga pair (Frodason et al., APL Mater. 11, 041121
+    # (2023); Rock et al., APL Mater. 12, 081101 (2024))
+    D0_VGaSn = 0.2               # cm2/s, Frodason et al. (2023): fit to SIMS, 1050-1250 C in O2
+    Em_VGaSn = 3.0               # eV, same fit
+
+    # anisotropy (frame e1 = a*, e2 = b, e3 = c): V_Ga, Ga_i from Lee, Varley, Scarpulla and
+    # Ertekin (arXiv:2402.09354), V_Ga along b fitted to Rock et al. (examples/E20);
+    # O_i from McKnight et al. with equal prefactors ASSUMED; V_Ga-Sn_Ga isotropic
+    axes_prefactor_VGa = [13.2, 0.023, 1]
+    axes_Eact_VGa = [0.97, 0.99, 0]
+    axes_prefactor_Gai = [10.5, 0.373, 1]
+    axes_Eact_Gai = [0.54, 0.07, 0]
+    reference_direction_c = '[001]'
+    axes_prefactor_Oi = [1, 1, 1]
+    axes_Eact_Oi = [[0.89, 0, 0.83], [0.94, 0, 0.94], [0.94, 0, 0.94]]   # rows: q = 0, -1, -2
+    reference_direction_b = '[010]'
+    axes_prefactor_VGaSn = [1, 1, 1]
+    axes_Eact_VGaSn = [0, 0, 0]
+    reference_direction_VGaSn = '(001)'
+
+    q_VGa = [1, 0, -1, -2, -3]
+    db = defects_db_new(src)
+
+    # unrelaxed Ga vacancies
+    options = dict(D0=D0_default, Em=Em_VGa, note='unrelaxed Ga vacancy', D_reference_direction=reference_direction_c,
+                   D_axes_prefactor=axes_prefactor_VGa, D_axes_Eact=axes_Eact_VGa)
+    db = defects_db_add_defect(db, src, 'V_{Ga1}', 'V_{GaI}', q_VGa, options)
+    db = defects_db_add_defect(db, src, 'V_{Ga2}', 'V_{GaII}', q_VGa, options)
+
+    # split (relaxed) Ga vacancies of the Varley database
+    options = dict(D0=D0_default, Em=Em_VGa, relax_parent='V_{Ga1}', note='split vacancy, Varley database',
+                   D_reference_direction=reference_direction_c, D_axes_prefactor=axes_prefactor_VGa, D_axes_Eact=axes_Eact_VGa)
+    db = defects_db_add_defect(db, src, 'V_{Ga1,ib}', 'V_{GaI,ib}', q_VGa, options)
+    db = defects_db_add_defect(db, src, 'V_{Ga1,ic}', 'V_{GaI,ic}', q_VGa, options)
+    options['relax_parent'] = 'V_{Ga2}'
+    db = defects_db_add_defect(db, src, 'V_{Ga2,ia}', 'V_{GaII,ia}', q_VGa, options)
+
+    # O vacancies on the three O sites
+    options = dict(D0=D0_default, Em=Em_VO, note='O vacancy, Varley database')
+    db = defects_db_add_defect(db, src, 'V_{O1}', 'V_{OI}', [2, 1, 0], options)
+    db = defects_db_add_defect(db, src, 'V_{O2}', 'V_{OII}', [2, 1, 0], options)
+    db = defects_db_add_defect(db, src, 'V_{O3}', 'V_{OIII}', [2, 1, 0], options)
+
+    # Ga interstitial (3+ only)
+    options = dict(D0=D0_default, Em=Em_Gai, note='Ga interstitial 3+ only', D_reference_direction=reference_direction_c,
+                   D_axes_prefactor=axes_prefactor_Gai, D_axes_Eact=axes_Eact_Gai)
+    db = defects_db_add_defect(db, src, 'Ga_{i}', 'Ga_{i}', 3, options)
+
+    # O interstitial (Varley database chargestates 0, -1, -2)
+    options = dict(D0=D0_Oi, Em=Em_Oi, note='O interstitial, Varley database', D_reference_direction=reference_direction_b,
+                   D_axes_prefactor=axes_prefactor_Oi, D_axes_Eact=axes_Eact_Oi)
+    db = defects_db_add_defect(db, src, 'O_{i}', 'O_{i}', [0, -1, -2], options)
+
+    # Sn donor on the Ga2 (octahedral) site, +1 and 0; immobile (moves within V_Ga-Sn_Ga complexes)
+    k1 = list(src.cs_names).index('Sn^{+1}_{GaII}')
+    E_Sn_0 = src.cs_Eform[k1] + (Ec0 - Ed_Sn)
+    options = dict(D0=0, Em=0, ph_q=0, ph_Eform=E_Sn_0, degen_elec_q=0, degen_elec_val=2,
+                   note='Sn_GaII donor, immobile (moves within V_Ga-Sn_Ga complexes); 0 state PLACEHOLDER '
+                        '(shallow level Ec0-Ed_Sn, spin degeneracy 2)')
+    db = defects_db_add_defect(db, src, 'Sn_{Ga}', 'Sn_{GaII}', [1, 0], options)
+
+    # complexes: V_Ga-Sn_Ga pairs mobile (Frodason et al.), the others immobile (no data)
+    options = dict(D0=D0_VGaSn, Em=Em_VGaSn, is_complex=True, D_reference_direction=reference_direction_VGaSn,
+                   D_axes_prefactor=axes_prefactor_VGaSn, D_axes_Eact=axes_Eact_VGaSn,
+                   constituents=['V_{Ga2}', 'Sn_{Ga}'],
+                   note='Varley database; mobile pair, D from Frodason et al. APL Mater. 11, 041121 (2023)')
+    db = defects_db_add_defect(db, src, 'V_{Ga2}-Sn_{Ga}', 'V_{GaII}-Sn_{GaII}', [1, 0, -1, -2], options)
+    options['constituents'] = ['V_{Ga1,ib}', 'Sn_{Ga}']
+    db = defects_db_add_defect(db, src, 'V_{Ga1,ib}-Sn_{Ga}', 'V_{GaI,ib}-Sn_{Ga}', [0, -1, -2], options)
+    options['constituents'] = ['V_{Ga1,ic}', 'Sn_{Ga}']
+    db = defects_db_add_defect(db, src, 'V_{Ga1,ic}-Sn_{Ga}', 'V_{GaI,ic}-Sn_{Ga}', [0, -1, -2], options)
+    options = dict(D0=0, Em=0, is_complex=True, note='Varley database', constituents=['Sn_{Ga}', 'V_{O3}'])
+    db = defects_db_add_defect(db, src, 'Sn_{Ga}-V_{O3}', 'Sn_{GaII}-V_{OIII}', [2, 1, 0, -1], options)
+    options['constituents'] = ['V_{Ga1,ib}', 'V_{O1}']
+    db = defects_db_add_defect(db, src, 'V_{Ga1,ib}-V_{O1}', 'V_{GaI,ib}-V_{OI}', [2, 1, 0, -1, -2, -3], options)
+    options['constituents'] = ['O_{i}', 'Sn_{Ga}']
+    db = defects_db_add_defect(db, src, 'O_{i}-Sn_{Ga}', 'O_{i}-Sn_{GaII}', [0, -1], options)
+    defects = defects_db_finalize(db)
+
+    # consistency: complexes have the composition of their constituents
+    names = list(defects.defect_names)
+    for k in range(defects.num_defects):
+        if defects.defect_is_complex[k]:
+            kA = names.index(defects.defect_constituents[k][0])
+            kB = names.index(defects.defect_constituents[k][1])
+            dm_AB = defects.cs_dm[defects.cs_indices_lo[k]]
+            dm_A = defects.cs_dm[defects.cs_indices_lo[kA]]
+            dm_B = defects.cs_dm[defects.cs_indices_lo[kB]]
+            if np.any(dm_AB != dm_A + dm_B):
+                warnings.warn(f'composition of {names[k]} is not that of {names[kA]} + {names[kB]}')
+
+    if print_summary:
+        print(f'\n{"chargestate":<28s} {"q":>4s} {"Eform(eV)":>10s} source')
+        for k in range(defects.num_cs):
+            flag = '  <-- PLACEHOLDER' if defects.cs_is_placeholder[k] else ''
+            print(f'{defects.cs_names[k]:<28s} {int(defects.cs_q[k]):+4d} {defects.cs_Eform[k]:10.4f} {defects.cs_source_names[k]}{flag}')
+        print('\nTransition levels on the KROGER scale (eV above the 0 K VBM):')
+        for k in range(defects.num_defects):
+            index = np.arange(defects.cs_indices_lo[k], defects.cs_indices_hi[k] + 1)
+            for m in range(index.size - 1):
+                qa = defects.cs_q[index[m]]
+                qb = defects.cs_q[index[m + 1]]
+                level = (defects.cs_Eform[index[m + 1]] - defects.cs_Eform[index[m]]) / (qa - qb)
+                print(f'  {names[k]:<22s} ({int(qa):+d}/{int(qb):+d}) = {level:7.3f}')
+    return defects
+
+
+def reaction_generation_parameters():
+    """Parameters of the standard Ga2O3 reaction network (stored in rxns, nowhere else)."""
+    return Struct(
+        nu0_attempt=1e13,                 # s^-1, V_Ga relaxation and 'Eb_attempt'
+        r_capture_cm=0.5e-7,              # 5 A - placeholder
+        coulomb_flag=1,                   # Debye-Smoluchowski factor for charged pairs
+        complex_dissociation_flag='DetailedBalance',   # or 'Eb_attempt' (not detailed balanced)
+        frenkel_flag='On',
+        B_rad=1e-11,                      # band-to-band coefficient (cm3/s)
+        relax_Ea=0.5,                     # unrelaxed V_Ga -> split configuration (eV) - placeholder
+        interband_k0=1e13,                # interband / intervalley transfer (s^-1)
+        # self-trapped carriers, one entry per carrier (e-, h+, STH1, STH2; band entries ignored)
+        polaron_nu0=1e13,                 # self-trapping attempt frequency (s^-1)
+        polaron_E_trap=[np.nan, np.nan, 0.1, 0.1],     # self-trapping barrier (eV)
+        polaron_sigma=[np.nan, np.nan, 1e-14, 1e-14])  # capture of opposite-sign band carriers (cm2)
+
+
+def build_reactions(defects=None, defects_file=DEFECT_DATABASE, generation_parameters=None, edit=None, print_table=False):
+    """The reaction database of KROGER.D3RP1D for beta-Ga2O3 (MATLAB: D3RP_Ga2O3_Build_Reactions.m).
+
+    1) generates the standard network for every defect (SRH capture/emission,
+       band-to-band, STH trapping/recombination, V_Ga relaxation, complex
+       formation, Frenkel pairs); 2) edit(rl) (optional) curates the list
+       (rxns_find, change sigma/E_activation, freeze, close, rxns_add); 3)
+       checks charge/atom balance (rxns_finalize).  Save the result with
+       pykroger.save_json.
+    """
+    if defects is None:
+        defects = defects_db_load(defects_file)
+    conditions = physical_constants()
+    set_material_conditions(conditions)
+    set_thermo_conditions(conditions)
+    set_kinetic_conditions(conditions)
+    if generation_parameters is None:
+        generation_parameters = reaction_generation_parameters()
+    rl = rxns_generate(defects, conditions, generation_parameters)
+    print(f'Generated {len(rl.name)} reactions')
+    if edit is not None:
+        rl = edit(rl)
+    rxns = rxns_finalize(rl, defects, conditions, defects_file.replace('.json', '.mat'))
+    if print_table:
+        rxns_print(rxns, defects, conditions)
+    return rxns

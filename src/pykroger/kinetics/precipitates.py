@@ -562,6 +562,213 @@ def precips_rates(precips_cells, precips_data, model, lnc, delcar, ddelcar, z, k
     return Fc, Fz, Jcc, Jcz, Jzc, Jzz, aux, Gc, Gz
 
 
+def precips_sink_strength_columns(precips_cells, precips_data, z, k2_other):
+    """precips_sink_strength at many points: z is nz x J, returns J values."""
+    z = np.atleast_2d(np.asarray(z, dtype=float))
+    a = np.zeros(z.shape[1])
+    b = np.full(z.shape[1], float(k2_other))
+    for e, t in zip(precips_cells, precips_data):
+        zp = z[e.off:e.off + e.nz]
+        b = b + 4 * np.pi * (t.rho_cell @ zp)
+        a = a + 4 * np.pi * ((t.rho_cell ** 2) @ zp)
+    a = np.maximum(a, 0)
+    b = np.maximum(b, 0)
+    return 0.5 * (a + np.sqrt(a ** 2 + 4 * b))
+
+
+def precips_rates_columns(precips_cells, precips_data, model, lnc, delcar, ddelcar, z, kbb, need_jacobian):
+    """precips_rates at many points at once (the nodes of the 1D model).
+
+    lnc (Ns x J, network species), delcar, ddelcar (K x J), z (nz x J), kbb
+    (J).  Returns (Fc, Fz, Gc, Gz, rows, cols, values): the production rates
+    and gross turnovers (Ns x J, nz x J) and, with need_jacobian, the Jacobian
+    as triplets common to every point: rows and cols index the combined
+    vector [species (Ns); cells (nz)], values is n x J (derivatives w.r.t.
+    ln c for species columns, w.r.t. z for cell columns), as the blocks of
+    :func:`precips_rates` at each point.
+    """
+    lnc = np.atleast_2d(np.asarray(lnc, dtype=float))
+    delcar = np.atleast_2d(np.asarray(delcar, dtype=float))
+    ddelcar = np.atleast_2d(np.asarray(ddelcar, dtype=float))
+    z = np.atleast_2d(np.asarray(z, dtype=float))
+    kbb = np.atleast_1d(np.asarray(kbb, dtype=float))
+    Ns, J = lnc.shape
+    nz = z.shape[0]
+    Fc = np.zeros((Ns, J))
+    Fz = np.zeros((nz, J))
+    Gc = np.zeros((Ns, J))
+    Gz = np.zeros((nz, J))
+    rows = []
+    cols = []
+    values = []
+
+    def add(r, c, v):
+        r = np.atleast_1d(np.asarray(r, dtype=int))
+        c = np.atleast_1d(np.asarray(c, dtype=int))
+        v = np.asarray(v, dtype=float).reshape(-1, J)
+        rows.append(r)
+        cols.append(c)
+        values.append(v)
+
+    ones = np.ones(J)
+    for e, t in zip(precips_cells, precips_data):
+        iz = e.off + np.arange(e.nz)
+        cell_rows = Ns + iz
+        zp = z[iz]
+        nf = e.nf
+        kl = np.arange(nf)
+        ku = kl + 1
+        fl = zp[kl] / e.cell_W[kl][:, None]
+        fu = zp[ku] / e.cell_W[ku][:, None]
+        hh = e.face_h[:, None]
+        nm = e.mono.size
+        am = np.zeros((nf, nm, J))
+        bm = np.zeros((nf, nm, J))
+        depA = [[] for _ in range(nm)]
+        depB = [[] for _ in range(nm)]
+        sA = np.zeros(nm)
+        sB = np.zeros(nm)
+        hcap1 = t.face_h[:, 0, 0][:, None] + kbb[None, :] * t.face_h[:, 0, 1][:, None]
+        hem2 = t.face_h[:, 1, 0][:, None] + kbb[None, :] * t.face_h[:, 1, 1][:, None]
+        hcap3 = t.face_h[:, 2, 0][:, None] + kbb[None, :] * t.face_h[:, 2, 1][:, None]
+        hem4 = t.face_h[:, 3, 0][:, None] + kbb[None, :] * t.face_h[:, 3, 1][:, None]
+        for m in range(nm):
+            if not np.isfinite(t.lA[m]):
+                continue
+            j = e.mono[m]
+            nu = e.mono_nu[m]
+            cr = e.mono_car[m]
+            dl = delcar[cr] if nu > 0 else 0.0 * ones
+            ddl = ddelcar[cr] if nu > 0 else 0.0 * ones
+            lcc = lnc[cr] if nu > 0 else 0.0 * ones
+            phf = np.exp(np.minimum(t.lA[m] + lnc[j] - nu * dl, 690))
+            phb = np.exp(np.minimum(t.lB[m] + nu * lcc, 690))
+            dcap = [(j, ones)]
+            dem = []
+            if nu > 0:
+                dcap.append((cr, -nu * ddl))
+                dem = [(cr, nu * ones)]
+            if e.mono_sgn[m] > 0:
+                am[:, m, :] = phf[None, :] * hcap1
+                bm[:, m, :] = phb[None, :] * hem2
+                depA[m], depB[m] = dcap, dem
+                sA[m], sB[m] = -1, 1
+            else:
+                am[:, m, :] = phb[None, :] * hem4
+                bm[:, m, :] = phf[None, :] * hcap3
+                depA[m], depB[m] = dem, dcap
+                sA[m], sB[m] = 1, -1
+        A = am.sum(axis=1)
+        B = bm.sum(axis=1)
+        Ap = np.maximum(A, 1e-300)
+        Bp = np.maximum(B, 1e-300)
+        s = np.log(Bp) - np.log(Ap)
+        g1, g2, dl1, dl2 = precips_face_factors(s, np.broadcast_to(hh, s.shape))
+        Um = (g1 * fl)[:, None, :] * am
+        Dm = (g2 * fu)[:, None, :] * bm
+        U = Um.sum(axis=1)
+        Dn = Dm.sum(axis=1)
+        Jn = (U - Dn) / hh
+        gross_face = (U + Dn) / hh
+        Fz[iz[kl]] -= Jn
+        Fz[iz[ku]] += Jn
+        Gz[iz[kl]] += gross_face
+        Gz[iz[ku]] += gross_face
+        for m in range(nm):
+            j = e.mono[m]
+            SU = Um[:, m, :].sum(axis=0)
+            SD = Dm[:, m, :].sum(axis=0)
+            Fc[j] += sA[m] * SU + sB[m] * SD
+            Gc[j] += SU + SD
+            nu = e.mono_nu[m]
+            if nu > 0:
+                cr = e.mono_car[m]
+                Fc[cr] -= nu * (sA[m] * SU + sB[m] * SD)
+                Gc[cr] += nu * (SU + SD)
+        if need_jacobian:
+            dJ_dl = g1 * A / (e.cell_W[kl][:, None] * hh)
+            dJ_du = -g2 * B / (e.cell_W[ku][:, None] * hh)
+            add(cell_rows[kl], cell_rows[kl], -dJ_dl)
+            add(cell_rows[kl], cell_rows[ku], -dJ_du)
+            add(cell_rows[ku], cell_rows[kl], dJ_dl)
+            add(cell_rows[ku], cell_rows[ku], dJ_du)
+            for m in range(nm):
+                j = e.mono[m]
+                dUl = g1 * am[:, m, :] / e.cell_W[kl][:, None]
+                dDu = g2 * bm[:, m, :] / e.cell_W[ku][:, None]
+                nu = e.mono_nu[m]
+                targets = [(j, 1.0)] if nu == 0 else [(j, 1.0), (e.mono_car[m], -nu)]
+                for row, w in targets:
+                    add(np.full(nf, row), cell_rows[kl], w * sA[m] * dUl)
+                    add(np.full(nf, row), cell_rows[ku], w * sB[m] * dDu)
+            dependencies = sorted({int(x) for dep in depA + depB for x, _ in dep})
+            for xi in dependencies:
+                dam = np.zeros((nf, nm, J))
+                dbm = np.zeros((nf, nm, J))
+                for m in range(nm):
+                    coefficient = sum((v for x, v in depA[m] if x == xi), np.zeros(J))
+                    dam[:, m, :] = coefficient[None, :] * am[:, m, :]
+                    coefficient = sum((v for x, v in depB[m] if x == xi), np.zeros(J))
+                    dbm[:, m, :] = coefficient[None, :] * bm[:, m, :]
+                dsx = dbm.sum(axis=1) / Bp - dam.sum(axis=1) / Ap
+                dUm = (g1 * fl)[:, None, :] * (dam + am * (dl1 * dsx)[:, None, :])
+                dDm = (g2 * fu)[:, None, :] * (dbm + bm * (dl2 * dsx)[:, None, :])
+                dJ = (dUm.sum(axis=1) - dDm.sum(axis=1)) / hh
+                add(cell_rows[kl], np.full(nf, xi), -dJ)
+                add(cell_rows[ku], np.full(nf, xi), dJ)
+                for m in range(nm):
+                    j = e.mono[m]
+                    v = sA[m] * dUm[:, m, :].sum(axis=0) + sB[m] * dDm[:, m, :].sum(axis=0)
+                    add(j, xi, v)
+                    nu = e.mono_nu[m]
+                    if nu > 0:
+                        add(e.mono_car[m], xi, -nu * v)
+        for x_index in range(e.pair_a.size):
+            if not np.isfinite(t.lK[x_index]):
+                continue
+            ja = e.mono[e.pair_a[x_index]]
+            jb = e.mono[e.pair_b[x_index]]
+            nu = e.pair_nu[x_index]
+            cr = e.pair_car[x_index]
+            dl = delcar[cr] if nu > 0 else 0.0 * ones
+            ddl = ddelcar[cr] if nu > 0 else 0.0 * ones
+            lcc = lnc[cr] if nu > 0 else 0.0 * ones
+            phf = np.exp(np.minimum(t.lK[x_index] + lnc[ja] + lnc[jb] - nu * dl, 690))
+            phb = np.exp(np.minimum(t.lKb[x_index] + nu * lcc, 690))
+            f2 = zp[0]
+            jn = phf - phb * f2
+            gn = phf + phb * f2
+            Fz[iz[0]] += jn
+            Gz[iz[0]] += gn
+            Fc[ja] -= jn
+            Fc[jb] -= jn
+            Gc[ja] += gn
+            Gc[jb] += gn
+            if nu > 0:
+                Fc[cr] += nu * jn
+                Gc[cr] += nu * gn
+            if need_jacobian:
+                djc = -nu * ddl * phf - nu * phb * f2
+                add([cell_rows[0], cell_rows[0]], [ja, jb], np.vstack([phf, phf]))
+                add([ja, ja, jb, jb], [ja, jb, ja, jb], np.vstack([-phf] * 4))
+                add([ja, jb], [cell_rows[0], cell_rows[0]], np.vstack([phb, phb]))
+                add([cell_rows[0]], [cell_rows[0]], -phb)
+                if nu > 0:
+                    add([cell_rows[0]], [cr], djc)
+                    add([ja, jb, cr, cr, cr], [cr, cr, ja, jb, cr],
+                        np.vstack([-djc, -djc, nu * phf, nu * phf, nu * djc]))
+                    add([cr], [cell_rows[0]], -nu * phb)
+    if need_jacobian and rows:
+        rows = np.concatenate(rows)
+        cols = np.concatenate(cols)
+        values = np.vstack(values)
+    else:
+        rows = np.zeros(0, dtype=int)
+        cols = np.zeros(0, dtype=int)
+        values = np.zeros((0, J))
+    return Fc, Fz, Gc, Gz, rows, cols, values
+
+
 def precips_size_grid(precips_cells, unit_radius_cm):
     """Size cells of each type for reporting: sizes, radii (nm) and the 0-based
     precipitate variable indices."""

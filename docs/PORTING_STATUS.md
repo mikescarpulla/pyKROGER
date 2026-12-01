@@ -7,7 +7,7 @@ four stages; each stage is tested against the MATLAB code before the next.
 |---|---|---|
 | 1 | Databases, KROGER.EQ/FQ, carriers, loops, outputs, Ga2O3/CdTe/GaN set-ups, examples E01-E04, E13, E14 | done |
 | 2 | Kinetics: KROGER.DK, KROGER.SQ, kinetic networks, reactions (rxns_*), precipitates, defect database builders (defects_db_*), examples E05-E10, E15-E18 | done |
-| 3 | KROGER.D3RP1D and D3RP/*, diffusion tensors, examples E11, E12, E19-E21 | to do |
+| 3 | KROGER.D3RP1D and D3RP/* (transport, Poisson, surfaces, growth, precipitates, quasi-Fermi-level engine, database builders), examples E11, E12, E19-E21 | done |
 | 4 | GUIs (KROGER_gui*, KROGER_loop_viewer, KROGER_gui_D3RP) | to do |
 
 ## Stage 1 notes
@@ -47,3 +47,27 @@ four stages; each stage is tested against the MATLAB code before the next.
   archived "SQ diffusion" script).
 * Slow in Python: precipitate runs (E09 about 2 minutes); `pytest --runslow`
   runs E09.
+
+## Stage 3 notes
+
+* KROGER.D3RP1D runs take the same time steps as the MATLAB code in Octave
+  (same step count, rejections and full-Newton retries) and agree to 1e-10
+  or better: a 10 um Ga2O3 wafer with surface growth (1 s), a full floating
+  wafer with different faces, Robin exchange and mediated diffusion, and
+  CdTe with Te precipitates (1e-9 in the family totals; 3e-5 in individual
+  precipitate cells near their noise floor).  The quasi-Fermi-level engine
+  agrees to 1e-13 with the same Newton iteration counts.
+* The sparse LU is SciPy's SuperLU with partial pivoting and no column
+  reordering (the MATLAB code calls `lu` with three outputs).
+* The precipitate rates of the 1D model are evaluated for all nodes at once
+  (`kinetics.precips_rates_columns`, checked against the pointwise
+  `precips_rates`); the CdTe precipitate runs are 10x faster than in
+  Octave (E12: 75 s).  Ga2O3 runs take about 60 % of the Octave time.
+* As in the MATLAB code, the initial precipitate cells enter the time
+  integration as z0 + c_shift (1e3 cm^-3 per cell): KROGER.D3RP1D writes
+  ln(z0 + c_shift) and D3RP_transient shifts once more.  Kept for
+  agreement with MATLAB; negligible next to atol_conc = 1e8.
+* `D3RP_Ga2O3_Build_Database` and `D3RP_Ga2O3_Build_Reactions` are functions
+  (`build_database`, `build_reactions`) and reproduce the shipped databases
+  exactly.
+* `pytest --runslow` runs E11 (about 2 minutes) and E12.

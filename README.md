@@ -4,10 +4,11 @@ Python version of **KROGER**, the defect-concentration program of Mike
 Scarpulla's group (University of Utah).  The MATLAB original is at
 [github.com/mikescarpulla/KROGER](https://github.com/mikescarpulla/KROGER).
 
-pyKROGER 2 is a port of the current MATLAB code (KROGER.EQ, KROGER.FQ, the
-loops and the material set-ups; the kinetic codes KROGER.DK, KROGER.SQ and
-KROGER.D3RP1D and the GUIs follow in later stages, see
-[docs/PORTING_STATUS.md](docs/PORTING_STATUS.md)).  Its results are checked
+pyKROGER 2 is a port of the current MATLAB code: KROGER.EQ, KROGER.FQ, the
+loops and the material set-ups, the kinetic codes KROGER.DK and KROGER.SQ
+(reaction networks, precipitates) and KROGER.D3RP1D (1D drift-diffusion-
+reaction-Poisson anneals); the GUIs follow, see
+[docs/PORTING_STATUS.md](docs/PORTING_STATUS.md).  Its results are checked
 against the MATLAB code: the tests compare with results of the MATLAB
 functions run in Octave/MATLAB (`tests/reference`, made by
 `tools/make_reference.py`) and repeat the self-checks of the KROGER examples.
@@ -70,6 +71,21 @@ quench = pykroger.FQ(equilibrium, conditions, defects)  # KROGER.FQ
 print(equilibrium.EFn, quench.n)
 ```
 
+A 1D anneal (KROGER.D3RP1D) of a beta-Ga2O3 wafer:
+
+```python
+import numpy as np
+import pykroger
+from pykroger.d3rp import ga2o3
+from pykroger.d3rp.plots import plot_results
+
+conditions, defects, rxns = ga2o3.setup()     # 650 um (001) wafer, 1273 K in 1 atm O2
+conditions.thickness_um = 10
+conditions.t_out = np.logspace(-9, 3, 13)
+result = pykroger.D3RP1D(conditions, defects, rxns)
+plot_results(result, defects, conditions)
+```
+
 `conditions` and `defects` are `pykroger.Struct`s: dicts whose keys are also
 attributes, holding the same fields as the MATLAB structs.  Copy one with
 `c = conditions.copy()` before changing it (assignment does not copy in
@@ -95,8 +111,11 @@ Differences from MATLAB:
 ## Examples and tests
 
 `examples/` holds Python versions of the KROGER examples (`E01_...py`,
-...) and a complete Ga2O3 equilibrium/quench workflow
-(`ga2o3_equilibrium_and_quench.py`).  Run the tests with `pytest`.  The
+...), a complete Ga2O3 equilibrium/quench workflow
+(`ga2o3_equilibrium_and_quench.py`), the kinetic SQ scripts (`sq_*.py`) and
+the D3RP scripts (`d3rp_ga2o3_anneal.py`, `d3rp_ga2o3_qfl.py`,
+`d3rp_cdte_te_precipitates.py`).  Run the tests with `pytest`
+(`pytest --runslow` adds the long runs).  The
 correspondence of MATLAB files and Python functions is in
 [docs/MATLAB_to_Python.md](docs/MATLAB_to_Python.md).
 

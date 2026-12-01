@@ -38,3 +38,10 @@
 | function names in conditions (`ambient_mu_function = 'D3RP_Ga2O3_ambient_mu'`) | a function or a registered name (`pykroger.functions`) |
 | `G_<substance>.m` (MATLAB) | `tools/convert_matlab_G_functions.py` makes the Python versions (into the git-ignored G_thermo_local) |
 | `examples/E05..E10, E15..E18`, `KROGER_SQ_Ga2O3_script`, `KROGER_SQ_CdTe_Te_precipitates_script` | `examples/E05..E18 *.py`, `sq_ga2o3.py`, `sq_cdte_te_precipitates.py`, `tests/test_kinetics.py` |
+| `KROGER.D3RP1D(conditions, defects, rxns, precips)` | `pykroger.D3RP1D` / `pykroger.d3rp.D3RP1D` (result: `prof` is a list of Structs, indices 0-based) |
+| `D3RP_mesh`, `D3RP_surface_bc`, `D3RP_initial_bulk`, `D3RP_initial_profile`, `D3RP_assemble`, `D3RP_transient`, `D3RP_postprocess`, `D3RP_report_diffusion` | `pykroger.d3rp.d3rp_mesh`, `surface_bc`, `initial_bulk`, `initial_profile`, `assemble`, `transient`, `postprocess`, `report_diffusion` |
+| `D3RP_qfl_steady_state`, `D3RP_Ga2O3_Set_QFL_Conditions` | `pykroger.d3rp.qfl.qfl_steady_state`, `pykroger.d3rp.ga2o3.set_qfl_conditions` (`rate_rxns_index` 0-based) |
+| `D3RP_plot_results(D3RP_sol, defects, conditions, 'times', ...)` | `pykroger.d3rp.plots.plot_results(result, defects, conditions, times=...)` (matplotlib) |
+| `D3RP_Ga2O3_Build_Database`, `D3RP_Ga2O3_Build_Reactions` (scripts) | `pykroger.d3rp.ga2o3.build_database()`, `build_reactions(defects, edit=...)` (save with `pykroger.save_json`) |
+| `D3RP_Ga2O3_Master_Script`, `D3RP_Ga2O3_QFL_Master_Script`, `D3RP_CdTe_Te_precipitates_example` | `examples/d3rp_ga2o3_anneal.py`, `d3rp_ga2o3_qfl.py`, `d3rp_cdte_te_precipitates.py` |
+| `examples/E11, E12, E19..E21` | `examples/E11, E12, E19..E21 *.py`, `tests/test_d3rp.py` |

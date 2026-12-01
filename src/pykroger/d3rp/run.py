@@ -1,0 +1,104 @@
+"""KROGER.D3RP1D: defect drift-diffusion-reaction-Poisson in 1D.
+
+MATLAB: core/+KROGER/D3RP1D.m.
+"""
+
+import numpy as np
+
+from ..kinetics.network import kinetic_network
+from ..kinetics.precipitates import precips_at_T, precips_attach, precips_setup
+from .geometry import d3rp_mesh, surface_bc
+from .initial import initial_bulk, initial_profile
+from .postprocess import postprocess, report_diffusion
+from .transient import transient
+
+
+def D3RP1D(conditions, defects, rxns, precips=None):
+    """Runs one isothermal anneal of a wafer (KROGER.D3RP1D).
+
+    1) builds the model (species + reaction network from rxns) at
+       conditions.T_anneal; the depth coordinate is along
+       conditions.depth_direction (Miller notation), which sets the
+       diffusivities of the fluxes when diffusion_anisotropy_flag = 'On'
+    2) sets the initial bulk state (conditions.init_mode: 'equilibrium',
+       'fullquench' or 'user', see :func:`initial_bulk`)
+    3) meshes the wafer, sets the surface conditions and the initial
+       quasi-equilibrium band bending
+    4) integrates in time and post-processes
+
+    precips (optional): precipitate definitions (kinetics.precips_new); their
+    size distributions are solved at every node, with initial cell
+    populations conditions.precips_init_cells (uniform; default 0).
+    conditions, defects and rxns are not modified and not copied into the
+    result, which holds computed results only.
+    """
+    T = conditions.T_anneal
+    is_anisotropic = conditions.get('diffusion_anisotropy_flag', 'Off') == 'On'
+    if is_anisotropic and not conditions.get('depth_direction', ''):
+        raise ValueError("KROGER.D3RP1D: diffusion_anisotropy_flag = 'On' needs conditions.depth_direction, the "
+                         "crystallographic direction of the depth (e.g. '(001)', '(-201)' or '[010]')")
+    model = kinetic_network(defects, conditions, T, rxns)
+    counts = model.rxn_counts
+    print(f'KROGER.D3RP1D model at {T:.1f} K: {model.Ns} species, {model.R} reactions (rxns database: {counts.closed} closed, '
+          f'{counts.frozen} frozen, {counts.zero_rate} zero rate, {counts.not_simulated} with species not simulated)')
+    report_diffusion(model, defects, conditions, T)
+
+    cbulk, E_ref, c_T_init = initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode)
+    print(f'Initial bulk: EF = {E_ref:.4f} eV (Ec - EF = {model.bands.Ec - E_ref:.4f} eV), n = {cbulk[model.ie]:.3e} cm-3')
+
+    # precipitates: immobile pseudo-species appended to the species list
+    has_precips = precips is not None and (not isinstance(precips, (list, tuple)) or len(precips) > 0)
+    z0 = np.zeros(0)
+    if has_precips:
+        precips_cells = precips_setup(precips, model, defects)
+        precips_data = precips_at_T(precips_cells, precips, model, conditions, T)
+        model = precips_attach(model, precips_cells, precips_data)
+        z0 = np.zeros(model.precips_index.size)
+        init_cells = conditions.get('precips_init_cells', None)
+        if init_cells is not None and np.size(init_cells) > 0:
+            z0 = np.asarray(init_cells, dtype=float).ravel()
+        cbulk = np.concatenate([cbulk, z0])
+        print(f'Precipitates: {z0.size} size cells per node ({", ".join(cells.name for cells in precips_cells)})')
+
+    # symmetry of the two faces
+    same_faces = np.array_equal(np.asarray(conditions.ambient_left), np.asarray(conditions.ambient_right)) and \
+        conditions.EFs_left_eV == conditions.EFs_right_eV
+    symmetric = conditions.symmetry_flag == 'On' or (conditions.symmetry_flag == 'Auto' and same_faces)
+    mesh = d3rp_mesh(conditions, symmetric)
+    print(f'Mesh: {mesh.J} nodes, symmetric half-wafer = {int(symmetric)}, floating-potential unknown = {int(not symmetric)}')
+
+    bcL = surface_bc(model, conditions, defects, 'left', E_ref)
+    bcR = bcL if symmetric else surface_bc(model, conditions, defects, 'right', E_ref)
+    Y0, info0 = initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR)
+    if has_precips:
+        # as in the MATLAB code, the cells enter as ln(z0 + c_shift), which the
+        # time integration shifts once more (initial cells z0 + c_shift)
+        Y0[1 + model.precips_index, :] = np.log(z0 + conditions.solver.c_shift)[:, None]
+    print(f'Initial band bending solved ({info0.qe_iterations} Newton iterations); surface psi = '
+          f'{Y0[0, 0] * conditions.kB * T:.3f} V')
+
+    sol = transient(model, conditions, defects, mesh, bcL, bcR, Y0)
+    result = postprocess(sol, model, conditions, defects)
+
+    # initial state and surface conditions
+    result.E_ref = E_ref
+    result.c_bulk_init = cbulk
+    result.c_bulk_T_init = c_T_init
+    result.symmetric = bool(symmetric)
+    result.EFs_left = bcL.EFs
+    result.EFs_right = bcR.EFs
+    result.mu_surface_left = bcL.mu
+    result.mu_surface_right = bcR.mu
+    # solver statistics
+    for field in ('nsteps', 'nrejected', 'nfailed', 'full_newton_retries', 'n_positivity_retries', 'n_factorizations',
+                  'nodes_inserted', 'nodes_removed', 'step_stats', 'wall_time'):
+        result[field] = sol[field]
+    print(f'Done: {sol.nsteps} steps ({sol.nrejected} rejected, {sol.nfailed} Newton failures, '
+          f'{sol.full_newton_retries} full-Newton retries), {sol.wall_time:.1f} s')
+    if conditions.get('growth_element', ''):
+        print(f'Front surface advanced {result.growth_L_nm[-1]:.3f} nm ({conditions.growth_element} conservation)')
+    element_names = list(defects.element_names)
+    for name in conditions.get('fixed_element_names', []):
+        totals = result.element_totals[element_names.index(name)]
+        print(f'{name} conserved to {abs(totals[-1] / totals[0] - 1):.2e} (relative)')
+    return result
