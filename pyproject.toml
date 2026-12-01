@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyKROGER"
+version = "2.0.0.dev0"
+description = "Python version of KROGER: defect concentrations, kinetics and drift-diffusion-reaction in semiconductors"
+readme = "README.md"
+license = {text = "GPL-3.0-or-later"}
+requires-python = ">=3.9"
+authors = [{name = "Mike Scarpulla's group, University of Utah"}]
+dependencies = ["numpy>=1.22", "scipy>=1.8", "matplotlib>=3.5"]
+
+[project.optional-dependencies]
+mat = ["mat-io>=0.5"]
+test = ["pytest>=7"]
+
+[project.urls]
+"KROGER (MATLAB)" = "https://github.com/mikescarpulla/KROGER"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+pykroger = ["data/**/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
