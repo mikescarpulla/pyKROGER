@@ -47,19 +47,23 @@ def max_rel(a, b, floor=0.0):
 
 def pytest_addoption(parser):
     parser.addoption('--runslow', action='store_true', default=False, help='also run the slow tests')
+    parser.addoption('--rungui', action='store_true', default=False,
+                     help='also run the tests that open the KROGER windows (needs tkinter and a display)')
 
 
 def pytest_configure(config):
     config.addinivalue_line('markers', 'slow: long kinetic runs (run with --runslow)')
+    config.addinivalue_line('markers', 'gui: opens the KROGER windows (run with --rungui)')
 
 
 def pytest_collection_modifyitems(config, items):
-    if config.getoption('--runslow'):
-        return
-    skip = pytest.mark.skip(reason='slow test: run with --runslow')
+    skip_slow = pytest.mark.skip(reason='slow test: run with --runslow')
+    skip_gui = pytest.mark.skip(reason='opens windows: run with --rungui')
     for item in items:
-        if 'slow' in item.keywords:
-            item.add_marker(skip)
+        if 'slow' in item.keywords and not config.getoption('--runslow'):
+            item.add_marker(skip_slow)
+        if 'gui' in item.keywords and not config.getoption('--rungui'):
+            item.add_marker(skip_gui)
 
 
 @pytest.fixture(scope='session')

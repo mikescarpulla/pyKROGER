@@ -6,9 +6,9 @@ Scarpulla's group (University of Utah).  The MATLAB original is at
 
 pyKROGER 2 is a port of the current MATLAB code: KROGER.EQ, KROGER.FQ, the
 loops and the material set-ups, the kinetic codes KROGER.DK and KROGER.SQ
-(reaction networks, precipitates) and KROGER.D3RP1D (1D drift-diffusion-
-reaction-Poisson anneals); the GUIs follow, see
-[docs/PORTING_STATUS.md](docs/PORTING_STATUS.md).  Its results are checked
+(reaction networks, precipitates), KROGER.D3RP1D (1D drift-diffusion-
+reaction-Poisson anneals) and the KROGER windows (see
+[docs/PORTING_STATUS.md](docs/PORTING_STATUS.md)).  Its results are checked
 against the MATLAB code: the tests compare with results of the MATLAB
 functions run in Octave/MATLAB (`tests/reference`, made by
 `tools/make_reference.py`) and repeat the self-checks of the KROGER examples.
@@ -108,6 +108,22 @@ Differences from MATLAB:
   'grid_fminsearch') use SciPy stand-ins; the default Newton solver is the
   same as in MATLAB.
 
+## The KROGER windows
+
+```
+python -m pykroger.gui                 # or: pykroger-gui
+python -m pykroger.gui results.json    # a saved result in its analysis window
+```
+
+The main window sets up the problem (material, defect database,
+temperatures, defects to include) and opens the calculation windows:
+KROGER.EQ / KROGER.FQ, variable sweeps with the loop viewer (curves and
+surfaces), KROGER.SQ and KROGER.DK (with precipitates, generation sources and
+light) and KROGER.D3RP1D (profiles vs depth).  Every window saves its results
+(pyKROGER JSON) and every plotted data set (JSON, .mat or text).  The windows
+need tkinter (part of the standard Python installers; on Linux the package
+`python3-tk`).
+
 ## Examples and tests
 
 `examples/` holds Python versions of the KROGER examples (`E01_...py`,
@@ -115,7 +131,7 @@ Differences from MATLAB:
 (`ga2o3_equilibrium_and_quench.py`), the kinetic SQ scripts (`sq_*.py`) and
 the D3RP scripts (`d3rp_ga2o3_anneal.py`, `d3rp_ga2o3_qfl.py`,
 `d3rp_cdte_te_precipitates.py`).  Run the tests with `pytest`
-(`pytest --runslow` adds the long runs).  The
+(`pytest --runslow` adds the long runs, `pytest --rungui` the window tests).  The
 correspondence of MATLAB files and Python functions is in
 [docs/MATLAB_to_Python.md](docs/MATLAB_to_Python.md).
 

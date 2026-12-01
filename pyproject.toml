@@ -16,6 +16,9 @@ dependencies = ["numpy>=1.22", "scipy>=1.8", "matplotlib>=3.5"]
 mat = ["mat-io>=0.5"]
 test = ["pytest>=7"]
 
+[project.scripts]
+pykroger-gui = "pykroger.gui:main"
+
 [project.urls]
 "KROGER (MATLAB)" = "https://github.com/mikescarpulla/KROGER"
 

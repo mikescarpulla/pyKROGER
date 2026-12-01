@@ -8,7 +8,7 @@ four stages; each stage is tested against the MATLAB code before the next.
 | 1 | Databases, KROGER.EQ/FQ, carriers, loops, outputs, Ga2O3/CdTe/GaN set-ups, examples E01-E04, E13, E14 | done |
 | 2 | Kinetics: KROGER.DK, KROGER.SQ, kinetic networks, reactions (rxns_*), precipitates, defect database builders (defects_db_*), examples E05-E10, E15-E18 | done |
 | 3 | KROGER.D3RP1D and D3RP/* (transport, Poisson, surfaces, growth, precipitates, quasi-Fermi-level engine, database builders), examples E11, E12, E19-E21 | done |
-| 4 | GUIs (KROGER_gui*, KROGER_loop_viewer, KROGER_gui_D3RP) | to do |
+| 4 | GUIs (KROGER_gui*, KROGER_loop_viewer, KROGER_plot_extracted, KROGER_gui_D3RP) in tkinter + matplotlib | done |
 
 ## Stage 1 notes
 
@@ -71,3 +71,23 @@ four stages; each stage is tested against the MATLAB code before the next.
   (`build_database`, `build_reactions`) and reproduce the shipped databases
   exactly.
 * `pytest --runslow` runs E11 (about 2 minutes) and E12.
+
+## Stage 4 notes
+
+* The windows are tkinter (standard library) with matplotlib plots:
+  `python -m pykroger.gui` or `pykroger-gui`.  They follow the MATLAB
+  windows field by field; calculations run in a background thread, so the
+  windows stay responsive (progress in the terminal).
+* Fields take the same expressions as in MATLAB (2100:-100:500,
+  logspace(-8, 0, 5), [1e16 1e17], 0.5 + (-2:2)*1e-5); they are parsed, not
+  evaluated, with the error messages of KROGER_gui_values.
+* Results and saved problems are pyKROGER JSON files; the MATLAB .mat
+  results of the MATLAB windows are not read.  "To/From workspace" use the
+  dict `pykroger.gui.workspace`.
+* 3D surfaces (two-variable sweeps) show log10 of the data on a log scale
+  (matplotlib 3D axes have no log scale).
+* Growth sites in the D3RP window are 0-based (num_sites indices).
+* Tests: `tests/test_gui.py`; the data sets and plots run headless, the
+  windows with `pytest --rungui` (needs a display; xvfb-run on Linux).
+* Seen in the D3RP size distributions: empty precipitate cells sit at
+  1e3 cm^-3 (= c_shift), the MATLAB initial-cell quirk noted in stage 3.

@@ -45,3 +45,12 @@
 | `D3RP_Ga2O3_Build_Database`, `D3RP_Ga2O3_Build_Reactions` (scripts) | `pykroger.d3rp.ga2o3.build_database()`, `build_reactions(defects, edit=...)` (save with `pykroger.save_json`) |
 | `D3RP_Ga2O3_Master_Script`, `D3RP_Ga2O3_QFL_Master_Script`, `D3RP_CdTe_Te_precipitates_example` | `examples/d3rp_ga2o3_anneal.py`, `d3rp_ga2o3_qfl.py`, `d3rp_cdte_te_precipitates.py` |
 | `examples/E11, E12, E19..E21` | `examples/E11, E12, E19..E21 *.py`, `tests/test_d3rp.py` |
+| `KROGER_gui` (main window) | `python -m pykroger.gui`, the command `pykroger-gui`, or `pykroger.gui.main()` (tkinter + matplotlib) |
+| `KROGER_gui_equilibrium`, `KROGER_gui_sweep`, `KROGER_gui_settings_panel` | `pykroger.gui.equilibrium_window.EquilibriumWindow`, `SweepWindow`, `pykroger.gui.settings_panel.SettingsPanel` |
+| `KROGER_loop_viewer`, `KROGER_plot_extracted` | `pykroger.gui.loop_viewer.LoopViewer`, `pykroger.gui.plot_extracted` (draws on any matplotlib figure, no window needed) |
+| `KROGER_gui_DK`, `KROGER_gui_D3RP`, `KROGER_gui_open_results` | `pykroger.gui.kinetics_window.KineticsWindow`, `pykroger.gui.d3rp_window.D3RPWindow`, `pykroger.gui.open_results(path)` |
+| `KROGER_gui_values` (fields with MATLAB expressions) | `pykroger.gui.gui_values` (reads 2100:-100:500, logspace(-8, 0, 5), [1e16 1e17], ...; no eval) |
+| `KROGER_materials` | `pykroger.gui.materials.kroger_materials` |
+| the data sets the windows plot (`local_curves`, `local_profiles`, `local_histogram`, ...) | `pykroger.gui.data` (usable from scripts) |
+| MATLAB base workspace ("To workspace", "From workspace", `assignin`) | the dict `pykroger.gui.workspace` |
+| results and problem `.mat` files of the windows | pyKROGER JSON files (`pykroger.load_json`) |
