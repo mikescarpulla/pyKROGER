@@ -179,3 +179,9 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# G thermochemistry functions are copyrighted and must not be redistributed:
+# keep them only in a local folder (see README), never commit them
+G_thermo_files/
+G_thermo_local/
+**/G0_*.py
+**/G_*.py
