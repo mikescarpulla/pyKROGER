@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyKROGER"
-version = "2.0.0.dev0"
+version = "2.0.0"
 description = "Python version of KROGER: defect concentrations, kinetics and drift-diffusion-reaction in semiconductors"
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}

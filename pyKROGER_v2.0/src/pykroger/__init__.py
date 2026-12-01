@@ -12,7 +12,7 @@ from .io import load_defects, load_json, load_mat, load_rxns, save_json
 from .stoichiometry import calc_stoich
 from .struct import Struct
 
-__version__ = '2.0.0.dev0'
+__version__ = '2.0.0'
 
 __all__ = ['D3RP1D', 'EQ', 'FQ', 'Struct', 'calc_stoich', 'defect_fullquench_from_totals', 'load_defects', 'load_json',
            'load_mat', 'load_rxns', 'physical_constants', 'save_json']

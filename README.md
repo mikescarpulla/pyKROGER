@@ -4,137 +4,23 @@ Python version of **KROGER**, the defect-concentration program of Mike
 Scarpulla's group (University of Utah).  The MATLAB original is at
 [github.com/mikescarpulla/KROGER](https://github.com/mikescarpulla/KROGER).
 
-pyKROGER 2 is a port of the current MATLAB code: KROGER.EQ, KROGER.FQ, the
-loops and the material set-ups, the kinetic codes KROGER.DK and KROGER.SQ
-(reaction networks, precipitates), KROGER.D3RP1D (1D drift-diffusion-
-reaction-Poisson anneals) and the KROGER windows (see
-[docs/PORTING_STATUS.md](docs/PORTING_STATUS.md)).  Its results are checked
-against the MATLAB code: the tests compare with results of the MATLAB
-functions run in Octave/MATLAB (`tests/reference`, made by
-`tools/make_reference.py`) and repeat the self-checks of the KROGER examples.
-The first Python port (v1) is kept in `legacy/`.
+The repository holds two versions, each in its own folder:
 
-## Install
+| folder | version |
+| --- | --- |
+| [`pyKROGER_v2.0`](pyKROGER_v2.0) | **pyKROGER 2.0** (tag `v2.0`): port of the current MATLAB KROGER - KROGER.EQ, KROGER.FQ, loops, the kinetic codes KROGER.DK, KROGER.SQ and KROGER.D3RP1D, and the KROGER windows, checked against the MATLAB code.  Use this one. |
+| [`pyKROGER_v1`](pyKROGER_v1) | pyKROGER v1: the first Python port (Jacob and Tian, February 2026), kept as it was. |
+
+Start with [`pyKROGER_v2.0/README.md`](pyKROGER_v2.0/README.md):
 
 ```
-pip install -e .            # numpy, scipy, matplotlib
-pip install -e .[mat,test]  # also mat-io (reads KROGER .mat databases) and pytest
+cd pyKROGER_v2.0
+pip install -e .[mat,test]
+python -m pykroger.gui          # the KROGER windows
+pytest                          # the tests
 ```
 
-Python 3.9 or newer.
-
-## The G thermochemistry functions
-
-The Gibbs energies of the pure substances (`G_O2_gv`, `G_Ga2O3_ls`, ...) hold
-copyrighted thermochemical data.  They may be used internally but **must not
-be redistributed**, so they are not in this repository.  Keep them in a local
-folder that git ignores:
-
-```
-pyKROGER/
-  G_thermo_local/        <- put G_O2_gv.py, G_Ga2O3_ls.py, ... here (ignored by git)
-  src/pykroger/...
-```
-
-pyKROGER looks for them, in this order, in folders given with
-`pykroger.thermo.set_G_thermo_folder(...)`, in the folders of the environment
-variable `PYKROGER_G_THERMO_DIR`, in `G_thermo_local` or `G_thermo_files` in
-the current folder or any folder above it, and in `~/.pykroger/G_thermo`.
-Each substance is one Python file defining one function of the same name,
-`G0_<substance>.py` or `G_<substance>.py`, with the signature of the MATLAB
-files: `G(T, P_tot, X_i, P_units)` in eV per formula unit.  The `.gitignore`
-excludes `G_thermo_local/`, `G_thermo_files/`, `G0_*.py` and `G_*.py` so
-that they cannot be committed by accident.  If a folder holds both forms for
-a substance, the `G_` file is used.
-
-To make the Python files from your MATLAB `G_*.m` files:
-
-```
-python tools/convert_matlab_G_functions.py path/to/G_thermo_files G_thermo_local
-python tools/convert_matlab_G_functions.py path/to/G_thermo_files G_thermo_local --check   # compare with Octave
-```
-
-Calculations with T-independent chemical potentials (e.g. the CdTe default
-problem) need no G functions; tests that need them are skipped when none are
-found.
-
-## Quick start
-
-```python
-import numpy as np
-import pykroger
-from pykroger.materials import ga2o3
-
-conditions, defects = ga2o3.default_conditions(np.arange(2100, 499, -200))  # Ga2O3 in O2 at 1 atm
-equilibrium = pykroger.EQ(conditions, defects)          # KROGER.EQ
-quench = pykroger.FQ(equilibrium, conditions, defects)  # KROGER.FQ
-print(equilibrium.EFn, quench.n)
-```
-
-A 1D anneal (KROGER.D3RP1D) of a beta-Ga2O3 wafer:
-
-```python
-import numpy as np
-import pykroger
-from pykroger.d3rp import ga2o3
-from pykroger.d3rp.plots import plot_results
-
-conditions, defects, rxns = ga2o3.setup()     # 650 um (001) wafer, 1273 K in 1 atm O2
-conditions.thickness_um = 10
-conditions.t_out = np.logspace(-9, 3, 13)
-result = pykroger.D3RP1D(conditions, defects, rxns)
-plot_results(result, defects, conditions)
-```
-
-`conditions` and `defects` are `pykroger.Struct`s: dicts whose keys are also
-attributes, holding the same fields as the MATLAB structs.  Copy one with
-`c = conditions.copy()` before changing it (assignment does not copy in
-Python).
-
-Differences from MATLAB:
-
-* **Indices are 0-based**: `cs_ID`, `cs_indices_lo`, `cs_indices_hi` (still
-  inclusive), `indices_of_fixed_elements`, `host_element_sites`,
-  `carrier_site_index`, defect numbers in groupings (padded with -1), loop
-  item numbers and dimensions.  The database loader converts the MATLAB files.
-* Vectors are 1-D numpy arrays (no row/column distinction); per-temperature
-  tables are `num_T x num_items`.
-* Databases: `pykroger.load_defects` reads KROGER `.mat` files directly
-  (MATLAB string arrays need `mat-io`) and the JSON copies of the KROGER
-  databases in `src/pykroger/data` (a bare file name is enough:
-  `load_defects('Ga2O3_Varley_all_defects_new_092724.json')`).
-* Results are saved as pyKROGER JSON (or `.mat` with `pykroger.io.save_mat`).
-* The legacy global searches for fixed element totals ('particleswarm_*',
-  'grid_fminsearch') use SciPy stand-ins; the default Newton solver is the
-  same as in MATLAB.
-
-## The KROGER windows
-
-```
-python -m pykroger.gui                 # or: pykroger-gui
-python -m pykroger.gui results.json    # a saved result in its analysis window
-```
-
-The main window sets up the problem (material, defect database,
-temperatures, defects to include) and opens the calculation windows:
-KROGER.EQ / KROGER.FQ, variable sweeps with the loop viewer (curves and
-surfaces), KROGER.SQ and KROGER.DK (with precipitates, generation sources and
-light) and KROGER.D3RP1D (profiles vs depth).  Every window saves its results
-(pyKROGER JSON) and every plotted data set (JSON, .mat or text).  The windows
-need tkinter (part of the standard Python installers; on Linux the package
-`python3-tk`).
-
-## Examples and tests
-
-`examples/` holds Python versions of the KROGER examples (`E01_...py`,
-...), a complete Ga2O3 equilibrium/quench workflow
-(`ga2o3_equilibrium_and_quench.py`), the kinetic SQ scripts (`sq_*.py`) and
-the D3RP scripts (`d3rp_ga2o3_anneal.py`, `d3rp_ga2o3_qfl.py`,
-`d3rp_cdte_te_precipitates.py`).  Run the tests with `pytest`
-(`pytest --runslow` adds the long runs, `pytest --rungui` the window tests).  The
-correspondence of MATLAB files and Python functions is in
-[docs/MATLAB_to_Python.md](docs/MATLAB_to_Python.md).
-
-## License
-
-GPL-3.0 (see LICENSE).
+The G thermochemistry functions (`G_O2_gv`, `G_Ga2O3_ls`, ...) hold
+copyrighted data and are **not** in this repository.  Keep them in a folder
+`G_thermo_local` next to the two version folders (git ignores it); see the
+2.0 README.
