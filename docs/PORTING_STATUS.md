@@ -43,8 +43,14 @@ four stages; each stage is tested against the MATLAB code before the next.
   the Python test allows 1e-9.
 * E17 (illumination) needs the dbt optics package, which is MATLAB only;
   `DK_light_rates` calls a Python package importable as `dbt` if one exists.
-* Not ported: `CdTe/KROGER_SQ_Set_CdTe_Thermo_Conditions.m` (used only by the
-  archived "SQ diffusion" script).
+* Not ported: the archived folder `SQ diffusion` (`KROGER_SQ_diffusion_script`,
+  `SQ_calculation_diffusion`, `SQ_find_Tfreeze_diffusion`, `SQ_plot_outputs`,
+  `modify_SQ_by_defect_removal`) and `CdTe/KROGER_SQ_Set_CdTe_Thermo_Conditions.m`
+  that only it uses: KROGER.SQ replaces them.  Also not ported, because they
+  call functions that are no longer in KROGER: `Ga2O3/Ga2O3_GaO_mu_boundaries.m`
+  (`Ga2O3_G0`) and the old body of
+  `KROGER_Validate_and_Save_Conditions_and_Do_Calculations.m`
+  (`defect_equilibrium_dark_with_frozen`).
 * Slow in Python: precipitate runs (E09 about 2 minutes); `pytest --runslow`
   runs E09.
 

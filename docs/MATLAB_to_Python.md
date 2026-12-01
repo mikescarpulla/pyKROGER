@@ -21,7 +21,7 @@
 | `KROGER_Ga2O3_default_conditions`, `KROGER_Ga2O3_set_pO2`, `KROGER_Set_Ga2O3_Material_Conditions`, `Ga_O_Ga2O3_chem_potentials_from_conditions`, `impurity_mu_limit_imposed_by_pO2`, `Mu_Boundaries` | `pykroger.materials.ga2o3.default_conditions`, `set_pO2`, `set_material_conditions`, `chem_potentials_from_conditions`, `impurity_mu_limit_imposed_by_pO2`, `mu_boundaries` |
 | `KROGER_CdTe_default_conditions`, `KROGER_CdTe_set_stoichiometry`, `KROGER_Set_CdTe_Material_Conditions`, `Cd_Te_CdTe_chem_potentials_from_conditions`, `Cd_CdTe_Te_Thermochem` | `pykroger.materials.cdte.default_conditions`, `set_stoichiometry`, `set_material_conditions`, `chem_potentials_from_conditions`, `vapor_pressures` |
 | `KROGER_Set_GaN_Material_Conditions`, `Ga_N2_GaN_chem_potentials_from_conditions` | `pykroger.materials.gan.set_material_conditions`, `chem_potentials_from_conditions`, `default_conditions` |
-| `KROGER_Load_*`, `KROGER_Set_*_Thermo/Defect_Conditions`, `KROGER_EQ_FQ_master_script` (interactive scripts) | `examples/ga2o3_equilibrium_and_quench.py` (copy and edit) |
+| `KROGER_Load_*`, `KROGER_Set_*_Thermo/Defect_Conditions`, `KROGER_EQ_FQ_master_script`, `KROGER_CdTe_Master_Script`, `KROGER_Run_Example_Master_Script`, `KROGER_loop_Nd_master_script`, `KROGER_Validate_and_Save_Conditions_and_Do_Calculations` (interactive scripts) | `examples/ga2o3_equilibrium_and_quench.py`, `examples/cdte_equilibrium_and_quench.py` (copy and edit); loops: `examples/E13`, `E14` |
 | `examples/E01..E04, E13, E14` | `examples/E01..E04, E13, E14 *.py` and `tests/` |
 | `kinetic_species`, `kinetic_network`, `kinetic_network_at_T`, `kinetic_mediated_reactions`, `kinetic_reaction_rates`, `kinetic_reaction_jacobian`, `kinetic_qe_concentrations`, `kinetic_bernoulli`, `kinetic_band_params` | `pykroger.kinetics.*` (same names) |
 | `kinetic_equilibrium`, `kinetic_fullquench`, `ambient_mu_table`, `KROGER_kinetic_defects_left_out` | `pykroger.kinetics.kinetic_equilibrium`, `kinetic_fullquench`, `ambient_mu_table`, `kinetic_defects_left_out` |
@@ -54,3 +54,7 @@
 | the data sets the windows plot (`local_curves`, `local_profiles`, `local_histogram`, ...) | `pykroger.gui.data` (usable from scripts) |
 | MATLAB base workspace ("To workspace", "From workspace", `assignin`) | the dict `pykroger.gui.workspace` |
 | results and problem `.mat` files of the windows | pyKROGER JSON files (`pykroger.load_json`) |
+| `examples/run_all_examples.m` | `examples/run_all_examples.py` |
+| `matlab_variable_depth_nested_for_loop` | `itertools.product` inside `pykroger.loops.loop_calculation` |
+| `workflow_helpers/Chargestate_Analysis_Test.m` | `tests/test_cdte_gan.py::test_chargestate_analysis` |
+| `G_file_template_dont_edit_me.m` | the template that `tools/convert_matlab_G_functions.py` reads |
