@@ -137,3 +137,112 @@ def vapor_pressures(T, P_units='atm'):
     out['pvap_Cd_over_Cd'] = np.exp(-(out['G_Cd_gv'] - out['G_Cd_ls']) / (kB * T))
     out['pvap_Te_over_Te'] = np.exp(-(out['G_Te_gv'] - out['G_Te_ls']) / (kB * T))
     return out
+
+
+def kinetic_setup(insert_negative_U=True):
+    """CdTe problem of the kinetic codes (KROGER.DK, KROGER.D3RP1D, precipitates).
+
+    The native-defect database CdTe_Intuon_natives, band, carrier and
+    transport parameters (placeholders), the standard reaction network
+    (rxns_generate) and a Te precipitate definition (Te_i attach).
+    insert_negative_U inserts the metastable intermediates of the negative-U
+    centers V_Te and Te_Cd (U = -0.3 eV, placeholder).
+    Returns (conditions, defects, rxns, precips).  (MATLAB: CdTe/CdTe_kinetic_setup.m)
+    """
+    from ..constants import physical_constants
+    from ..defects_db import defects_db_insert_intermediates, defects_db_load
+    from ..kinetics.precipitates import precips_new
+    from ..kinetics.rxns import rxns_finalize, rxns_generate
+    from ..struct import Struct
+    conditions = physical_constants()
+    defects = defects_db_load('CdTe_Intuon_natives.json')
+    if insert_negative_U:
+        defects = defects_db_insert_intermediates(defects, 'all', -0.3)
+    conditions.vib_ent_flag = 'Off'
+    conditions.T_dep_bands_flag = 'On'
+    conditions.TRef = 300
+    conditions.Eg0 = 1.606
+    conditions.varshini_a = 4.0e-4
+    conditions.varshini_b = 160
+    conditions.EcT_fraction = 0.5
+    conditions.NcRef = 7.5e17
+    conditions.NvRef = 1.8e19
+    conditions.EgRef = 1.5
+    conditions.EvRef = 0
+    conditions.Boltz_or_FD_flag = 'Hybrid'
+    conditions.FD_threshold_kT = 3
+    conditions.FD_blend_kT = 1
+    conditions.eps_r = 10.4
+    conditions.num_sites = np.full(4, 1.47e22)
+    conditions.carrier_names = ['e^{-}', 'h^{+}']
+    conditions.carrier_kind = ['band', 'band']
+    conditions.carrier_q = np.array([-1.0, 1.0])
+    conditions.carrier_band_ref = ['CB', 'VB']
+    conditions.carrier_dE = np.array([0.0, 0.0])
+    conditions.carrier_N_ratio = np.array([1.0, 1.0])
+    conditions.carrier_site_index = np.array([np.nan, np.nan])
+    conditions.carrier_degen = np.array([1.0, 1.0])
+    conditions.carrier_mstar_th = np.array([0.1, 0.8])
+    conditions.carrier_mu300 = np.array([1000.0, 80.0])
+    conditions.carrier_mu_Texp = np.array([-1.5, -1.5])
+    conditions.carrier_hop_D0 = np.array([np.nan, np.nan])
+    conditions.carrier_hop_Em = np.array([np.nan, np.nan])
+    conditions.mediated_diffusion_flag = 'Off'
+    conditions.kinetic_defect_list = []
+    conditions.T_anneal = 1173
+    gen = Struct(nu0_attempt=1e13, r_capture_cm=0.5e-7, coulomb_flag=1, complex_dissociation_flag='DetailedBalance',
+                 frenkel_flag='On', B_rad=1e-10, relax_Ea=0.5, interband_k0=1e13, polaron_nu0=1e13,
+                 polaron_E_trap=[np.nan, np.nan], polaron_sigma=[np.nan, np.nan])
+    rl = rxns_generate(defects, conditions, gen)
+    rxns = rxns_finalize(rl, defects, conditions, 'CdTe_Intuon_natives.mat')
+    precips = precips_new('Te_precips')
+    precips.unit_element_names = ['Te']
+    precips.unit_element_counts = [1]
+    precips.Omega = 3.40e-23
+    precips.gamma = None
+    precips.g_unit_T = [300]
+    precips.g_unit = [0]
+    precips.attach_names = ['Te_{I,split}']
+    precips.N_explicit = 50
+    precips.N_max = 1e9
+    precips.bin_ratio = 1.25
+    return conditions, defects, rxns, precips
+
+
+def dbt_params():
+    """Optical (trap <-> band) problem of CdTe for the dbt optics package, used by
+    KROGER.DK for illumination (MATLAB: CdTe/CdTe_dbt_params.m).  Placeholder
+    values; Gaussian light of 1e17 photons cm^-2 s^-1 at 1.0 eV."""
+    from ..struct import Struct
+    p = Struct()
+    p.q = 1.602176634e-19
+    p.h_J = 6.62607015e-34
+    p.hbar_J = p.h_J / (2 * np.pi)
+    p.h_eV = p.h_J / p.q
+    p.hbar_eV = p.hbar_J / p.q
+    p.kB_J = 1.380649e-23
+    p.kB_eV = p.kB_J / p.q
+    p.c = 2.99792458e8
+    p.c_cms = p.c * 100
+    p.eps0 = 8.8541878128e-12
+    p.m0 = 9.1093837015e-31
+    p.Ry_H = 13.605693122994
+    p.T = 300
+    p.kBT_eV = p.T * p.kB_eV
+    p.material = Struct(eps_s=10.4, nr=2.9)
+    p.bands = Struct(Eg_0K=1.606, gapModel='varshni', aV=4.0e-4, bV=160, Sg=2.0, hw_ph=0.015, xv=0.3, massModel='kane',
+                     mc=0.09, mv=0.70, EP=20.0, Dso=0.90, Mc=1, bgr_on=False, bgr_Cc=[], bgr_Cv=[], bgr_tol=1e-8,
+                     bgr_maxiter=300)
+    p.bands.Ry_c = p.Ry_H * p.bands.mc / p.material.eps_s ** 2
+    p.bands.Ry_v = p.Ry_H * p.bands.mv / p.material.eps_s ** 2
+    p.carriers = Struct(vth_n_300=1e7, vth_p_300=1e7, vth_n=1e7, vth_p=1e7, EF0=0.75, EFn0=0.75, EFp0=0.75,
+                        nonEQ_mode='densities', n=1, p=1, EFn=[], EFp=[])
+    p.trap = Struct(NT=1e16, ET0=0.90, xT=0.3, g=1, wv=0.7, wc=0.3, envelope='auto', a_v_nm=0.5, a_c_nm=0.5, S=5,
+                    hw0=0.020, Z_TC=0, Z_VT=0, nonrad_captureModel='constant', sig_n=1e-15, sig_p=1e-15, nsig=8,
+                    trim=1e-14, gammaFWHM=0.020, keepChannels=False, maxChannelElements=2e6)
+    p.light = Struct(int_BB_flag=False, Phi_ext_type='gaussian', gauss_tot_flux=1e17, gauss_center=1.00, gauss_fwhm=0.05,
+                     uni_density=1e18, uni_Elo=0.2, uni_Ehi=1.0, extBB_tot_flux=1e18, extBB_T=5800, custom=[], Eph_eV=[],
+                     Emin=[], Emax=[], dE=[], maxPoints=20000)
+    p.light.extBB_kBT = p.light.extBB_T * p.kB_eV
+    p.b2b = Struct(on=True)
+    return p

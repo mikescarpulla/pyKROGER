@@ -38,7 +38,10 @@ _DEFECT_INDEX_FIELDS = {'cs_ID': None, 'cs_indices_lo': None, 'cs_indices_hi': N
                         # aliases in older kinetic databases
                         'cs_defect_ID': None, 'defects_cs_lo': None, 'defects_cs_hi': None,
                         'defect_cs_lo': None, 'defect_cs_hi': None}
-_RXN_INDEX_FIELDS = {'reactants': 0, 'products': 0}
+# species codes of a MATLAB rxns database: chargestate k (1-based) -> k - 1,
+# carrier -k unchanged, 0 (empty slot) -> EMPTY_CODE (pykroger.kinetics.rxns)
+_RXN_CODE_FIELDS = ('reactants', 'products')
+EMPTY_CODE = -(10 ** 9)
 
 FORMAT_TAG = 'pyKROGER JSON 1'
 
@@ -176,9 +179,9 @@ def _from_scipy(value, name=''):
 
 def _encode(value):
     if isinstance(value, Struct):
-        return {'__struct__': {k: _encode(v) for k, v in value.items()}}
+        return {'__struct__': {k: _encode(v) for k, v in dict.items(value)}}
     if isinstance(value, dict):
-        return {'__dict__': {k: _encode(v) for k, v in value.items()}}
+        return {'__dict__': {k: _encode(v) for k, v in dict.items(value)}}
     if isinstance(value, np.ndarray):
         kind = 'bool' if value.dtype == bool else ('int' if value.dtype.kind in 'iu' else 'float')
         return {'__array__': value.tolist(), 'dtype': kind, 'shape': list(value.shape)}
@@ -192,6 +195,8 @@ def _encode(value):
         return bool(value)
     if isinstance(value, np.str_):
         return str(value)
+    if callable(value):
+        return getattr(value, 'kroger_name', getattr(value, '__name__', repr(value)))
     return value
 
 
@@ -338,7 +343,13 @@ def load_rxns(path):
     if not zero_based:
         if 'num_rxns' in rxns:
             rxns['num_rxns'] = int(rxns['num_rxns'])
-        _shift_indices(rxns, _RXN_INDEX_FIELDS, True)
+        for field in _RXN_CODE_FIELDS:
+            if field in rxns:
+                codes = np.atleast_2d(np.asarray(rxns[field], dtype=float)).astype(np.int64)
+                rxns[field] = np.where(codes > 0, codes - 1, np.where(codes == 0, EMPTY_CODE, codes))
+        for field in ('reactant_names', 'product_names'):
+            if field in rxns and rxns[field] and not isinstance(rxns[field][0], list):
+                rxns[field] = [[name] for name in rxns[field]]
     return rxns
 
 
@@ -349,7 +360,7 @@ def save_rxns(path, rxns, description=''):
 
 def _to_savemat(value):
     if isinstance(value, dict):
-        return {str(k): _to_savemat(v) for k, v in value.items() if not str(k).startswith('_')}
+        return {str(k): _to_savemat(v) for k, v in dict.items(value) if not str(k).startswith('_')}
     if isinstance(value, (list, tuple)):
         cell = np.empty((len(value), 1), dtype=object)
         for i, v in enumerate(value):
@@ -370,5 +381,5 @@ def _to_savemat(value):
 def save_mat(path, variables):
     """Save Structs to a MATLAB .mat file (lists become cell arrays; indices are not changed)."""
     import scipy.io
-    scipy.io.savemat(str(path), {k: _to_savemat(v) for k, v in variables.items()}, long_field_names=True,
+    scipy.io.savemat(str(path), {k: _to_savemat(v) for k, v in dict.items(variables)}, long_field_names=True,
                      do_compression=True)

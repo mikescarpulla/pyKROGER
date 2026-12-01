@@ -14,6 +14,7 @@ The G thermochemistry functions are copyrighted: the folder given with
 import argparse
 import glob
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,22 @@ from write_octave_database import to_matlab  # noqa: E402
 from pykroger.io import load_defects  # noqa: E402
 
 
+def octave_copy(kroger, workdir):
+    """A copy of the KROGER code whose defect databases Octave can read (no MATLAB string arrays)."""
+    target = os.path.join(workdir, 'kroger')
+    if os.path.isdir(target):
+        return target
+    shutil.copytree(kroger, target, ignore=shutil.ignore_patterns('.git', 'archives', 'SQ diffusion', '*.png', '*.pptx', '*.xlsx'))
+    data = os.path.join(HERE, '..', 'src', 'pykroger', 'data')
+    for json_path in glob.glob(os.path.join(data, '**', '*.json'), recursive=True):
+        relative = os.path.relpath(json_path, data)
+        mat_path = os.path.join(target, os.path.splitext(relative)[0] + '.mat')
+        name = os.path.basename(json_path)
+        if os.path.exists(mat_path) and 'rxns' not in name and 'grouping' not in name:
+            scipy.io.savemat(mat_path, {'defects': to_matlab(load_defects(json_path))}, long_field_names=True)
+    return target
+
+
 def run(name, kroger, gthermo, use_matlab, workdir):
     script = os.path.join(HERE, 'reference_scripts', name + '.m')
     outfile = os.path.join(workdir, name + '_out.mat')
@@ -43,7 +60,9 @@ def run(name, kroger, gthermo, use_matlab, workdir):
     for database in set(part.split("'")[1] for part in body.split('DATABASE(')[1:]):
         target = os.path.join(workdir, database + '_octave.mat')
         if not os.path.exists(target):
-            scipy.io.savemat(target, {'defects': to_matlab(load_defects(database + '.json'))})
+            scipy.io.savemat(target, {'defects': to_matlab(load_defects(database + '.json'))}, long_field_names=True)
+    if not use_matlab:
+        kroger = octave_copy(kroger, workdir)
     paths = [workdir, os.path.join(kroger, 'core')] + [os.path.join(kroger, d) for d in ('Ga2O3', 'CdTe', 'GaN', 'D3RP', 'examples')]
     if gthermo:
         paths.append(gthermo)
@@ -54,8 +73,16 @@ def run(name, kroger, gthermo, use_matlab, workdir):
     command = ['matlab', '-batch', f"run('{runner}')"] if use_matlab else ['octave-cli', '-q', runner]
     subprocess.run(command, check=True, cwd=workdir)
     raw = scipy.io.loadmat(outfile, squeeze_me=True)
-    out = Struct({k: (np.asarray(v, dtype=float) if isinstance(v, np.ndarray) and v.dtype != object else v)
-                  for k, v in raw.items() if not k.startswith('__')})
+    out = Struct()
+    for key, value in raw.items():
+        if key.startswith('__'):
+            continue
+        if isinstance(value, np.ndarray) and value.dtype.kind == 'U':
+            out[key] = [str(v).rstrip() for v in np.atleast_1d(value)]
+        elif isinstance(value, np.ndarray) and value.dtype != object:
+            out[key] = np.asarray(value, dtype=float)
+        else:
+            out[key] = value
     save_json(os.path.join(HERE, '..', 'tests', 'reference', name + '.json'), out,
               f'reference results of tools/reference_scripts/{name}.m ({"MATLAB" if use_matlab else "Octave"})')
 

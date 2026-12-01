@@ -6,7 +6,7 @@ four stages; each stage is tested against the MATLAB code before the next.
 | Stage | Contents | Status |
 |---|---|---|
 | 1 | Databases, KROGER.EQ/FQ, carriers, loops, outputs, Ga2O3/CdTe/GaN set-ups, examples E01-E04, E13, E14 | done |
-| 2 | Kinetics: KROGER.DK, KROGER.SQ, kinetic networks, reactions (rxns_*), precipitates, defect database builders (defects_db_*), examples E05-E10, E15-E18 | to do |
+| 2 | Kinetics: KROGER.DK, KROGER.SQ, kinetic networks, reactions (rxns_*), precipitates, defect database builders (defects_db_*), examples E05-E10, E15-E18 | done |
 | 3 | KROGER.D3RP1D and D3RP/*, diffusion tensors, examples E11, E12, E19-E21 | to do |
 | 4 | GUIs (KROGER_gui*, KROGER_loop_viewer, KROGER_gui_D3RP) | to do |
 
@@ -29,3 +29,21 @@ four stages; each stage is tested against the MATLAB code before the next.
 * The MATLAB GaN set-up writes the old field name `cs_prefactor`, which
   KROGER.EQ no longer reads; pyKROGER renames old field names on loading and
   sets `cs_tot_prefactor`.
+
+## Stage 2 notes
+
+* Kinetic networks, rate constants, equilibria, precipitate rates and their
+  Jacobians agree with Octave runs of the MATLAB code to round-off; the
+  time integrations (SQ, DK) agree to 1e-7 or better, except the 1e5 s
+  ripening of E08 (4e-4: the size functions (x+1)^(2/3) - x^(2/3) at 1e8
+  atoms lose 8 digits to cancellation in both codes, and ripening amplifies
+  the round-off).
+* E06 (A): the family totals drift by 1.5e-10 in Python (6e-14 in MATLAB);
+  both are within the Newton tolerance (1e-10 on turnover-scaled residuals);
+  the Python test allows 1e-9.
+* E17 (illumination) needs the dbt optics package, which is MATLAB only;
+  `DK_light_rates` calls a Python package importable as `dbt` if one exists.
+* Not ported: `CdTe/KROGER_SQ_Set_CdTe_Thermo_Conditions.m` (used only by the
+  archived "SQ diffusion" script).
+* Slow in Python: precipitate runs (E09 about 2 minutes); `pytest --runslow`
+  runs E09.

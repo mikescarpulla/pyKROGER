@@ -23,3 +23,18 @@
 | `KROGER_Set_GaN_Material_Conditions`, `Ga_N2_GaN_chem_potentials_from_conditions` | `pykroger.materials.gan.set_material_conditions`, `chem_potentials_from_conditions`, `default_conditions` |
 | `KROGER_Load_*`, `KROGER_Set_*_Thermo/Defect_Conditions`, `KROGER_EQ_FQ_master_script` (interactive scripts) | `examples/ga2o3_equilibrium_and_quench.py` (copy and edit) |
 | `examples/E01..E04, E13, E14` | `examples/E01..E04, E13, E14 *.py` and `tests/` |
+| `kinetic_species`, `kinetic_network`, `kinetic_network_at_T`, `kinetic_mediated_reactions`, `kinetic_reaction_rates`, `kinetic_reaction_jacobian`, `kinetic_qe_concentrations`, `kinetic_bernoulli`, `kinetic_band_params` | `pykroger.kinetics.*` (same names) |
+| `kinetic_equilibrium`, `kinetic_fullquench`, `ambient_mu_table`, `KROGER_kinetic_defects_left_out` | `pykroger.kinetics.kinetic_equilibrium`, `kinetic_fullquench`, `ambient_mu_table`, `kinetic_defects_left_out` |
+| `diffusion_coefficients`, `diffusion_capture_coefficient`, `crystal_direction_vector` | `pykroger.kinetics.*` |
+| `rxns_new`, `rxns_add`, `rxns_finalize`, `rxns_load`, `rxns_generate`, `rxns_energetics`, `rxns_print`, `rxns_find`, `rxns_code`, `rxns_reserved`, `rxns_default_sigma` | `pykroger.kinetics.*` (species codes: chargestate = 0-based index, carrier k = -(k+1), empty = `EMPTY_CODE`) |
+| `precips_new`, `precips_setup`, `precips_at_T`, `precips_initial`, `precips_attach`, `precips_rates`, `precips_face_factors`, `precips_sink_strength`, `precips_size_grid`, `precips_size_distribution` | `pykroger.kinetics.*` (precipitate types are lists of Structs) |
+| `KROGER.DK`, `KROGER.SQ`, `DK_generation_source`, `DK_light_rates` | `pykroger.kinetics.DK`, `SQ`, `DK_generation_source`, `DK_light_rates` (illumination needs a Python dbt package) |
+| `defects_db_load`, `defects_db_new`, `defects_db_add_defect`, `defects_db_finalize`, `defects_db_insert_intermediates`, `defects_db_set_vibrational_entropy`, `defects_db_check_vibrational_entropy` | `pykroger.defects_db.*` |
+| `workflow_helpers/manipulate_mat_data_file_script.m`, `modify_defects_db_script.m` | `pykroger.defects_db.defects_db_select` |
+| `workflow_helpers/convert_defects_db_to_current_names.m` | done by `pykroger.load_defects` |
+| `workflow_helpers/chargestate_analysis.m` | `pykroger.chargestates.chargestate_analysis` |
+| `CdTe_kinetic_setup`, `CdTe_dbt_params` | `pykroger.materials.cdte.kinetic_setup`, `dbt_params` |
+| `D3RP_Ga2O3_setup`, `D3RP_Ga2O3_Set_*`, `D3RP_Ga2O3_ambient_mu`, `D3RP_Ga2O3_chem_potentials`, `D3RP_constant_ambient_mu`, `D3RP_Set_Solver_Defaults` | `pykroger.d3rp.ga2o3.setup`, `set_material_conditions`, ..., `ambient_mu`, `chem_potentials`; `pykroger.d3rp.common.constant_ambient_mu`, `set_solver_defaults` |
+| function names in conditions (`ambient_mu_function = 'D3RP_Ga2O3_ambient_mu'`) | a function or a registered name (`pykroger.functions`) |
+| `G_<substance>.m` (MATLAB) | `tools/convert_matlab_G_functions.py` makes the Python versions (into the git-ignored G_thermo_local) |
+| `examples/E05..E10, E15..E18`, `KROGER_SQ_Ga2O3_script`, `KROGER_SQ_CdTe_Te_precipitates_script` | `examples/E05..E18 *.py`, `sq_ga2o3.py`, `sq_cdte_te_precipitates.py`, `tests/test_kinetics.py` |

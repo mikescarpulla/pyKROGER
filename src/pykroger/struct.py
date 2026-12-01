@@ -16,8 +16,21 @@ which is a deep copy, whenever a modified version of a structure is needed.
 import copy as _copy
 
 
+_DICT_NAMES = frozenset(dir(dict))
+
+
 class Struct(dict):
-    """A dict with attribute access (``s.name`` is ``s['name']``)."""
+    """A dict with attribute access (``s.name`` is ``s['name']``).
+
+    A field whose name is also a dict method (values, items, keys, get, ...)
+    is returned by attribute access when it exists, as in MATLAB
+    (``loop_variable.values``); the method stays available otherwise.
+    """
+
+    def __getattribute__(self, name):
+        if name in _DICT_NAMES and dict.__contains__(self, name):
+            return dict.__getitem__(self, name)
+        return super().__getattribute__(name)
 
     def __getattr__(self, name):
         try:
@@ -41,15 +54,15 @@ class Struct(dict):
     def __deepcopy__(self, memo):
         result = Struct()
         memo[id(self)] = result
-        for key, value in self.items():
+        for key, value in dict.items(self):
             result[key] = _copy.deepcopy(value, memo)
         return result
 
     def __dir__(self):
-        return list(self.keys()) + list(super().__dir__())
+        return list(dict.keys(self)) + list(super().__dir__())
 
     def __repr__(self):
-        keys = ', '.join(self.keys())
+        keys = ', '.join(dict.keys(self))
         return f'Struct({keys})'
 
 

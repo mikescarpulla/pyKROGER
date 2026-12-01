@@ -27,6 +27,12 @@ def to_matlab(defects):
             if key in ('element_names', 'mu_names', 'mu_names_with_units'):
                 cell = cell.T
             out[key] = cell
+        elif isinstance(value, list) and value and all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in value):
+            cell = np.empty((len(value), len(value[0])), dtype=object)
+            for i, row in enumerate(value):
+                for j, x in enumerate(row):
+                    cell[i, j] = x
+            out[key] = cell
         elif isinstance(value, list):
             cell = np.empty((len(value), 1), dtype=object)
             for i, v in enumerate(value):
