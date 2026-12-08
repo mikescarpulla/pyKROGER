@@ -1,4 +1,4 @@
-"""Runs the examples E01-E23 and prints one summary line per example with its
+"""Runs the examples E01-E25 and prints one summary line per example with its
 PASS/FAIL count (MATLAB: examples/run_all_examples.m).
 
     python examples/run_all_examples.py            all but the long ones (E11, E12) and E17
@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def run_all_examples(which=None):
     if which is None:
-        which = [n for n in range(1, 24) if n not in (11, 12, 17)]
+        which = [n for n in range(1, 26) if n not in (11, 12, 17)]
     sys.path.insert(0, HERE)
     summary = []
     for path in sorted(glob.glob(os.path.join(HERE, 'E[0-9][0-9]_*.py'))):

@@ -59,14 +59,20 @@
 | `workflow_helpers/Chargestate_Analysis_Test.m` | `tests/test_cdte_gan.py::test_chargestate_analysis` |
 | `G_file_template_dont_edit_me.m` | the template that `tools/convert_matlab_G_functions.py` reads |
 
-## Python only (no MATLAB counterpart yet)
+## KROGER.D3RP1D-TD and the mobile-ion additions (December 2026, in both versions)
 
-| Python | What it does |
+| MATLAB | Python |
 |---|---|
-| `conditions.site_exclusion_site_types` (KROGER.D3RP1D), `pykroger.d3rp.site_exclusion` | lattice-gas statistics: the species on these site types cannot exceed `conditions.num_sites` (transport, surface values, local chemical potentials) |
-| `conditions.EFs_ref = ['Ev', 'bulk']` | a different surface Fermi-level reference at each face (here: pinned left, ohmic right) |
-| `conditions.carrier_surface_velocity_left_cm_s`, `_right_cm_s` | finite surface recombination velocities of the carriers (Robin) instead of equilibrium with the pinned surface Fermi level |
-| `result.currents`, `prof[k].J_species`, `J_displacement`, `J_total` | conduction current of every species and the displacement current, per time step at the outer faces and per face at the output times |
-| `pykroger.D3RP1D_bias`, `pykroger.d3rp.bias` (`bias_table_cyclic_sweep`, `bias_table_steps`, `small_signal_impedance`, `lockin`) | KROGER.D3RP1D with a voltage source (tables, steps, sine) and series resistance; device-model features after Driftfusion (barnesgroupICL/Driftfusion, AGPL-3.0; used as a reference only, no code copied) |
-| `pykroger.d3rp.hypothetical_ab` | a made-up 2 eV binary semiconductor with a shallow acceptor and a mobile interstitial donor |
-| `examples/E22_D3RP_mobile_donor_midgap_contact.py`, `E23_D3RP_bias_mobile_donor.py` | the AB wafer floating (checked against a Poisson-Boltzmann equilibrium) and under bias (J-V sweeps, voltage step); `tests/test_d3rp_mobile_ions.py` |
+| `KROGER.D3RP1D_TD(conditions, defects, rxns, start, precips)` ("KROGER.D3RP1D-TD") | `pykroger.D3RP1D_TD(conditions, defects, rxns, start=None, precips=None)` ("pyKROGER.D3RP1D-TD"), `pykroger.d3rp.time_dependent` |
+| `D3RP_build_model`, `D3RP_finish_result`, `D3RP_mesh_from_nodes` | `pykroger.d3rp.run.build_model`, `finish_result`, `pykroger.d3rp.geometry.mesh_from_nodes` |
+| `D3RP_site_exclusion_setup/_excess/_coupling/_surface` (`conditions.site_exclusion_site_types`, 1-based site types) | `pykroger.d3rp.site_exclusion` (0-based site types) |
+| `conditions.EFs_ref = {'Ev', 'bulk'}`, `D3RP_surface_EF_reference` | `conditions.EFs_ref = ['Ev', 'bulk']`, `pykroger.d3rp.geometry.surface_EF_reference` |
+| `conditions.carrier_surface_velocity_left_cm_s`, `D3RP_surface_carrier_velocity`, `D3RP_thermionic_emission_velocity(conditions, k)` | the same fields, `surface_carrier_velocity`, `pykroger.d3rp.thermionic_emission_velocity(conditions, k)` (0-based carrier) |
+| `conditions.frozen_species_names` (cell array) | `conditions.frozen_species_names` (list) |
+| `D3RP_bias_settings`, `D3RP_bias_voltage`, `D3RP_sine_bias`, `D3RP_table_value` | `pykroger.d3rp.time_dependent.BiasProtocol`, `pykroger.d3rp.protocols.PiecewiseProtocol` |
+| `D3RP_bias_table_cyclic_sweep`, `D3RP_bias_table_steps`, `D3RP_bias_table_staircase` | `pykroger.d3rp.bias_table_cyclic_sweep`, `bias_table_steps`, `bias_table_staircase` |
+| `D3RP_light_settings`, `D3RP_light_factor`, `D3RP_light_cell_generation`, `D3RP_has_light` | `pykroger.d3rp.light.LightSource`, `has_light` |
+| `D3RP_lockin`, `D3RP_small_signal_impedance`, `D3RP_capacitance_voltage` (quiet with evalc) | `pykroger.d3rp.lockin`, `small_signal_impedance`, `capacitance_voltage` |
+| `D3RP_sol.currents` (columns of per-step arrays), `prof(k).J_species`, `J_displacement`, `J_total`, `flux` | `result.currents`, `prof[k].J_species`, `J_displacement`, `J_total`, `flux` |
+| `D3RP_hypothetical_AB_parameters/_database/_setup/_right_donor_contact/_equilibrium_charge` | `pykroger.d3rp.hypothetical_ab` (the Poisson-Boltzmann charge is written out in E22) |
+| `examples/E22..E25*.m` | `examples/E22..E25*.py`, `tests/test_d3rp_mobile_ions.py` (same step counts and results to round-off) |

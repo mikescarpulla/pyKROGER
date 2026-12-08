@@ -113,18 +113,38 @@ four stages; each stage is tested against the MATLAB code before the next.
 * Currents: every run records the conduction current of every species and
   the displacement current (BDF formula of the step, so the total current is
   the same at every face to ~1e-11 of the one-way fluxes).
-* `pykroger.D3RP1D_bias`: the floating-potential row of D3RP1D becomes the
+* `pykroger.D3RP1D_TD` (pyKROGER.D3RP1D-TD; MATLAB `KROGER.D3RP1D_TD`,
+  KROGER.D3RP1D-TD): the floating-potential row of D3RP1D becomes the
   external circuit vR = (V(t) - R_s*J)/kBT.  Voltage tables (sweeps, steps
   with a restart of the BDF history at each jump), sine protocols with a
-  lock-in impedance, start from a previous result.  Checked: ohmic resistor
-  J = sigma*V/L to 1e-14, series resistance, impedance R/(1 + i*omega*R*C)
-  of the resistor to 2e-3, open circuit (R_s -> infinity) equal to the
-  floating D3RP1D, ideality 0.99 of the Schottky diode of E23.  Driftfusion
-  (AGPL-3.0) was the model for the device features; no code was copied.
+  lock-in impedance and C-V, Beer-Lambert light (also in D3RP1D), species
+  frozen in place, start from a previous result.  Checked: ohmic resistor
+  J = sigma*V/L to 1e-14, series resistance, impedance 1/(G + i*omega*C) of
+  the resistor to 2e-3, Mott-Schottky doping to 1.1 %, photoelectron
+  collection exp(-alpha*h0/2) to 1e-12, open circuit (R_s -> infinity) equal
+  to the floating D3RP1D, ideality 0.99 of the Schottky diode of E23.
+  Ideas from Driftfusion (AGPL-3.0; protocols, contacts, series resistance,
+  ion volume exclusion, light) and the ASU solvers (PVRD-FASP: carriers and
+  defects alike, stress/measure separation of time scales, light soaking,
+  thermionic contacts, the staircase I-V schedule from a snapshot,
+  `bias_table_staircase`); no code from either was copied.  The ASU MATLAB
+  engine (pvrd_matlab, no licence given; read as a reference) decouples the
+  reaction, diffusion and Poisson solvers in Gummel loops (operator
+  splitting or full operator, a "DAE" Poisson form to stabilize the
+  decoupling, step doubling/halving); none of that is used: in 1D the fully
+  coupled L-stable BDF2 needs no splitting, keeps the discrete current
+  continuous, and has local error control.  A natural next step from their
+  design: position-dependent material properties (heterostructures, grain
+  boundaries).
+* The MATLAB version was written alongside: E22-E25 give the same step
+  counts and results in Octave and Python, and the stored Octave references
+  of D3RP1D (d3rp_ga2o3, d3rp_ga2o3_asymmetric) are reproduced bit for bit
+  by the changed MATLAB code.
 * Example problem `d3rp.hypothetical_ab` and examples E22 (floating wafer,
-  steady state equal to an independent Poisson-Boltzmann solve to 4e-9 V)
-  and E23 (J-V hysteresis from the mobile donors; the site cap at the
-  blocking contact).
+  steady state equal to an independent Poisson-Boltzmann solve to 4e-9 V),
+  E23 (J-V hysteresis from the mobile donors; the site cap at the blocking
+  contact), E24 (light soaking with frozen-donor J-V and C-V before and
+  after) and E25 (device checks against closed forms).
 * Mesh caveat for E23: the donor layer at the blocking contact in strong
   forward bias is thinner than the 1 nm first cell; the cap keeps it
   bounded, but its structure is not resolved.

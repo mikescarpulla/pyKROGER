@@ -56,8 +56,14 @@ def postprocess(sol, model, conditions, defects):
     V_applied (NaN without bias), V_device (= vR, left contact relative to
     the right one), J_total (mean over the faces), continuity_error (largest
     deviation of the total current between faces / largest one-way
-    drift-diffusion charge flux or displacement current at a face), J_displacement_left/right and J_species_left/right (steps x
-    Ns) at the first and last face.
+    drift-diffusion charge flux or displacement current at a face),
+    J_displacement_left/right, J_species_left/right (steps x Ns) and
+    flux_left/right (particle fluxes, cm^-2 s^-1, steps x Ns; the only
+    record of neutral species) at the first and last face,
+    transferred_left/right (cm^-2, steps x Ns): the particles carried
+    through those faces since t = 0, integrated with the BDF formula of the
+    steps (they balance the content changes to round-off); prof[k].flux
+    (faces x Ns): the particle fluxes at the faces.
     """
     kT = conditions.kB * conditions.T_anneal
     bands = model.bands
@@ -147,6 +153,7 @@ def postprocess(sol, model, conditions, defects):
         faces = sol.J_faces[k]
         P.J_species = faces.J_species.T.copy()
         P.J_displacement = faces.J_displacement.copy()
+        P.flux = faces.flux.T.copy()
         P.J_total = P.J_species.sum(axis=1) + P.J_displacement
         out.prof.append(P)
         rho = model.q @ c

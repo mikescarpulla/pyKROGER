@@ -3,8 +3,9 @@ of the kinetic problems (MATLAB folder D3RP)."""
 
 from . import common, ga2o3, hypothetical_ab  # noqa: F401
 from .assemble import assemble  # noqa: F401
-from .bias import (D3RP1D_bias, bias_table_cyclic_sweep, bias_table_steps, lockin,  # noqa: F401
-                   small_signal_impedance)
+from .protocols import bias_table_cyclic_sweep, bias_table_staircase, bias_table_steps  # noqa: F401
+from .time_dependent import (D3RP1D_TD, capacitance_voltage, lockin, small_signal_impedance,  # noqa: F401
+                             thermionic_emission_velocity)
 from .geometry import d3rp_mesh, surface_bc  # noqa: F401
 from .initial import initial_bulk, initial_profile  # noqa: F401
 from .postprocess import postprocess, report_diffusion  # noqa: F401

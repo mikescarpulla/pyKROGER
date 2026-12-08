@@ -148,6 +148,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     flux_out = np.hstack([Flux, zero_column])
     flux_in = np.hstack([zero_column, Flux])
     Fs = (a0 * c + ts.H) * volume / dt + flux_out - flux_in - Rp * volume
+    # optical generation of electron-hole pairs (d3rp.light), per control volume
+    generation = ts.get('generation', None)
+    if generation is not None:
+        Fs[list(ts.generation_species)] -= generation[None, :]
     aux = Struct()
     # balance residual at the surface nodes before the boundary conditions =
     # particle flux entering the crystal through that surface
@@ -175,7 +179,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     # row scaling (does not change the Newton step; improves conditioning)
     turnover_out = np.hstack([Dh * Bp, zero_column]) * dc_dw + np.hstack([zero_column, Dh * Bm]) * dc_dw
     turnover_in = np.hstack([zero_column, Dh * Bp * cL]) + np.hstack([Dh * Bm * cR, zero_column])
-    scale_species = 1 / (volume * (a0 * dc_dw / dt + gross) + turnover_out + turnover_in + TINY)
+    scale_species = volume * (a0 * dc_dw / dt + gross) + turnover_out + turnover_in + TINY
+    if generation is not None:
+        scale_species[list(ts.generation_species)] += generation[None, :]
+    scale_species = 1 / scale_species
     scale_poisson = 1 / (eps_kT * (np.append(inv_h, 0) + np.insert(inv_h, 0, 0)))
 
     # Dirichlet rows
@@ -196,7 +203,7 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     F = np.vstack([Fp * scale_poisson, Fs * scale_species]).ravel(order='F')
 
     # floating-wafer zero-current condition, or with an applied bias
-    # (ts.bias, d3rp.bias) the external circuit: the device voltage vR*kBT
+    # (ts.bias, d3rp.time_dependent) the external circuit: the device voltage vR*kBT
     # equals the source voltage minus the drop on the series resistance,
     # vR - V/kBT + (R_s/kBT)*J_total = 0
     scale_current = 1.0

@@ -13,9 +13,15 @@ MATLAB: D3RP/D3RP_transient.m.
    derivative of eps*E, the same formula as the species balances, so the
    total current is the same at every face) are recorded at the two
    outermost faces, with the face profiles at the output times
- - applied bias (bias, from d3rp.bias): the floating-potential row becomes
-   the external circuit vR = (V(t) - R_s*J)/kBT; the steps land on the
-   breakpoints of V(t) and are limited to a voltage change bias.dV_max
+ - applied bias (bias, from d3rp.time_dependent, KROGER.D3RP1D-TD): the
+   floating-potential row becomes the external circuit
+   vR = (V(t) - R_s*J)/kBT; the steps land on the breakpoints of V(t) and
+   are limited to a voltage change bias.dV_max
+ - light (d3rp.light): electron-hole pair generation in every control
+   volume at the end of the step; the steps land on the breakpoints of the
+   intensity and are limited to an intensity change light.dfactor_max
+ - after a step (jump) of the voltage or the light the BDF history is
+   restarted (BDF1, no extrapolation across the jump)
  - surface growth: for the element conditions.growth_element (e.g. Ga in
    Ga2O3) the net flux into each surface is accumulated; those atoms form
    new crystal with the ambient, so the surface advances by dN/n with
@@ -35,6 +41,7 @@ import scipy.sparse.linalg as sparse_linalg
 from ..struct import Struct
 from .assemble import assemble, node_matrix
 from .geometry import mesh_from_nodes
+from .light import pair_species
 
 
 def _lu(matrix):
@@ -147,12 +154,13 @@ def _lagrange(times, values, t_new):
     return out
 
 
-def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0):
+def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0, light=None):
     """Integrates the anneal from the initial state Y0 (nv x J: psi/kBT, ln c).
 
     bias (optional, full wafer only): Struct with voltage(t) (V, left contact
     relative to the right one), breakpoints (s), dV_max (V per step), dt_max
-    (s) and series_resistance (ohm cm^2); vR0: initial vR (units of kBT).
+    (s) and series_resistance (ohm cm^2); vR0: initial vR (units of kBT);
+    light (optional): d3rp.light.LightSource.
     Returns a Struct with t (0 and conditions.t_out), Yc and Xc (unknowns and
     node positions at each output time), mesh_final, the currents (per step
     at the outer faces, per face at the output times: currents, J_faces),
@@ -192,10 +200,14 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     t_out = np.sort(np.atleast_1d(np.asarray(conditions.t_out, dtype=float)).ravel())
     t_end = t_out[-1]
     n_out = t_out.size
-    # step targets: the output times and the breakpoints of the bias
+    # step targets: the output times and the breakpoints of the bias and the light
     t_stops = t_out
-    if bias is not None:
-        breakpoints = np.asarray(bias.breakpoints, dtype=float).ravel()
+    drives = [drive for drive in (bias, light) if drive is not None]
+    jump_times = np.concatenate([np.zeros(0)] + [np.asarray(drive.jump_times, dtype=float).ravel() for drive in drives])
+    if light is not None:
+        generation_species = pair_species(model, conditions)
+    if drives:
+        breakpoints = np.concatenate([np.asarray(drive.breakpoints, dtype=float).ravel() for drive in drives])
         breakpoints = breakpoints[(breakpoints > 0) & (breakpoints < t_end * (1 - 1e-12))]
         # a breakpoint within round-off of an output time is that output time
         distinct = [b for b in breakpoints if np.min(np.abs(t_out - b)) > 1e-12 * b]
@@ -211,8 +223,12 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist = _reset_history(0.0, y, model, conditions, mesh, bcL, bcR)
     # currents: per accepted step at the outer faces; per face at the output times
     step_currents = []
+    # particles carried through the first and last face, integrated with the
+    # BDF formula of the steps (so that they balance the content changes exactly)
+    transfer_hist = [np.zeros(2 * Ns)]
     J_faces = [None] * (n_out + 1)
-    J_faces[0] = Struct(J_species=np.full((Ns, mesh.J - 1), np.nan), J_displacement=np.full(mesh.J - 1, np.nan))
+    J_faces[0] = Struct(J_species=np.full((Ns, mesh.J - 1), np.nan), J_displacement=np.full(mesh.J - 1, np.nan),
+                        flux=np.full((Ns, mesh.J - 1), np.nan))
     G_deficit_0 = _growth_deficit(y, model, mesh, dm_growth, c0)
     G_res_L = 0.0
     G_res_R = 0.0
@@ -271,6 +287,10 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             slope = abs(bias.voltage(min(t + dt, next_out)) - bias.voltage_after(t)) / dt
             if slope * dt > bias.dV_max:
                 dt = max(bias.dV_max / slope, sv.dt_min)
+        if light is not None:
+            change = abs(light.intensity.value(min(t + dt, next_out)) - light.intensity.value_after(t))
+            if change > light.dfactor_max:
+                dt = max(dt * light.dfactor_max / change, sv.dt_min)
         lands_on_stop = t + dt >= next_out * (1 - 1e-12)
         if lands_on_stop:
             dt = next_out - t
@@ -294,6 +314,9 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
         t_new = next_out if lands_on_stop else t + dt
         if bias is not None:
             ts.bias = Struct(V_over_kT=bias.voltage(t_new) / kT, R_over_kT=bias.series_resistance / kT)
+        if light is not None:
+            ts.generation = light.cell_generation(mesh, t_new)
+            ts.generation_species = generation_species
         if nh >= 3:
             y_pred = _lagrange(th_hist[-3:], yh_hist[-3:], t_new)
             error_factor = dt / (t_new - th_hist[-3])
@@ -462,10 +485,15 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
         J_mean = np.mean(J_total)
         J_scale = np.max(aux_accepted.gross_current + np.abs(J_displacement))
         vR_now = y_new[-1] if floating else 0.0
+        face_flux = np.concatenate([aux_accepted.Flux[:, 0], aux_accepted.Flux[:, -1]])
+        if use_BDF2:
+            transfer_new = (dt * face_flux - a1 * transfer_hist[-1] - a2 * transfer_hist[-2]) / a0
+        else:
+            transfer_new = transfer_hist[-1] + dt * face_flux
         step_currents.append(np.concatenate([
             [t_new, bias.voltage(t_new) if bias is not None else np.nan, vR_now * kT, J_mean,
              np.max(np.abs(J_total - J_mean)) / max(J_scale, 1e-300), J_displacement[0], J_displacement[-1]],
-            J_species[:, 0], J_species[:, -1]]))
+            J_species[:, 0], J_species[:, -1], aux_accepted.Flux[:, 0], aux_accepted.Flux[:, -1], transfer_new]))
 
         # accept the step
         consecutive_failures = 0
@@ -478,12 +506,14 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
         ch_hist.append(aux_accepted.c)
         Dh_hist.append(aux_accepted.D1)
         Dfaces_hist.append(aux_accepted.D_faces)
+        transfer_hist.append(transfer_new)
         if len(th_hist) > 3:
             th_hist = th_hist[-3:]
             yh_hist = yh_hist[-3:]
             ch_hist = ch_hist[-3:]
             Dh_hist = Dh_hist[-3:]
             Dfaces_hist = Dfaces_hist[-3:]
+            transfer_hist = transfer_hist[-3:]
         stats.append([t, dt, it, error_norm, order])
         if verbose > 1:
             print(f'    step {n_steps:5d}  t = {t:10.4e}  dt = {dt:9.3e}  order {order}  Newton {it:2d}  err {error_norm:6.3f}  '
@@ -548,6 +578,7 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
                     mesh_changed = True
         if mesh_changed:
             th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist = _reset_history(t, y, model, conditions, mesh, bcL, bcR)
+            transfer_hist = [transfer_hist[-1]]
             G_res_hist = [G_res_hist[-1]]
             G_inserted += _growth_deficit(y, model, mesh, dm_growth, c0) - G_deficit_before
 
@@ -560,9 +591,10 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             Yc[i_out] = y.copy()
             Xc[i_out] = mesh.x.copy()
             if mesh_changed:
-                J_faces[i_out] = Struct(J_species=np.full((Ns, mesh.J - 1), np.nan), J_displacement=np.full(mesh.J - 1, np.nan))
+                J_faces[i_out] = Struct(J_species=np.full((Ns, mesh.J - 1), np.nan), J_displacement=np.full(mesh.J - 1, np.nan),
+                                        flux=np.full((Ns, mesh.J - 1), np.nan))
             else:
-                J_faces[i_out] = Struct(J_species=J_species, J_displacement=J_displacement)
+                J_faces[i_out] = Struct(J_species=J_species, J_displacement=J_displacement, flux=aux_accepted.Flux.copy())
             growth_out[:, i_out] = [G_res_L / n_eff_L, G_res_R / n_eff_R]
             G_res_out[:, i_out] = [G_res_L, G_res_R]
             G_deficit_out[i_out] = _growth_deficit(y, model, mesh, dm_growth, c0) - G_inserted
@@ -584,8 +616,9 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
         dt = dt * factor
         # a step of the source voltage: restart the integration (BDF1, no
         # extrapolation across the jump) with a small step
-        if bias is not None and reached_stop and np.any(np.abs(bias.jump_times - t) <= 1e-12 * max(t, 1e-30)):
+        if reached_stop and np.any(np.abs(jump_times - t) <= 1e-12 * max(t, 1e-30)):
             th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist = _reset_history(t, y, model, conditions, mesh, bcL, bcR)
+            transfer_hist = [transfer_hist[-1]]
             G_res_hist = [G_res_hist[-1]]
             dt = sv.dt0
 
@@ -594,11 +627,13 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     sol.Yc = Yc
     sol.Xc = Xc
     sol.mesh_final = mesh
-    columns = np.array(step_currents).reshape(-1, 7 + 2 * Ns)
+    columns = np.array(step_currents).reshape(-1, 7 + 6 * Ns)
     sol.currents = Struct(t=columns[:, 0], V_applied=columns[:, 1], V_device=columns[:, 2], J_total=columns[:, 3],
                           continuity_error=columns[:, 4], J_displacement_left=columns[:, 5],
                           J_displacement_right=columns[:, 6], J_species_left=columns[:, 7:7 + Ns],
-                          J_species_right=columns[:, 7 + Ns:])
+                          J_species_right=columns[:, 7 + Ns:7 + 2 * Ns], flux_left=columns[:, 7 + 2 * Ns:7 + 3 * Ns],
+                          flux_right=columns[:, 7 + 3 * Ns:7 + 4 * Ns], transferred_left=columns[:, 7 + 4 * Ns:7 + 5 * Ns],
+                          transferred_right=columns[:, 7 + 5 * Ns:])
     sol.J_faces = J_faces
     sol.surface_growth_cm = growth_out
     sol.G_to_surface_cm2 = G_res_out

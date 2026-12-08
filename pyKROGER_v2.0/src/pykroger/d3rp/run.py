@@ -10,6 +10,7 @@ from ..kinetics.precipitates import precips_at_T, precips_attach, precips_setup
 from ..struct import Struct
 from .geometry import d3rp_mesh, surface_bc, surface_EF_reference
 from .initial import initial_bulk, initial_profile
+from .light import LightSource, has_light
 from .postprocess import postprocess, report_diffusion
 from .site_exclusion import site_exclusion_setup
 from .transient import transient
@@ -26,6 +27,14 @@ def build_model(conditions, defects, rxns, precips=None):
         raise ValueError("KROGER.D3RP1D: diffusion_anisotropy_flag = 'On' needs conditions.depth_direction, the "
                          "crystallographic direction of the depth (e.g. '(001)', '(-201)' or '[010]')")
     model = kinetic_network(defects, conditions, T, rxns)
+    # species frozen in place (e.g. the ions during a fast measurement)
+    frozen = list(conditions.get('frozen_species_names', []))
+    for name in frozen:
+        if name not in model.names:
+            raise ValueError(f'conditions.frozen_species_names: {name} is not a simulated species')
+        model.D_depth[list(model.names).index(name)] = 0.0
+    if frozen:
+        print(f'Frozen in place (no transport): {", ".join(frozen)}')
     counts = model.rxn_counts
     print(f'KROGER.D3RP1D model at {T:.1f} K: {model.Ns} species, {model.R} reactions (rxns database: {counts.closed} closed, '
           f'{counts.frozen} frozen, {counts.zero_rate} zero rate, {counts.not_simulated} with species not simulated)')
@@ -61,7 +70,7 @@ def build_model(conditions, defects, rxns, precips=None):
 
 def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
     """Initial state, surface conditions and solver statistics of a run (shared by
-    D3RP1D and D3RP1D_bias); prints the summary."""
+    D3RP1D and D3RP1D_TD); prints the summary."""
     result.E_ref = setup.E_ref
     result.c_bulk_init = setup.cbulk
     result.c_bulk_T_init = setup.c_T_init
@@ -104,7 +113,10 @@ def D3RP1D(conditions, defects, rxns, precips=None):
     conditions.site_exclusion_site_types (optional, 0-based) limits the
     occupancy of those site types to conditions.num_sites (lattice-gas
     statistics, d3rp.site_exclusion).  conditions.EFs_ref may be one
-    reference for both surfaces or a [left, right] pair.
+    reference for both surfaces or a [left, right] pair.  Light: see
+    d3rp.light (pair generation through one face; the floating wafer then
+    develops its photovoltage).  conditions.frozen_species_names: species
+    held in place (no transport).
     conditions, defects and rxns are not modified and not copied into the
     result, which holds computed results only.
     """
@@ -119,7 +131,8 @@ def D3RP1D(conditions, defects, rxns, precips=None):
     # symmetry of the two faces
     same_faces = np.array_equal(np.asarray(conditions.ambient_left), np.asarray(conditions.ambient_right)) and \
         conditions.EFs_left_eV == conditions.EFs_right_eV and \
-        surface_EF_reference(conditions, 'left') == surface_EF_reference(conditions, 'right')
+        surface_EF_reference(conditions, 'left') == surface_EF_reference(conditions, 'right') and \
+        not has_light(conditions)
     symmetric = conditions.symmetry_flag == 'On' or (conditions.symmetry_flag == 'Auto' and same_faces)
     mesh = d3rp_mesh(conditions, symmetric)
     print(f'Mesh: {mesh.J} nodes, symmetric half-wafer = {int(symmetric)}, floating-potential unknown = {int(not symmetric)}')
@@ -134,7 +147,12 @@ def D3RP1D(conditions, defects, rxns, precips=None):
     print(f'Initial band bending solved ({info0.qe_iterations} Newton iterations); surface psi = '
           f'{Y0[0, 0] * conditions.kB * T:.3f} V')
 
-    sol = transient(model, conditions, defects, mesh, bcL, bcR, Y0)
+    light = None
+    if has_light(conditions):
+        if symmetric:
+            raise ValueError('KROGER.D3RP1D: light enters through one face; use symmetry_flag Off or Auto')
+        light = LightSource(conditions)
+    sol = transient(model, conditions, defects, mesh, bcL, bcR, Y0, light=light)
     result = postprocess(sol, model, conditions, defects)
 
     return finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR)
