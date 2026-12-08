@@ -97,3 +97,34 @@ four stages; each stage is tested against the MATLAB code before the next.
   windows with `pytest --rungui` (needs a display; xvfb-run on Linux).
 * Seen in the D3RP size distributions: empty precipitate cells sit at
   1e3 cm^-3 (= c_shift), the MATLAB initial-cell quirk noted in stage 3.
+
+## Additions after the port (December 2026)
+
+* Site exclusion in KROGER.D3RP1D (`conditions.site_exclusion_site_types`):
+  the excess chemical potential -kBT*sum_s n_is*ln(1 - theta_s) of the
+  species on limited site types enters the Scharfetter-Gummel fluxes (in the
+  slot of the carrier degeneracy correction, with the cross-species terms in
+  the Jacobian), the surface (Dirichlet) values and the post-processed
+  chemical potentials.  The Jacobian is checked against finite differences.
+  Reactions that change the occupancy of a limited site type would need
+  site-blocking factors in their rates and are refused.
+* Per-face surface Fermi-level references (`EFs_ref = [left, right]`) and
+  surface recombination velocities of the carriers.
+* Currents: every run records the conduction current of every species and
+  the displacement current (BDF formula of the step, so the total current is
+  the same at every face to ~1e-11 of the one-way fluxes).
+* `pykroger.D3RP1D_bias`: the floating-potential row of D3RP1D becomes the
+  external circuit vR = (V(t) - R_s*J)/kBT.  Voltage tables (sweeps, steps
+  with a restart of the BDF history at each jump), sine protocols with a
+  lock-in impedance, start from a previous result.  Checked: ohmic resistor
+  J = sigma*V/L to 1e-14, series resistance, impedance R/(1 + i*omega*R*C)
+  of the resistor to 2e-3, open circuit (R_s -> infinity) equal to the
+  floating D3RP1D, ideality 0.99 of the Schottky diode of E23.  Driftfusion
+  (AGPL-3.0) was the model for the device features; no code was copied.
+* Example problem `d3rp.hypothetical_ab` and examples E22 (floating wafer,
+  steady state equal to an independent Poisson-Boltzmann solve to 4e-9 V)
+  and E23 (J-V hysteresis from the mobile donors; the site cap at the
+  blocking contact).
+* Mesh caveat for E23: the donor layer at the blocking contact in strong
+  forward bias is thinner than the 1 nm first cell; the cap keeps it
+  bounded, but its structure is not resolved.

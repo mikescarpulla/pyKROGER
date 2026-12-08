@@ -16,11 +16,15 @@ Species i at node j (finite volume of width V_j):
   V_j*(a0*c_ij + H_ij)/dt + Flux_i(j+1/2) - Flux_i(j-1/2) - V_j*R_ij = 0
 Scharfetter-Gummel flux driven by the electrochemical potential gradient:
   Flux = (D/h)*[B(dW)*c_j - B(-dW)*c_j+1],  dW = q*(phi_j+1 - phi_j) + (delta_j+1 - delta_j)
+(delta: degeneracy correction of the electronic carriers, site-exclusion
+excess of the species on limited site types, d3rp.site_exclusion)
 with D = model.D_depth (along conditions.depth_direction).  Mediated
 diffusion: D of a mediated species at face j+1/2 is D*(a_j + a_j+1)/2, a =
 model.med.A @ c.  Poisson: -(eps/h)(psi_j+1 - psi_j) + (eps/h)(psi_j -
 psi_j-1) - e*V_j*sum_i q_i c_ij = 0.  Floating wafer: total current through
 the first face is zero, e*sum_i q_i*Flux_i(3/2) + d/dt[eps*E(3/2)] = 0.
+With an applied bias (ts.bias) that row is the external circuit instead:
+vR = (V - R_s*J_total)/kBT, J_total = the same total current density.
 """
 
 import numpy as np
@@ -30,6 +34,7 @@ from ..carriers import carrier_degeneracy
 from ..kinetics.network import kinetic_bernoulli, kinetic_reaction_jacobian, kinetic_reaction_rates
 from ..kinetics.precipitates import precips_rates_columns, precips_sink_strength_columns
 from ..struct import Struct
+from .site_exclusion import site_exclusion_coupling, site_exclusion_excess
 
 TINY = 1e-300
 
@@ -76,6 +81,13 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     ddelta = np.zeros((Ns, J))
     delta[icar], ddelta[icar] = carrier_degeneracy(lnc[icar] - model.lnN[icar][:, None], model.car_is_band,
                                                    model.car_degen, conditions)
+    # site exclusion: excess chemical potential of the species on limited
+    # site types (d3rp.site_exclusion); its derivatives couple the species
+    # that share a site, so they are added to the Jacobian separately
+    site_exclusion = model.get('site_exclusion', None)
+    if site_exclusion is not None:
+        gamma, free_sites = site_exclusion_excess(site_exclusion, c)
+        delta[site_exclusion.species] += gamma[site_exclusion.species]
 
     # transport (Scharfetter-Gummel)
     dphi = phi[1:] - phi[:-1]
@@ -183,13 +195,21 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         scale_species = np.ones(scale_species.shape)
     F = np.vstack([Fp * scale_poisson, Fs * scale_species]).ravel(order='F')
 
-    # floating-wafer zero-current condition
+    # floating-wafer zero-current condition, or with an applied bias
+    # (ts.bias, d3rp.bias) the external circuit: the device voltage vR*kBT
+    # equals the source voltage minus the drop on the series resistance,
+    # vR - V/kBT + (R_s/kBT)*J_total = 0
     scale_current = 1.0
+    biased = floating and ('bias' in ts)
     if floating:
         displacement = -eps_kT * (phi[1] - phi[0]) / h[0]
         K = e * np.sum(q * Flux[:, 0]) + (a0 * displacement + ts.HD) / dt
         scale_current = 1 / (e * np.sum(np.abs(q) * (Dh[:, 0] * (Bp[:, 0] * cL[:, 0] + Bm[:, 0] * cR[:, 0])))
                              + a0 * eps_kT / (h[0] * dt) + TINY)
+        if biased:
+            resistance_kT = ts.bias.R_over_kT
+            K = vR - ts.bias.V_over_kT + resistance_kT * K
+            scale_current = 1 / (1 + resistance_kT / scale_current)
         if no_scale:
             scale_current = 1.0
         F = np.append(F, K * scale_current)
@@ -201,6 +221,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     aux.rho = rho
     aux.delta = delta
     aux.D1 = -eps_kT * (phi[1] - phi[0]) / h[0]
+    aux.D_faces = -eps_kT * dphi / h   # displacement field eps*E at every face (C/cm^2)
+    # one-way (drift + diffusion) charge fluxes at every face: the scale of
+    # the round-off of the net currents
+    aux.gross_current = e * (np.abs(q) @ (Dh * (Bp * cL + Bm * cR)))
     if not need_jacobian:
         return F, None, aux
 
@@ -237,6 +261,23 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
             rows.append(row.ravel())
             cols.append(np.asarray(col).ravel())
             values.append((sign * value).ravel())
+    # site exclusion: Flux_i depends on c_k of every species k sharing a
+    # limited site with i, through gamma_i at both nodes of the face
+    if site_exclusion is not None and site_exclusion.pair_i.size:
+        pair_i = site_exclusion.pair_i
+        pair_k = site_exclusion.pair_k
+        dgamma_dc = site_exclusion_coupling(site_exclusion, free_sites)
+        exclusion_left = -G[pair_i] * dgamma_dc[:, :-1] * dc_dw[pair_k, :-1]
+        exclusion_right = G[pair_i] * dgamma_dc[:, 1:] * dc_dw[pair_k, 1:]
+        row_face_left = (1 + pair_i)[:, None] + offsets_left[None, :]
+        row_face_right = (1 + pair_i)[:, None] + offsets_right[None, :]
+        col_face_left = (1 + pair_k)[:, None] + offsets_left[None, :]
+        col_face_right = (1 + pair_k)[:, None] + offsets_right[None, :]
+        for row, sign in ((row_face_left, 1), (row_face_right, -1)):
+            for col, value in ((col_face_left, exclusion_left), (col_face_right, exclusion_right)):
+                rows.append(row.ravel())
+                cols.append(col.ravel())
+                values.append((sign * value).ravel())
     # Robin boundary terms
     robin_index = np.flatnonzero(robin_left)
     rows.append(1 + robin_index)
@@ -292,10 +333,17 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         if has_mediated:
             current_cols.extend([1 + med.pm, 1 + med.pm + nv])
             current_values.extend([e * q[spk] * v_med_left[:, 0], e * q[spk] * v_med_right[:, 0]])
+        if site_exclusion is not None and site_exclusion.pair_i.size:
+            current_cols.extend([1 + pair_k, 1 + pair_k + nv])
+            current_values.extend([e * q[pair_i] * exclusion_left[:, 0], e * q[pair_i] * exclusion_right[:, 0]])
         current_cols = np.concatenate(current_cols)
+        current_values = np.concatenate(current_values)
+        if biased:
+            current_cols = np.append(current_cols, N - 1)
+            current_values = np.append(resistance_kT * current_values, 1.0)
         rows.append(np.full(current_cols.size, N - 1))
         cols.append(current_cols)
-        values.append(np.concatenate(current_values))
+        values.append(current_values)
 
     row_index = np.concatenate([np.asarray(r, dtype=np.int64).ravel() for r in rows])
     column_index = np.concatenate([np.asarray(r, dtype=np.int64).ravel() for r in cols])

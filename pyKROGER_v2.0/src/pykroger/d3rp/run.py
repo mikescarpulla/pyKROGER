@@ -7,10 +7,82 @@ import numpy as np
 
 from ..kinetics.network import kinetic_network
 from ..kinetics.precipitates import precips_at_T, precips_attach, precips_setup
-from .geometry import d3rp_mesh, surface_bc
+from ..struct import Struct
+from .geometry import d3rp_mesh, surface_bc, surface_EF_reference
 from .initial import initial_bulk, initial_profile
 from .postprocess import postprocess, report_diffusion
+from .site_exclusion import site_exclusion_setup
 from .transient import transient
+
+
+def build_model(conditions, defects, rxns, precips=None):
+    """Steps 1-2 of D3RP1D: the model at conditions.T_anneal (with site
+    exclusion and precipitate cells when requested) and the initial bulk
+    state.  Returns a Struct with model, cbulk (with the precipitate cells),
+    E_ref, c_T_init, z0 (initial cells) and has_precips."""
+    T = conditions.T_anneal
+    is_anisotropic = conditions.get('diffusion_anisotropy_flag', 'Off') == 'On'
+    if is_anisotropic and not conditions.get('depth_direction', ''):
+        raise ValueError("KROGER.D3RP1D: diffusion_anisotropy_flag = 'On' needs conditions.depth_direction, the "
+                         "crystallographic direction of the depth (e.g. '(001)', '(-201)' or '[010]')")
+    model = kinetic_network(defects, conditions, T, rxns)
+    counts = model.rxn_counts
+    print(f'KROGER.D3RP1D model at {T:.1f} K: {model.Ns} species, {model.R} reactions (rxns database: {counts.closed} closed, '
+          f'{counts.frozen} frozen, {counts.zero_rate} zero rate, {counts.not_simulated} with species not simulated)')
+    report_diffusion(model, defects, conditions, T)
+    site_exclusion = site_exclusion_setup(model, conditions, defects)
+    if site_exclusion is not None:
+        model.site_exclusion = site_exclusion
+        limited = ', '.join(f'type {s} ({conditions.num_sites[s]:.3g} cm-3)' for s in site_exclusion.site_types)
+        print(f'Site exclusion on site {limited}: {", ".join(model.names[i] for i in site_exclusion.species)}')
+
+    cbulk, E_ref, c_T_init = initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode)
+    print(f'Initial bulk: EF = {E_ref:.4f} eV (Ec - EF = {model.bands.Ec - E_ref:.4f} eV), n = {cbulk[model.ie]:.3e} cm-3')
+
+    # precipitates: immobile pseudo-species appended to the species list
+    has_precips = precips is not None and (not isinstance(precips, (list, tuple)) or len(precips) > 0)
+    z0 = np.zeros(0)
+    if has_precips:
+        precips_cells = precips_setup(precips, model, defects)
+        precips_data = precips_at_T(precips_cells, precips, model, conditions, T)
+        model = precips_attach(model, precips_cells, precips_data)
+        z0 = np.zeros(model.precips_index.size)
+        init_cells = conditions.get('precips_init_cells', None)
+        if init_cells is not None and np.size(init_cells) > 0:
+            z0 = np.asarray(init_cells, dtype=float).ravel()
+        cbulk = np.concatenate([cbulk, z0])
+        print(f'Precipitates: {z0.size} size cells per node ({", ".join(cells.name for cells in precips_cells)})')
+    if site_exclusion is not None:
+        # set up again for the full species list (precipitate cells use no sites)
+        model.site_exclusion = site_exclusion_setup(model, conditions, defects)
+
+    return Struct(model=model, cbulk=cbulk, E_ref=E_ref, c_T_init=c_T_init, z0=z0, has_precips=has_precips)
+
+
+def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
+    """Initial state, surface conditions and solver statistics of a run (shared by
+    D3RP1D and D3RP1D_bias); prints the summary."""
+    result.E_ref = setup.E_ref
+    result.c_bulk_init = setup.cbulk
+    result.c_bulk_T_init = setup.c_T_init
+    result.symmetric = bool(symmetric)
+    result.EFs_left = bcL.EFs
+    result.EFs_right = bcR.EFs
+    result.mu_surface_left = bcL.mu
+    result.mu_surface_right = bcR.mu
+    # solver statistics
+    for field in ('nsteps', 'nrejected', 'nfailed', 'full_newton_retries', 'n_positivity_retries', 'n_factorizations',
+                  'nodes_inserted', 'nodes_removed', 'step_stats', 'wall_time'):
+        result[field] = sol[field]
+    print(f'Done: {sol.nsteps} steps ({sol.nrejected} rejected, {sol.nfailed} Newton failures, '
+          f'{sol.full_newton_retries} full-Newton retries), {sol.wall_time:.1f} s')
+    if conditions.get('growth_element', ''):
+        print(f'Front surface advanced {result.growth_L_nm[-1]:.3f} nm ({conditions.growth_element} conservation)')
+    element_names = list(defects.element_names)
+    for name in conditions.get('fixed_element_names', []):
+        totals = result.element_totals[element_names.index(name)]
+        print(f'{name} total changed by {abs(totals[-1] / totals[0] - 1):.2e} (relative)')
+    return result
 
 
 def D3RP1D(conditions, defects, rxns, precips=None):
@@ -29,40 +101,25 @@ def D3RP1D(conditions, defects, rxns, precips=None):
     precips (optional): precipitate definitions (kinetics.precips_new); their
     size distributions are solved at every node, with initial cell
     populations conditions.precips_init_cells (uniform; default 0).
+    conditions.site_exclusion_site_types (optional, 0-based) limits the
+    occupancy of those site types to conditions.num_sites (lattice-gas
+    statistics, d3rp.site_exclusion).  conditions.EFs_ref may be one
+    reference for both surfaces or a [left, right] pair.
     conditions, defects and rxns are not modified and not copied into the
     result, which holds computed results only.
     """
+    setup = build_model(conditions, defects, rxns, precips)
+    model = setup.model
+    cbulk = setup.cbulk
+    E_ref = setup.E_ref
+    has_precips = setup.has_precips
+    z0 = setup.z0
     T = conditions.T_anneal
-    is_anisotropic = conditions.get('diffusion_anisotropy_flag', 'Off') == 'On'
-    if is_anisotropic and not conditions.get('depth_direction', ''):
-        raise ValueError("KROGER.D3RP1D: diffusion_anisotropy_flag = 'On' needs conditions.depth_direction, the "
-                         "crystallographic direction of the depth (e.g. '(001)', '(-201)' or '[010]')")
-    model = kinetic_network(defects, conditions, T, rxns)
-    counts = model.rxn_counts
-    print(f'KROGER.D3RP1D model at {T:.1f} K: {model.Ns} species, {model.R} reactions (rxns database: {counts.closed} closed, '
-          f'{counts.frozen} frozen, {counts.zero_rate} zero rate, {counts.not_simulated} with species not simulated)')
-    report_diffusion(model, defects, conditions, T)
-
-    cbulk, E_ref, c_T_init = initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode)
-    print(f'Initial bulk: EF = {E_ref:.4f} eV (Ec - EF = {model.bands.Ec - E_ref:.4f} eV), n = {cbulk[model.ie]:.3e} cm-3')
-
-    # precipitates: immobile pseudo-species appended to the species list
-    has_precips = precips is not None and (not isinstance(precips, (list, tuple)) or len(precips) > 0)
-    z0 = np.zeros(0)
-    if has_precips:
-        precips_cells = precips_setup(precips, model, defects)
-        precips_data = precips_at_T(precips_cells, precips, model, conditions, T)
-        model = precips_attach(model, precips_cells, precips_data)
-        z0 = np.zeros(model.precips_index.size)
-        init_cells = conditions.get('precips_init_cells', None)
-        if init_cells is not None and np.size(init_cells) > 0:
-            z0 = np.asarray(init_cells, dtype=float).ravel()
-        cbulk = np.concatenate([cbulk, z0])
-        print(f'Precipitates: {z0.size} size cells per node ({", ".join(cells.name for cells in precips_cells)})')
 
     # symmetry of the two faces
     same_faces = np.array_equal(np.asarray(conditions.ambient_left), np.asarray(conditions.ambient_right)) and \
-        conditions.EFs_left_eV == conditions.EFs_right_eV
+        conditions.EFs_left_eV == conditions.EFs_right_eV and \
+        surface_EF_reference(conditions, 'left') == surface_EF_reference(conditions, 'right')
     symmetric = conditions.symmetry_flag == 'On' or (conditions.symmetry_flag == 'Auto' and same_faces)
     mesh = d3rp_mesh(conditions, symmetric)
     print(f'Mesh: {mesh.J} nodes, symmetric half-wafer = {int(symmetric)}, floating-potential unknown = {int(not symmetric)}')
@@ -80,25 +137,4 @@ def D3RP1D(conditions, defects, rxns, precips=None):
     sol = transient(model, conditions, defects, mesh, bcL, bcR, Y0)
     result = postprocess(sol, model, conditions, defects)
 
-    # initial state and surface conditions
-    result.E_ref = E_ref
-    result.c_bulk_init = cbulk
-    result.c_bulk_T_init = c_T_init
-    result.symmetric = bool(symmetric)
-    result.EFs_left = bcL.EFs
-    result.EFs_right = bcR.EFs
-    result.mu_surface_left = bcL.mu
-    result.mu_surface_right = bcR.mu
-    # solver statistics
-    for field in ('nsteps', 'nrejected', 'nfailed', 'full_newton_retries', 'n_positivity_retries', 'n_factorizations',
-                  'nodes_inserted', 'nodes_removed', 'step_stats', 'wall_time'):
-        result[field] = sol[field]
-    print(f'Done: {sol.nsteps} steps ({sol.nrejected} rejected, {sol.nfailed} Newton failures, '
-          f'{sol.full_newton_retries} full-Newton retries), {sol.wall_time:.1f} s')
-    if conditions.get('growth_element', ''):
-        print(f'Front surface advanced {result.growth_L_nm[-1]:.3f} nm ({conditions.growth_element} conservation)')
-    element_names = list(defects.element_names)
-    for name in conditions.get('fixed_element_names', []):
-        totals = result.element_totals[element_names.index(name)]
-        print(f'{name} conserved to {abs(totals[-1] / totals[0] - 1):.2e} (relative)')
-    return result
+    return finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR)

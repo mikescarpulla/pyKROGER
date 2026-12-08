@@ -8,6 +8,39 @@ import numpy as np
 from ..carriers import carrier_concentrations
 from ..functions import resolve
 from ..struct import Struct
+from .site_exclusion import site_exclusion_surface
+
+
+def surface_EF_reference(conditions, side):
+    """Reference of the pinned surface Fermi level at one side: conditions.EFs_ref
+    is 'Ec', 'Ev' or 'bulk' for both surfaces, or a [left, right] pair (e.g.
+    ['Ev', 'bulk']: left pinned EFs_left_eV above Ev, right ohmic)."""
+    reference = conditions.EFs_ref
+    if isinstance(reference, str):
+        return reference
+    reference = list(reference)
+    if len(reference) != 2:
+        raise ValueError('conditions.EFs_ref must be one reference or a [left, right] pair')
+    return reference[0] if side == 'left' else reference[1]
+
+
+def surface_carrier_velocity(conditions, side, num_carriers):
+    """Surface recombination velocity (cm/s) of every electronic carrier at one
+    side: conditions.carrier_surface_velocity_left_cm_s / _right_cm_s (one
+    entry per carrier; inf or missing = equilibrium with the pinned surface
+    Fermi level (Dirichlet), finite = Robin exchange v*(c - c_s), 0 =
+    blocking)."""
+    name = f'carrier_surface_velocity_{side}_cm_s'
+    if name not in conditions:
+        return np.full(num_carriers, np.inf)
+    velocity = np.asarray(conditions[name], dtype=float).ravel()
+    if velocity.size == 1:
+        velocity = np.full(num_carriers, velocity[0])
+    if velocity.size != num_carriers:
+        raise ValueError(f'conditions.{name} needs one entry per carrier ({num_carriers})')
+    velocity = velocity.copy()
+    velocity[np.isnan(velocity)] = np.inf
+    return velocity
 
 
 def mesh_from_nodes(mesh, x):
@@ -67,6 +100,9 @@ def surface_bc(model, conditions, defects, side, E_ref):
     overrides entries.
 
     bc.type[i]: 0 = no flux, 1 = Dirichlet (surface equilibrium), 2 = Robin;
+    mobile electronic carriers are Dirichlet unless
+    conditions.carrier_surface_velocity_<side>_cm_s gives them a finite
+    surface recombination velocity (Robin);
     bc.c[i]: surface-equilibrium concentration (cm^-3); bc.v[i]: exchange
     velocity (cm/s) of Robin species; bc.phi: psi/kBT at the surface (gauge:
     the electron electrochemical potential at the surfaces is E_ref, so
@@ -89,16 +125,18 @@ def surface_bc(model, conditions, defects, side, E_ref):
         set_it = ~np.isnan(extra)
         mu[set_it] = extra[set_it]
 
-    if conditions.EFs_ref == 'Ec':
+    reference = surface_EF_reference(conditions, side)
+    if reference == 'Ec':
         EFs = bands.Ec - EFs_value
-    elif conditions.EFs_ref == 'Ev':
+    elif reference == 'Ev':
         EFs = bands.Ev + EFs_value
-    elif conditions.EFs_ref == 'bulk':
+    elif reference == 'bulk':
         EFs = E_ref
     else:
-        raise ValueError('conditions.EFs_ref must be Ec, Ev, or bulk')
+        raise ValueError('conditions.EFs_ref must be Ec, Ev, or bulk (or a [left, right] pair of these)')
 
     Ns = model.Ns
+    lnc_dilute = np.full(Ns, -np.inf)
     bc = Struct()
     bc.type = np.zeros(Ns, dtype=int)
     bc.c = np.zeros(Ns)
@@ -107,11 +145,17 @@ def surface_bc(model, conditions, defects, side, E_ref):
     # electronic carriers: mobile ones (band carriers, hopping polarons) are in
     # equilibrium with the pinned surface Fermi level; immobile ones get no flux
     carriers = carrier_concentrations(EFs, kT, bands.Ec, bands.Ev, bands.Nc, bands.Nv, conditions)[0][:, 0]
+    velocity = surface_carrier_velocity(conditions, side, carriers.size)
     for i in range(Ns):
         if model.carrier[i] >= 0:
             if model.D_depth[i] > 0:
-                bc.type[i] = 1
                 bc.c[i] = carriers[model.carrier[i]]
+                v = velocity[model.carrier[i]]
+                if np.isinf(v):
+                    bc.type[i] = 1
+                else:
+                    bc.type[i] = 2
+                    bc.v[i] = v
             continue
         is_mobile = model.D_depth[i] > 0
         elements = np.flatnonzero(model.dm[i] != 0)
@@ -119,12 +163,20 @@ def surface_bc(model, conditions, defects, side, E_ref):
         if can_exchange:
             with np.errstate(invalid='ignore'):
                 lnc = model.lnN[i] - (model.g[i] - model.dm[i, elements] @ mu[elements] + model.q[i] * EFs) / kT
+            lnc_dilute[i] = lnc
             bc.c[i] = np.exp(min(lnc, 690))
             if use_robin:
                 bc.type[i] = 2
                 bc.v[i] = conditions.surface_velocity_cm_s
             else:
                 bc.type[i] = 1
+    # site exclusion: the exchanging species fill the limited surface sites
+    # with lattice-gas statistics (other species on those sites are ignored)
+    site_exclusion = model.get('site_exclusion', None)
+    exchanging = (bc.type > 0) & (model.carrier < 0)
+    if site_exclusion is not None and np.any(exchanging):
+        c_excluded = site_exclusion_surface(site_exclusion, lnc_dilute, exchanging)
+        bc.c[exchanging] = c_excluded[exchanging]
     bc.EFs = EFs
     bc.phi = (EFs - E_ref) / kT
     bc.mu = mu

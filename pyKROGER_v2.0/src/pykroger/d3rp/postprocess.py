@@ -9,6 +9,7 @@ from ..carriers import carrier_degeneracy
 from ..kinetics.diffusion import crystal_direction_vector, diffusion_coefficients
 from ..kinetics.precipitates import precips_size_grid
 from ..struct import Struct
+from .site_exclusion import site_exclusion_excess
 
 
 def _native_defects(model, element):
@@ -48,6 +49,15 @@ def postprocess(sol, model, conditions, defects):
     Q_bulk, sigma_L, sigma_R, Q_total (C/cm^2), element_totals
     (num_elements x nt, cm^-2), vR, growth_L_nm, growth_R_nm,
     growth_to_surface (2 x nt), growth_balance_error.
+    Currents (A/cm^2, along +x, from the BDF formula of the accepted
+    steps): prof[k].J_species (faces x Ns, conduction current e*q_i*Flux_i of
+    every species), J_displacement, J_total and x_face_um (NaN at t = 0 and
+    after a mesh change); out.currents: one row per accepted step with t,
+    V_applied (NaN without bias), V_device (= vR, left contact relative to
+    the right one), J_total (mean over the faces), continuity_error (largest
+    deviation of the total current between faces / largest one-way
+    drift-diffusion charge flux or displacement current at a face), J_displacement_left/right and J_species_left/right (steps x
+    Ns) at the first and last face.
     """
     kT = conditions.kB * conditions.T_anneal
     bands = model.bands
@@ -65,6 +75,7 @@ def postprocess(sol, model, conditions, defects):
     icar = model.icar
     has_right = not sol.mesh_final.symmetric
     has_precips = 'precips_index' in model
+    site_exclusion = model.get('site_exclusion', None)
     out = Struct()
     out.t = np.asarray(sol.t)
     out.names = list(model.names)
@@ -103,6 +114,8 @@ def postprocess(sol, model, conditions, defects):
             Cfam[:, f] = c[members].sum(axis=0)
             out.areal_fam[f, k] = np.sum(Cfam[:, f] * volume)
         eta = model.g[:, None] + kT * (u - model.lnN[:, None]) + model.q[:, None] * psi[None, :]
+        if site_exclusion is not None:
+            eta[site_exclusion.species] += kT * site_exclusion_excess(site_exclusion, c)[0][site_exclusion.species]
         eta[ie] = EFn
         P = Struct()
         P.x_um = x * 1e4
@@ -129,6 +142,12 @@ def postprocess(sol, model, conditions, defects):
                 P.precips_units[:, p] = cells.units @ c[index]
                 mean_units = P.precips_units[:, p] / np.maximum(P.precips_number[:, p], 1e-300)
                 P.precips_mean_radius_nm[:, p] = 1e7 * model.precips_data[p].r1 * mean_units ** (1 / 3)
+        # current densities (A/cm^2, along +x) at the faces between the nodes
+        P.x_face_um = 0.5 * (P.x_um[1:] + P.x_um[:-1])
+        faces = sol.J_faces[k]
+        P.J_species = faces.J_species.T.copy()
+        P.J_displacement = faces.J_displacement.copy()
+        P.J_total = P.J_species.sum(axis=1) + P.J_displacement
         out.prof.append(P)
         rho = model.q @ c
         out.Q_bulk[k] = e * np.sum(rho * volume)
@@ -140,6 +159,7 @@ def postprocess(sol, model, conditions, defects):
         out.element_totals[:, k] = (model.dm.T @ c) @ volume
         if has_right:
             out.vR[k] = sol.Yc[k][-1] * kT
+    out.currents = sol.currents
     out.growth_L_nm = 1e7 * sol.surface_growth_cm[0]
     out.growth_R_nm = 1e7 * sol.surface_growth_cm[1]
     out.growth_to_surface = sol.G_to_surface_cm2

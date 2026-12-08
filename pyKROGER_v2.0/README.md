@@ -88,6 +88,24 @@ result = pykroger.D3RP1D(conditions, defects, rxns)
 plot_results(result, defects, conditions)
 ```
 
+The same wafer model with a voltage source across it (`pykroger.D3RP1D_bias`:
+voltage sweeps, steps or a sine, optional series resistance; the conduction
+current of every species and the displacement current at every step):
+
+```python
+import numpy as np
+import pykroger
+from pykroger.d3rp import bias_table_cyclic_sweep, hypothetical_ab
+
+conditions, defects, rxns = hypothetical_ab.setup()   # made-up 2 eV semiconductor with a mobile donor
+conditions.t_out = np.logspace(-12, 5, 18)
+equilibrated = pykroger.D3RP1D(conditions, defects, rxns)
+conditions.bias_times_s, conditions.bias_voltages_V = bias_table_cyclic_sweep(0.0, [1.0, -1.0], 1e3)  # V/s
+conditions.t_out = conditions.bias_times_s[1:]
+result = pykroger.D3RP1D_bias(conditions, defects, rxns, start=equilibrated)
+V, J = result.currents.V_applied, result.currents.J_total      # J-V curve (A/cm2)
+```
+
 `conditions` and `defects` are `pykroger.Struct`s: dicts whose keys are also
 attributes, holding the same fields as the MATLAB structs.  Copy one with
 `c = conditions.copy()` before changing it (assignment does not copy in
@@ -132,7 +150,9 @@ need tkinter (part of the standard Python installers; on Linux the package
 ...), a complete Ga2O3 equilibrium/quench workflow
 (`ga2o3_equilibrium_and_quench.py`), the kinetic SQ scripts (`sq_*.py`) and
 the D3RP scripts (`d3rp_ga2o3_anneal.py`, `d3rp_ga2o3_qfl.py`,
-`d3rp_cdte_te_precipitates.py`).  Run the tests with `pytest`
+`d3rp_cdte_te_precipitates.py`) and two examples with a mobile ion that are
+not in the MATLAB code: E22 (floating wafer with a midgap-pinned surface)
+and E23 (the same wafer under bias: J-V sweeps, a voltage step).  Run the tests with `pytest`
 (`pytest --runslow` adds the long runs, `pytest --rungui` the window tests).  The
 correspondence of MATLAB files and Python functions is in
 [docs/MATLAB_to_Python.md](docs/MATLAB_to_Python.md).

@@ -58,3 +58,15 @@
 | `matlab_variable_depth_nested_for_loop` | `itertools.product` inside `pykroger.loops.loop_calculation` |
 | `workflow_helpers/Chargestate_Analysis_Test.m` | `tests/test_cdte_gan.py::test_chargestate_analysis` |
 | `G_file_template_dont_edit_me.m` | the template that `tools/convert_matlab_G_functions.py` reads |
+
+## Python only (no MATLAB counterpart yet)
+
+| Python | What it does |
+|---|---|
+| `conditions.site_exclusion_site_types` (KROGER.D3RP1D), `pykroger.d3rp.site_exclusion` | lattice-gas statistics: the species on these site types cannot exceed `conditions.num_sites` (transport, surface values, local chemical potentials) |
+| `conditions.EFs_ref = ['Ev', 'bulk']` | a different surface Fermi-level reference at each face (here: pinned left, ohmic right) |
+| `conditions.carrier_surface_velocity_left_cm_s`, `_right_cm_s` | finite surface recombination velocities of the carriers (Robin) instead of equilibrium with the pinned surface Fermi level |
+| `result.currents`, `prof[k].J_species`, `J_displacement`, `J_total` | conduction current of every species and the displacement current, per time step at the outer faces and per face at the output times |
+| `pykroger.D3RP1D_bias`, `pykroger.d3rp.bias` (`bias_table_cyclic_sweep`, `bias_table_steps`, `small_signal_impedance`, `lockin`) | KROGER.D3RP1D with a voltage source (tables, steps, sine) and series resistance; device-model features after Driftfusion (barnesgroupICL/Driftfusion, AGPL-3.0; used as a reference only, no code copied) |
+| `pykroger.d3rp.hypothetical_ab` | a made-up 2 eV binary semiconductor with a shallow acceptor and a mobile interstitial donor |
+| `examples/E22_D3RP_mobile_donor_midgap_contact.py`, `E23_D3RP_bias_mobile_donor.py` | the AB wafer floating (checked against a Poisson-Boltzmann equilibrium) and under bias (J-V sweeps, voltage step); `tests/test_d3rp_mobile_ions.py` |
