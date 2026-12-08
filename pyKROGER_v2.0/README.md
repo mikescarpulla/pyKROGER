@@ -163,6 +163,16 @@ soaking) and E25 (device checks against closed forms).  Run the tests with `pyte
 correspondence of MATLAB files and Python functions is in
 [docs/MATLAB_to_Python.md](docs/MATLAB_to_Python.md).
 
+`problems/` holds research calculations whose results are reported rather than
+checked, with the same names as the MATLAB ones:
+`ga2o3_thick_wafer_kinetics.py` anneals a 600 um Sn-doped beta-Ga2O3 wafer in
+O2 from two initial defect contents (see `problems/README.md`).
+
+The Ga2O3 D3RP databases (`Ga2O3_D3RP_*_12082026.json`) take their diffusion
+and reaction parameters from the literature, checked in December 2026; the
+sources, with DOIs, are listed in the MATLAB `D3RP/README_D3RP.md` and at the
+top of `src/pykroger/d3rp/ga2o3.py`.
+
 ## License
 
 GPL-3.0 (see LICENSE).

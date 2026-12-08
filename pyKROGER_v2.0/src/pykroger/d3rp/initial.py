@@ -83,13 +83,14 @@ def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR):
     values in bcL/bcR).  Surface (Dirichlet) species are then set to their
     surface values.  Returns (Y0, info): Y0 (nv x J), row 0 = psi/kBT, rows
     1.. = ln(c).  With conditions.init_mode = 'user', conditions.init_user_C
-    (Ns x J) gives the family totals profile instead of a uniform bulk.
+    (Ns x J), if present, gives the family totals profile instead of a uniform
+    bulk (without it, the uniform bulk of conditions.init_user_cbulk is used).
     """
     T = conditions.T_anneal
     kT = conditions.kB * T
     J = mesh.J
     Cfam = np.repeat(_family_totals(model, cbulk)[:, None], J, axis=1)
-    if conditions.init_mode == 'user':
+    if conditions.init_mode == 'user' and 'init_user_C' in conditions:
         user = np.asarray(conditions.init_user_C, dtype=float)
         for f, members in enumerate(model.fam_members):
             Cfam[f, :] = user[members, :].sum(axis=0)

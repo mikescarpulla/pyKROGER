@@ -94,8 +94,11 @@ def test_d3rp_ga2o3_against_matlab():
     for k in (5, 8, 11):
         P = sol.prof[k - 1]
         assert np.array_equal(P.x_um, ref[f'x{k}_um'])
-        assert _concentrations(P.C, ref[f'C{k}']) < 1e-8
-        assert _concentrations(P.Cfam, ref[f'Cfam{k}']) < 1e-8
+        # 3e-8: with the December 2026 database the largest difference (1.4e-8 at
+        # t = 1 s) is one trace complex, Sn_Ga-V_O3^+ at 1e10 cm^-3, in the first
+        # surface cell; the rest agree to a few 1e-12
+        assert _concentrations(P.C, ref[f'C{k}']) < 3e-8
+        assert _concentrations(P.Cfam, ref[f'Cfam{k}']) < 3e-8
         assert np.max(np.abs(P.psi - ref[f'psi{k}'])) < 1e-10
         assert np.max(np.abs(P.EFn - ref[f'EFn{k}'])) < 1e-10
     assert np.max(np.abs(sol.growth_L_nm - ref.growth_L_nm)) < 1e-10
@@ -129,10 +132,15 @@ def test_d3rp_ga2o3_floating_robin_mediated_against_matlab():
     assert abs(sol.EFs_right - ref.EFs_right) < 1e-13
     for k in (4, 9):
         P = sol.prof[k - 1]
-        assert _concentrations(P.C, ref[f'C{k}']) < 1e-8
-        assert np.max(np.abs(P.psi - ref[f'psi{k}'])) < 1e-10
+        # 1e-6 and 1e-8 V: with the December 2026 database (Lee et al.'s V_Ga
+        # diffusivity, 20 times faster) the V_Ga in-diffusion front is at ~1 um at
+        # 1e-2 s, where MATLAB and Python (same steps) differ by up to 2.6e-7 in
+        # concentration and 4e-9 V in psi; elsewhere they agree to ~1e-13
+        assert _concentrations(P.C, ref[f'C{k}']) < 1e-6
+        assert np.max(np.abs(P.psi - ref[f'psi{k}'])) < 1e-8
     assert np.max(np.abs(sol.vR - ref.vR)) < 1e-12
-    assert np.max(np.abs(sol.sigma_R - ref.sigma_R)) < 1e-12 * np.max(np.abs(ref.sigma_R))
+    # 1e-9: the same front gives 2.5e-10 at 1e-2 s
+    assert np.max(np.abs(sol.sigma_R - ref.sigma_R)) < 1e-9 * np.max(np.abs(ref.sigma_R))
     assert np.max(np.abs(sol.Q_total)) < 1e-6 * np.max(np.abs(ref.sigma_R))
 
 

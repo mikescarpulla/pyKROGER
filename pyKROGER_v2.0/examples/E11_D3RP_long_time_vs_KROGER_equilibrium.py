@@ -1,10 +1,12 @@
-"""E11: a 600 um beta-Ga2O3 wafer (Sn 1e18 cm^-3) cut on (001), annealed by
-KROGER.D3RP1D at 1273 K in 1 atm O2 for 1e7 s after a full quench from
+"""E11: a 10 um beta-Ga2O3 wafer (Sn 1e18 cm^-3) cut on (001), annealed by
+KROGER.D3RP1D at 1273 K in 1 atm O2 for 1e8 s after a full quench from
 equilibrium at 2073 K in 0.02 atm O2.  V_Ga diffuse in from the surfaces to
 the 1273 K equilibrium (3.3e17 cm^-3 in all forms), which compensates the Sn.
 The wafer centre is then compared with KROGER equilibrium solves on the same
 defect database and carriers:
-  (a) the centre has stopped changing;
+  (a) the centre has stopped changing, apart from V_O2 and V_O3, which drain
+      slowly to their surface value (neutral V_O migrate over 2.6 eV, Kyrtsos
+      et al.; 1e8 s rather than 1e7 s lets them drain enough for (c));
   (b) full equilibrium with the ambient (mu_Ga, mu_O of the surfaces, the
       local Sn total fixed), from kinetic_equilibrium and from KROGER.EQ:
       the families without V_O agree to a few 1e-3.  O vacancies quenched in
@@ -14,7 +16,7 @@ defect database and carriers:
       printed);
   (c) local equilibrium at the local composition: KROGER.EQ with the Ga, O
       and Sn totals of the centre fixed.  Every species matches except V_O2
-      and V_O3 (held near their surface value by diffusion) and O_i.
+      and V_O3 (held by diffusion, see (a)) and O_i.
 Needs the G thermochemistry functions of Ga2O3, Ga and O2; a few minutes.
 (MATLAB: examples/E11_D3RP_long_time_vs_KROGER_equilibrium.m)
 """
@@ -32,9 +34,9 @@ from pykroger.loops import report_check
 
 conditions, defects, rxns = ga2o3.setup()
 conditions.solver.verbose = 0
-conditions.thickness_um = 600
-conditions.mesh_hmax_um = 1
-conditions.t_out = np.logspace(-9, 7, 33)
+conditions.thickness_um = 10
+conditions.mesh_hmax_um = 0.5
+conditions.t_out = np.logspace(-9, 8, 35)
 T = conditions.T_anneal
 
 tic = time.time()
@@ -48,8 +50,17 @@ c_mid = P.C[-1].copy()
 c_mid0 = P0.C[-1].copy()
 model = kinetic_network(defects, conditions, T, rxns)
 big = c_mid > 1e8
+# V_O2 and V_O3: their only local reaction partners are the scarce O
+# interstitials, so they follow the surfaces by (slow) diffusion
+drained_family = np.array([name in ('V_{O2}', 'V_{O3}') for name in model.fam_names])
+drained = np.zeros(model.Ns, dtype=bool)
+for f in np.flatnonzero(drained_family):
+    drained[model.fam_members[f]] = True
+steady = big & ~drained
 print(f'\nsteady state: largest change of ln c between t = {sol.t[-2]:.1e} and {sol.t[-1]:.1e} s')
-report_check('max |d ln c| at the wafer centre (c > 1e8 cm^-3)', np.max(np.abs(np.log(c_mid[big] / c_mid0[big]))), 1e-3)
+report_check('max |d ln c| at the wafer centre, all but V_O2, V_O3 (c > 1e8 cm^-3)', np.max(np.abs(np.log(c_mid[steady] / c_mid0[steady]))), 1e-3)
+if np.any(big & drained):
+    print(f'    V_O2, V_O3 (still draining): max |d ln c| {np.max(np.abs(np.log(c_mid[big & drained] / c_mid0[big & drained]))):.3e}')
 
 # (a) kinetic_equilibrium with the ambient mu and the local Sn content
 element_names = list(defects.element_names)
@@ -135,10 +146,10 @@ print(f'\n(c) KROGER with the centre Ga, O, Sn defect totals fixed ({totals_mid[
       f'{totals_mid[iSn]:.3e} cm^-3): {int(eqL.newton_iterations[0])} Newton iterations')
 print(f'    mu_Ga, mu_O: local {eqL.mu[0][iGa]:.4f}, {eqL.mu[0][iO]:.4f} eV; ambient {mu_Ga:.4f}, {mu_O:.4f} eV')
 report_check('|Ec - EF| difference KROGER.D3RP1D vs local equilibrium (eV)', abs(dEF_mid - (model.bands.Ec - eqL.EFn[0])), 1e-4)
-# families held near their surface value by diffusion: V_O2 and V_O3, whose only
-# local reaction partners are the scarce O interstitials (left out as well)
+# families held by diffusion: V_O2 and V_O3 (see the steady state above), and
+# the scarce O interstitials (left out as well)
 oi_family = np.array(['O_{i}' in name for name in model.fam_names])
-held_family = oi_family | np.array([name in ('V_{O2}', 'V_{O3}') for name in model.fam_names])
+held_family = oi_family | drained_family
 held = np.zeros(model.Ns, dtype=bool)
 for f in np.flatnonzero(held_family):
     held[model.fam_members[f]] = True

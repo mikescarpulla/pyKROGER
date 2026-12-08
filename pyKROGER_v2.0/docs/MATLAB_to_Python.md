@@ -44,6 +44,7 @@
 | `D3RP_plot_results(D3RP_sol, defects, conditions, 'times', ...)` | `pykroger.d3rp.plots.plot_results(result, defects, conditions, times=...)` (matplotlib) |
 | `D3RP_Ga2O3_Build_Database`, `D3RP_Ga2O3_Build_Reactions` (scripts) | `pykroger.d3rp.ga2o3.build_database()`, `build_reactions(defects, edit=...)` (save with `pykroger.save_json`) |
 | `D3RP_Ga2O3_Master_Script`, `D3RP_Ga2O3_QFL_Master_Script`, `D3RP_CdTe_Te_precipitates_example` | `examples/d3rp_ga2o3_anneal.py`, `d3rp_ga2o3_qfl.py`, `d3rp_cdte_te_precipitates.py` |
+| `problems/Ga2O3_thick_wafer_kinetics.m` | `problems/ga2o3_thick_wafer_kinetics.py` |
 | `examples/E11, E12, E19..E21` | `examples/E11, E12, E19..E21 *.py`, `tests/test_d3rp.py` |
 | `KROGER_gui` (main window) | `python -m pykroger.gui`, the command `pykroger-gui`, or `pykroger.gui.main()` (tkinter + matplotlib) |
 | `KROGER_gui_equilibrium`, `KROGER_gui_sweep`, `KROGER_gui_settings_panel` | `pykroger.gui.equilibrium_window.EquilibriumWindow`, `SweepWindow`, `pykroger.gui.settings_panel.SettingsPanel` |

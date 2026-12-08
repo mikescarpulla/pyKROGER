@@ -76,7 +76,7 @@ four stages; each stage is tested against the MATLAB code before the next.
 * `D3RP_Ga2O3_Build_Database` and `D3RP_Ga2O3_Build_Reactions` are functions
   (`build_database`, `build_reactions`) and reproduce the shipped databases
   exactly.
-* `pytest --runslow` runs E11 (about 2 minutes) and E12.
+* `pytest --runslow` runs E11 (about 4 minutes) and E12.
 
 ## Stage 4 notes
 

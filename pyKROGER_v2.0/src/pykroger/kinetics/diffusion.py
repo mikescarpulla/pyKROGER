@@ -45,7 +45,7 @@ def _sind(angle):
 def crystal_direction_vector(direction, lattice_constants_A, lattice_angles_deg):
     """Unit vector of '[uvw]' (lattice direction) or '(hkl)' (plane normal) in the
     orthonormal crystal frame: e3 along c, e1 along a*, e2 = e3 x e1 (the
-    (a*, b, c) frame of Lee, Varley, Scarpulla and Ertekin for beta-Ga2O3)."""
+    (a*, b, c) frame of Lee, Scarpulla and Ertekin for beta-Ga2O3)."""
     direction = direction.strip()
     is_direction = len(direction) >= 2 and direction[0] == '[' and direction[-1] == ']'
     is_plane = len(direction) >= 2 and direction[0] == '(' and direction[-1] == ')'

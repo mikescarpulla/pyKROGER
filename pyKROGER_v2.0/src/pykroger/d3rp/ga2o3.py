@@ -8,6 +8,7 @@ D3RP_Ga2O3_Build_Database.m, D3RP_Ga2O3_Build_Reactions.m.  Indices are
 0-based (carrier_site_index, growth_element_sites).
 """
 
+import re
 import warnings
 
 import numpy as np
@@ -15,13 +16,26 @@ import numpy as np
 from ..constants import physical_constants
 from ..defects_db import defects_db_add_defect, defects_db_finalize, defects_db_load, defects_db_new
 from ..functions import register
-from ..kinetics.rxns import rxns_finalize, rxns_generate, rxns_load, rxns_print
+from ..kinetics.rxns import rxns_finalize, rxns_find, rxns_generate, rxns_load, rxns_print
 from ..struct import Struct
 from ..thermo import G
 from .common import set_solver_defaults
 
-DEFECT_DATABASE = 'Ga2O3_D3RP_defects_11262026.json'
-RXNS_DATABASE = 'Ga2O3_D3RP_rxns_11262026.json'
+DEFECT_DATABASE = 'Ga2O3_D3RP_defects_12082026.json'
+RXNS_DATABASE = 'Ga2O3_D3RP_rxns_12082026.json'
+
+# Sources of the diffusion and reaction parameters (checked December 2026; the
+# MATLAB README_D3RP.md lists them with DOIs):
+#   Lee, Scarpulla and Ertekin, Phys. Rev. Mater. 8, 054603 (2024)          V_Ga, Ga_i tensors
+#   Frodason, Varley, Johansen, Vines and Van de Walle, PRB 107, 024109 (2023)  V_Ga, Ga_i NEB barriers
+#   Azarov, Venkatachalapathy, Monakhov and Kuznetsov, APL 118, 232101 (2021)   V_Ga migration 0.8 eV
+#   Kyrtsos, Matsubara and Bellotti, PRB 95, 245202 (2017)                  V_O barriers
+#   McKnight, Lee and Ertekin, PRB 112, 024112 (2025)                       O_i tensor
+#   Uhlendorf, Galazka and Schmidt, APL 119, 242106 (2021); Uhlendorf and Schmidt,
+#     Phys. Rev. Mater. 7, 093402 (2023) and Z. Naturforsch. B 79, 225 (2024)   18O tracer diffusion
+#   Frodason, Krzyzaniak, Vines, Varley, Van de Walle and Johansen, APL Mater. 11, 041121 (2023)
+#                                                                            V_Ga-Sn_Ga pairs
+#   Rock et al., APL Mater. 12, 081101 (2024)                               vacancy D normal to (010)
 
 
 def set_material_conditions(conditions):
@@ -204,25 +218,43 @@ def build_database(source='Ga2O3_Varley_all_defects_new_092724.json', print_summ
     Ec0 = set_material_conditions(Struct()).Eg0
     Ed_Sn = 0.05                 # Sn_Ga donor ionization energy (eV) - placeholder
 
-    # default diffusion parameters (per chargestate)
-    D0_default = 1e-3            # cm2/s, ~ a^2*nu0/6 with a ~ 3 A, nu0 ~ 1e13 s-1
-    Em_VGa = 1.0                 # Frodason et al. PRB 107, 024109 (2023): 0.97 eV for V_Ga^3- along [001]
-    Em_Gai = 0.8                 # Frodason et al. (2023): 0.72-1.02 eV for Ga_i^3+
-    Em_VO = 2.0                  # placeholder; Kyrtsos et al. PRB 95, 245202 (2017)
+    # diffusion parameters (per chargestate) along the reference direction of each tensor,
+    # D = D0*exp(-Em/kBT)
+    # V_Ga, Ga_i along c: isolated-defect diffusivities of Lee, Scarpulla and Ertekin, Phys.
+    # Rev. Mater. 8, 054603 (2024): V_Ga^3- 6.61e-10 (600 K) and 1.45e-6 cm2/s (1200 K),
+    # effective barrier 0.79 eV; Ga_i^3+ 2.43e-8 and 8.89e-6 cm2/s, 0.61 eV.  They carry no
+    # defect concentration, so they are absolute: D0 = D(1200 K)*exp(Em/kB/1200 K).  NEB
+    # (Frodason et al., PRB 107, 024109 (2023)): V_Ga^3- 0.97 eV along [001], 2.08 eV along
+    # [100] and [010]; Ga_i^3+ 0.72, 0.80, 1.02 eV along [010], [001], [100].  Experiment:
+    # 0.8 +/- 0.1 eV, attributed to V_Ga (Azarov et al., APL 118, 232101 (2021))
+    D0_VGa = 3.0e-3              # cm2/s
+    Em_VGa = 0.79                # eV
+    D0_Gai = 3.2e-3              # cm2/s
+    Em_Gai = 0.61                # eV
+    # V_O: Kyrtsos, Matsubara and Bellotti, PRB 95, 245202 (2017) (PBE, nu0 = 1e13 s^-1): the
+    # six lowest V_O^2+ jumps (p3, p6, p4, p9, p11, p14) percolate in every direction, limited
+    # by 1.6 eV; the same jumps need up to 2.6 eV for V_O^0; V_O^+ (not computed) the
+    # midpoint.  Isotropic; D0 = a^2*nu0/6 with a ~ 3 A, nu0 = 1e13 s^-1
+    D0_VO = 1e-3                 # cm2/s
+    Em_VO = [1.6, 2.1, 2.6]      # eV, q = +2, +1, 0
     # O_i along b: McKnight, Lee and Ertekin, PRB 112, 024112 (2025), isolated-interstitial
     # diffusivities 2.30e-4 (O_i^0) and 6.33e-5 cm2/s (O_i^2-) at 1200 K, barriers 0.28 and
-    # 0.24 eV; O_i^- takes the O_i^2- values
+    # 0.24 eV; O_i^- takes the O_i^2- values.  Their O_i self-diffusivities along [100] and
+    # [-201] bracket the 18O tracer activation energies of Uhlendorf et al. (3.2 +/- 0.4 eV
+    # along [100], APL 119, 242106 (2021); 5.0 eV along [-201], Phys. Rev. Mater. 7, 093402
+    # (2023)); the tracer D rises at low pO2 (Z. Naturforsch. B 79, 225 (2024)), where V_O
+    # take over
     D0_Oi = [3.45e-3, 6.45e-4, 6.45e-4]   # cm2/s, q = 0, -1, -2
     Em_Oi = [0.28, 0.24, 0.24]           # eV
     # Sn moves only as part of a V_Ga-Sn_Ga pair (Frodason et al., APL Mater. 11, 041121
     # (2023); Rock et al., APL Mater. 12, 081101 (2024))
     D0_VGaSn = 0.2               # cm2/s, Frodason et al. (2023): fit to SIMS, 1050-1250 C in O2
-    Em_VGaSn = 3.0               # eV, same fit
+    Em_VGaSn = 3.0               # eV, same fit (3.0 +/- 0.4 eV)
 
-    # anisotropy (frame e1 = a*, e2 = b, e3 = c): V_Ga, Ga_i from Lee, Varley, Scarpulla and
-    # Ertekin (arXiv:2402.09354), V_Ga along b fitted to Rock et al. (examples/E20);
-    # O_i from McKnight et al. with equal prefactors ASSUMED; V_Ga-Sn_Ga isotropic
-    axes_prefactor_VGa = [13.2, 0.023, 1]
+    # anisotropy (frame e1 = a*, e2 = b, e3 = c): V_Ga, Ga_i from Lee et al. (2024), V_Ga along
+    # b fitted to Rock et al. (examples/E20); O_i from McKnight et al. with equal prefactors
+    # ASSUMED; V_Ga-Sn_Ga isotropic
+    axes_prefactor_VGa = [13.2, 0.00146, 1]
     axes_Eact_VGa = [0.97, 0.99, 0]
     axes_prefactor_Gai = [10.5, 0.373, 1]
     axes_Eact_Gai = [0.54, 0.07, 0]
@@ -238,13 +270,13 @@ def build_database(source='Ga2O3_Varley_all_defects_new_092724.json', print_summ
     db = defects_db_new(src)
 
     # unrelaxed Ga vacancies
-    options = dict(D0=D0_default, Em=Em_VGa, note='unrelaxed Ga vacancy', D_reference_direction=reference_direction_c,
+    options = dict(D0=D0_VGa, Em=Em_VGa, note='unrelaxed Ga vacancy; D: Lee et al. PRMater 8, 054603 (2024)', D_reference_direction=reference_direction_c,
                    D_axes_prefactor=axes_prefactor_VGa, D_axes_Eact=axes_Eact_VGa)
     db = defects_db_add_defect(db, src, 'V_{Ga1}', 'V_{GaI}', q_VGa, options)
     db = defects_db_add_defect(db, src, 'V_{Ga2}', 'V_{GaII}', q_VGa, options)
 
     # split (relaxed) Ga vacancies of the Varley database
-    options = dict(D0=D0_default, Em=Em_VGa, relax_parent='V_{Ga1}', note='split vacancy, Varley database',
+    options = dict(D0=D0_VGa, Em=Em_VGa, relax_parent='V_{Ga1}', note='split vacancy, Varley database; D: Lee et al. PRMater 8, 054603 (2024), b axis fit to Rock et al. APL Mater 12, 081101 (2024)',
                    D_reference_direction=reference_direction_c, D_axes_prefactor=axes_prefactor_VGa, D_axes_Eact=axes_Eact_VGa)
     db = defects_db_add_defect(db, src, 'V_{Ga1,ib}', 'V_{GaI,ib}', q_VGa, options)
     db = defects_db_add_defect(db, src, 'V_{Ga1,ic}', 'V_{GaI,ic}', q_VGa, options)
@@ -252,18 +284,18 @@ def build_database(source='Ga2O3_Varley_all_defects_new_092724.json', print_summ
     db = defects_db_add_defect(db, src, 'V_{Ga2,ia}', 'V_{GaII,ia}', q_VGa, options)
 
     # O vacancies on the three O sites
-    options = dict(D0=D0_default, Em=Em_VO, note='O vacancy, Varley database')
+    options = dict(D0=D0_VO, Em=Em_VO, note='O vacancy, Varley database; Em: Kyrtsos et al. PRB 95, 245202 (2017)')
     db = defects_db_add_defect(db, src, 'V_{O1}', 'V_{OI}', [2, 1, 0], options)
     db = defects_db_add_defect(db, src, 'V_{O2}', 'V_{OII}', [2, 1, 0], options)
     db = defects_db_add_defect(db, src, 'V_{O3}', 'V_{OIII}', [2, 1, 0], options)
 
     # Ga interstitial (3+ only)
-    options = dict(D0=D0_default, Em=Em_Gai, note='Ga interstitial 3+ only', D_reference_direction=reference_direction_c,
+    options = dict(D0=D0_Gai, Em=Em_Gai, note='Ga interstitial 3+ only; D: Lee et al. PRMater 8, 054603 (2024)', D_reference_direction=reference_direction_c,
                    D_axes_prefactor=axes_prefactor_Gai, D_axes_Eact=axes_Eact_Gai)
     db = defects_db_add_defect(db, src, 'Ga_{i}', 'Ga_{i}', 3, options)
 
     # O interstitial (Varley database chargestates 0, -1, -2)
-    options = dict(D0=D0_Oi, Em=Em_Oi, note='O interstitial, Varley database', D_reference_direction=reference_direction_b,
+    options = dict(D0=D0_Oi, Em=Em_Oi, note='O interstitial, Varley database; D: McKnight et al. PRB 112, 024112 (2025)', D_reference_direction=reference_direction_b,
                    D_axes_prefactor=axes_prefactor_Oi, D_axes_Eact=axes_Eact_Oi)
     db = defects_db_add_defect(db, src, 'O_{i}', 'O_{i}', [0, -1, -2], options)
 
@@ -279,7 +311,7 @@ def build_database(source='Ga2O3_Varley_all_defects_new_092724.json', print_summ
     options = dict(D0=D0_VGaSn, Em=Em_VGaSn, is_complex=True, D_reference_direction=reference_direction_VGaSn,
                    D_axes_prefactor=axes_prefactor_VGaSn, D_axes_Eact=axes_Eact_VGaSn,
                    constituents=['V_{Ga2}', 'Sn_{Ga}'],
-                   note='Varley database; mobile pair, D from Frodason et al. APL Mater. 11, 041121 (2023)')
+                   note='Varley database; mobile pair, D from Frodason et al. APL Mater. 11, 041121 (2023), consistent with Rock et al. APL Mater. 12, 081101 (2024)')
     db = defects_db_add_defect(db, src, 'V_{Ga2}-Sn_{Ga}', 'V_{GaII}-Sn_{GaII}', [1, 0, -1, -2], options)
     options['constituents'] = ['V_{Ga1,ib}', 'Sn_{Ga}']
     db = defects_db_add_defect(db, src, 'V_{Ga1,ib}-Sn_{Ga}', 'V_{GaI,ib}-Sn_{Ga}', [0, -1, -2], options)
@@ -324,13 +356,20 @@ def build_database(source='Ga2O3_Varley_all_defects_new_092724.json', print_summ
 def reaction_generation_parameters():
     """Parameters of the standard Ga2O3 reaction network (stored in rxns, nowhere else)."""
     return Struct(
-        nu0_attempt=1e13,                 # s^-1, V_Ga relaxation and 'Eb_attempt'
-        r_capture_cm=0.5e-7,              # 5 A - placeholder
+        # s^-1, V_Ga relaxation and 'Eb_attempt': the attempt frequency of Kyrtsos et al. (2017),
+        # Frodason et al. (2023) and Lee et al. (2024); kB*738 K/h = 1.5e13 s^-1 for the Debye
+        # temperature Frodason et al. (APL Mater. 2023) use for V_Ga-Sn_Ga dissociation
+        nu0_attempt=1e13,
+        # 5 A, of the order of the lattice constant, the capture radius of the reaction-diffusion
+        # (trap-limited) models of Ga2O3 reviewed in J. Appl. Phys. 135, 170902 (2024)
+        r_capture_cm=0.5e-7,
         coulomb_flag=1,                   # Debye-Smoluchowski factor for charged pairs
         complex_dissociation_flag='DetailedBalance',   # or 'Eb_attempt' (not detailed balanced)
         frenkel_flag='On',
-        B_rad=1e-11,                      # band-to-band coefficient (cm3/s)
-        relax_Ea=0.5,                     # unrelaxed V_Ga -> split configuration (eV) - placeholder
+        B_rad=1e-11,                      # band-to-band coefficient (cm3/s) - placeholder
+        # unrelaxed V_Ga -> split configuration (eV): generic value for a split configuration
+        # without a computed barrier (literature_reaction_edits sets the Ga2O3 ones)
+        relax_Ea=0.5,
         interband_k0=1e13,                # interband / intervalley transfer (s^-1)
         # self-trapped carriers, one entry per carrier (e-, h+, STH1, STH2; band entries ignored)
         polaron_nu0=1e13,                 # self-trapping attempt frequency (s^-1)
@@ -338,12 +377,33 @@ def reaction_generation_parameters():
         polaron_sigma=[np.nan, np.nan, 1e-14, 1e-14])  # capture of opposite-sign band carriers (cm2)
 
 
+# barriers of unrelaxed V_Ga -> split configuration (eV), nudged elastic band for V_Ga^3-
+# (Frodason et al., PRB 107, 024109 (2023), Table I: V_Ga1 -> ib 0.43, V_Ga1 -> ic 0.34,
+# V_Ga2 -> ia 0.66 eV; Lee et al. (2024), Table S2: 0.48, 0.31 and, from V_Ga1, 0.40 eV);
+# the same barrier for every charge state
+RELAXATION_BARRIERS = {'V_{Ga1,ib}': 0.43, 'V_{Ga1,ic}': 0.34, 'V_{Ga2,ia}': 0.66}
+
+
+def literature_reaction_edits(rl):
+    """Reaction parameters from the literature that the generator does not set: the V_Ga
+    relaxation barriers of RELAXATION_BARRIERS (one per split configuration)."""
+    for split_name, barrier in RELAXATION_BARRIERS.items():
+        pattern = r'^relaxation: .* -> ' + re.escape(split_name) + r'\^'
+        found = rxns_find(rl, pattern)
+        if not found:
+            warnings.warn(f'literature_reaction_edits: no relaxation reaction into {split_name}')
+        for k in found:
+            rl.E_activation[k] = barrier
+    return rl
+
+
 def build_reactions(defects=None, defects_file=DEFECT_DATABASE, generation_parameters=None, edit=None, print_table=False):
     """The reaction database of KROGER.D3RP1D for beta-Ga2O3 (MATLAB: D3RP_Ga2O3_Build_Reactions.m).
 
     1) generates the standard network for every defect (SRH capture/emission,
        band-to-band, STH trapping/recombination, V_Ga relaxation, complex
-       formation, Frenkel pairs); 2) edit(rl) (optional) curates the list
+       formation, Frenkel pairs) and applies the literature values of
+       literature_reaction_edits; 2) edit(rl) (optional) curates the list
        (rxns_find, change sigma/E_activation, freeze, close, rxns_add); 3)
        checks charge/atom balance (rxns_finalize).  Save the result with
        pykroger.save_json.
@@ -358,6 +418,7 @@ def build_reactions(defects=None, defects_file=DEFECT_DATABASE, generation_param
         generation_parameters = reaction_generation_parameters()
     rl = rxns_generate(defects, conditions, generation_parameters)
     print(f'Generated {len(rl.name)} reactions')
+    rl = literature_reaction_edits(rl)
     if edit is not None:
         rl = edit(rl)
     rxns = rxns_finalize(rl, defects, conditions, defects_file.replace('.json', '.mat'))
