@@ -1,4 +1,4 @@
-"""E11: a 10 um beta-Ga2O3 wafer (Sn 1e18 cm^-3) cut on (001), annealed by
+"""E11: a 600 um beta-Ga2O3 wafer (Sn 1e18 cm^-3) cut on (001), annealed by
 KROGER.D3RP1D at 1273 K in 1 atm O2 for 1e7 s after a full quench from
 equilibrium at 2073 K in 0.02 atm O2.  V_Ga diffuse in from the surfaces to
 the 1273 K equilibrium (3.3e17 cm^-3 in all forms), which compensates the Sn.
@@ -32,8 +32,8 @@ from pykroger.loops import report_check
 
 conditions, defects, rxns = ga2o3.setup()
 conditions.solver.verbose = 0
-conditions.thickness_um = 10
-conditions.mesh_hmax_um = 0.5
+conditions.thickness_um = 600
+conditions.mesh_hmax_um = 1
 conditions.t_out = np.logspace(-9, 7, 33)
 T = conditions.T_anneal
 
