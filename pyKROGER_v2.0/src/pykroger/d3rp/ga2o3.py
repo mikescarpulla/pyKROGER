@@ -247,8 +247,9 @@ def build_database(source='Ga2O3_Varley_all_defects_new_092724.json', print_summ
     D0_Oi = [3.45e-3, 6.45e-4, 6.45e-4]   # cm2/s, q = 0, -1, -2
     Em_Oi = [0.28, 0.24, 0.24]           # eV
     # Sn moves only as part of a V_Ga-Sn_Ga pair (Frodason et al., APL Mater. 11, 041121
-    # (2023); Rock et al., APL Mater. 12, 081101 (2024))
-    D0_VGaSn = 0.2               # cm2/s, Frodason et al. (2023): fit to SIMS, 1050-1250 C in O2
+    # (2023); Rock et al., APL Mater. 12, 081101 (2024)).  Their reaction-diffusion fit took
+    # free V_Ga as slow (0.1 cm2/s, 2.1 eV) and the pair binding as 1.6 eV
+    D0_VGaSn = 0.2               # cm2/s, Frodason et al. (2023): fit to SIMS, (001) substrate, 1050-1250 C in O2
     Em_VGaSn = 3.0               # eV, same fit (3.0 +/- 0.4 eV)
 
     # anisotropy (frame e1 = a*, e2 = b, e3 = c): V_Ga, Ga_i from Lee et al. (2024), V_Ga along
@@ -357,11 +358,14 @@ def reaction_generation_parameters():
     """Parameters of the standard Ga2O3 reaction network (stored in rxns, nowhere else)."""
     return Struct(
         # s^-1, V_Ga relaxation and 'Eb_attempt': the attempt frequency of Kyrtsos et al. (2017),
-        # Frodason et al. (2023) and Lee et al. (2024); kB*738 K/h = 1.5e13 s^-1 for the Debye
-        # temperature Frodason et al. (APL Mater. 2023) use for V_Ga-Sn_Ga dissociation
+        # Frodason et al. (2023) and Lee et al. (2024) (Frodason et al., APL Mater. 2023, use
+        # 1e14 s^-1 from the Debye temperature 738 K for V_Ga-Sn_Ga dissociation, which the
+        # database takes from detailed balance instead)
         nu0_attempt=1e13,
-        # 5 A, of the order of the lattice constant, the capture radius of the reaction-diffusion
-        # (trap-limited) models of Ga2O3 reviewed in J. Appl. Phys. 135, 170902 (2024)
+        # 5 A, of the order of the lattice constant: the capture radius of the trap-limited 2H
+        # diffusion model of beta-Ga2O3 (Knausgard Hommedal et al., J. Appl. Phys. 135, 170902
+        # (2024)).  With the Debye-Smoluchowski factor (coulomb_flag, eps_r = 10) V_Ga^3- + Sn_Ga^+
+        # capture gets 33-38 A at 1050-1250 C; Frodason et al. (APL Mater. 2023) fitted 28-32 A
         r_capture_cm=0.5e-7,
         coulomb_flag=1,                   # Debye-Smoluchowski factor for charged pairs
         complex_dissociation_flag='DetailedBalance',   # or 'Eb_attempt' (not detailed balanced)
@@ -379,7 +383,8 @@ def reaction_generation_parameters():
 
 # barriers of unrelaxed V_Ga -> split configuration (eV), nudged elastic band for V_Ga^3-
 # (Frodason et al., PRB 107, 024109 (2023), Table I: V_Ga1 -> ib 0.43, V_Ga1 -> ic 0.34,
-# V_Ga2 -> ia 0.66 eV; Lee et al. (2024), Table S2: 0.48, 0.31 and, from V_Ga1, 0.40 eV);
+# V_Ga2 -> ia 0.66 eV; Lee et al. (2024), arXiv:2402.09354 Table S2: 0.48, 0.31 and, from
+# V_Ga1, 0.40 eV);
 # the same barrier for every charge state
 RELAXATION_BARRIERS = {'V_{Ga1,ib}': 0.43, 'V_{Ga1,ic}': 0.34, 'V_{Ga2,ia}': 0.66}
 
