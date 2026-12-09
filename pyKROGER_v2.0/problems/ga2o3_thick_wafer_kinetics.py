@@ -5,12 +5,16 @@ A 600 um beta-Ga2O3 wafer cut on (001) is annealed by KROGER.D3RP1D at 1273 K in
 1 atm O2 for 1e7 s, the anneal of examples/E11 (which uses a 10 um wafer).  Two
 initial states, each uniform through the wafer:
   1  3e18 cm^-3 Sn and 2e16 cm^-3 Ga vacancies
-  2  the same plus ADDED_O_VACANCIES O vacancies
+  2  the same plus ADDED_DIVACANCIES V_Ga-V_O divacancies (1e17 cm^-3), all of
+     them V_Ga1,ib-V_O1, the only V_Ga-V_O complex of the database
 The defects of each initial state are spread over their configurations, charge
-states and complexes (free and Sn-paired V_Ga, V_Ga-V_O, ...) as in local
-equilibrium at the anneal temperature: KROGER.EQ with the Ga, O and Sn defect
-totals fixed (Sn_Ga is a Ga deficit of one and an Sn excess of one, a Ga vacancy
-a Ga deficit of one, an O vacancy an O deficit of one).
+states and complexes (free and Sn-paired V_Ga, ...) as in local equilibrium at
+the anneal temperature: KROGER.EQ with the Ga, O and Sn defect totals fixed
+(Sn_Ga is a Ga deficit of one and an Sn excess of one, a Ga vacancy a Ga
+deficit of one, a divacancy a deficit of one Ga and one O).  The divacancies are
+held at their total in that calculation (only their charge states follow local
+equilibrium), so they start as divacancies and not as whatever local
+equilibrium would make of the extra Ga and O vacancies.
 
 For each scenario the script reports, at the wafer centre: how much it still
 changes over the last output interval; the comparison with equilibrium with the
@@ -18,7 +22,7 @@ ambient (Sn fixed) and with local equilibrium at the local Ga, O and Sn content;
 the largest defect families; how far the V_Ga have diffused in from the surfaces
 and how deep the layer healed of O vacancies is.  Each result is saved (JSON)
 and, with MAKE_PLOTS, plotted.
-Needs the G thermochemistry functions of Ga2O3, Ga and O2; about 10 min per
+Needs the G thermochemistry functions of Ga2O3, Ga and O2; 13-19 min per
 scenario.  (MATLAB: problems/Ga2O3_thick_wafer_kinetics.m)
 """
 
@@ -41,8 +45,9 @@ MESH_HMAX_UM = 1
 OUTPUT_TIMES_S = np.logspace(-9, 7, 33)
 SN_TOTAL = 3e18                   # cm^-3
 GA_VACANCIES = 2e16               # cm^-3, all configurations, free and Sn-paired
-ADDED_O_VACANCIES = 1e17          # cm^-3, scenario 2 only (all sites and complexes)
-SCENARIOS = [('Sn + V_Ga', 0.0), ('Sn + V_Ga + V_O', ADDED_O_VACANCIES)]
+ADDED_DIVACANCIES = 1e17          # cm^-3, scenario 2 only, all charge states
+DIVACANCY_NAME = 'V_{Ga1,ib}-V_{O1}'
+SCENARIOS = [('Sn + V_Ga', 0.0), ('Sn + V_Ga + V_Ga-V_O divacancies', ADDED_DIVACANCIES)]
 MAKE_PLOTS = True
 # ------------------------------------------------------------------------------------
 
@@ -99,7 +104,7 @@ def front_depth(x_um, profile, level):
 
 
 results = []
-for scenario_number, (scenario_name, added_O_vacancies) in enumerate(SCENARIOS, start=1):
+for scenario_number, (scenario_name, divacancies) in enumerate(SCENARIOS, start=1):
     print(f'\n===== scenario {scenario_number}: {scenario_name} =====')
     conditions, defects, rxns = ga2o3.setup()
     conditions.solver.verbose = 0
@@ -117,9 +122,16 @@ for scenario_number, (scenario_name, added_O_vacancies) in enumerate(SCENARIOS, 
     iSn = element_names.index('Sn')
     mu_Ga, mu_O, _ = ga2o3.chem_potentials(T, conditions.ambient_left, conditions)
 
-    # initial state: local equilibrium at T of the scenario's defect totals
-    initial_totals = [-(SN_TOTAL + GA_VACANCIES), -added_O_vacancies, SN_TOTAL]
+    # initial state: local equilibrium at T of the scenario's defect totals, with
+    # the added divacancies held at their total
+    initial_totals = [-(SN_TOTAL + GA_VACANCIES + divacancies), -divacancies, SN_TOTAL]
     kc_initial = kroger_conditions(conditions, model, kroger_defects, T, mu_Ga, mu_O, [iGa, iO, iSn], initial_totals)
+    if divacancies > 0:
+        i_divacancy = list(kroger_defects.defect_names).index(DIVACANCY_NAME)
+        kc_initial.fixed_defects[i_divacancy] = 1
+        kc_initial.num_fixed_defects = 1
+        kc_initial.fixed_defects_concentrations = np.zeros(int(kroger_defects.num_defects))
+        kc_initial.fixed_defects_concentrations[i_divacancy] = divacancies
     eq_initial = EQ(kc_initial, kroger_defects)
     c_initial = np.zeros(model.Ns)
     c_initial[model.cs_map[:num_cs]] = eq_initial.cs[0]
@@ -183,6 +195,8 @@ for scenario_number, (scenario_name, added_O_vacancies) in enumerate(SCENARIOS, 
     fam_profile = np.column_stack([P.C[:, members].sum(axis=1) for members in model.fam_members])
     Ga_vacancies_profile = fam_profile[:, is_Ga_vacancy_family].sum(axis=1)
     O_vacancies_profile = fam_profile[:, is_O_vacancy_family].sum(axis=1)
+    i_divacancy_family = list(model.fam_names).index(DIVACANCY_NAME)
+    divacancies_profile = fam_profile[:, i_divacancy_family]
     x_centre = x_um[-1]
     print(f'\nGa vacancies (all forms): surface {Ga_vacancies_profile[0]:.3e}, centre {Ga_vacancies_profile[-1]:.3e} cm^-3 '
           f'(initially {fam_initial[is_Ga_vacancy_family].sum():.3e}, ambient equilibrium {fam_ambient[is_Ga_vacancy_family].sum():.3e})')
@@ -203,6 +217,9 @@ for scenario_number, (scenario_name, added_O_vacancies) in enumerate(SCENARIOS, 
               f'reaches the centre after about {sol.t[-1] * (x_centre / x_VO) ** 2:.1e} s')
     else:
         print('  no healed layer: the centre value is not above the surface value')
+    print(f'{DIVACANCY_NAME} divacancies: surface {divacancies_profile[0]:.3e}, centre {divacancies_profile[-1]:.3e} cm^-3 '
+          f'(initially {fam_initial[i_divacancy_family]:.3e}, ambient equilibrium {fam_ambient[i_divacancy_family]:.3e}, '
+          f'local equilibrium at the centre {fam_local[i_divacancy_family]:.3e})')
 
     save_name = f'Ga2O3_thick_wafer_kinetics_scenario{scenario_number}.json'
     save_json(save_name, Struct(D3RP_sol=sol, conditions=conditions, defects=defects, rxns=rxns))
