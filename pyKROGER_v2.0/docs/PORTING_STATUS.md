@@ -110,6 +110,12 @@ four stages; each stage is tested against the MATLAB code before the next.
   site-blocking factors in their rates and are refused.
 * Per-face surface Fermi-level references (`EFs_ref = [left, right]`) and
   surface recombination velocities of the carriers.
+* A free surface Fermi level (`EFs_ref = 'equilibrium'`, symmetric half
+  wafer): solved at every step from equilibrium of the surface with the
+  ambient and zero field at the surface (no surface charge); uniform initial state;
+  `result.EFs_left_t`; the wafer's total charge is held exactly through
+  surface growth and the dopant rescaling (restored from the free carriers).
+  Jacobian checked against finite differences.
 * Currents: every run records the conduction current of every species and
   the displacement current (BDF formula of the step, so the total current is
   the same at every face to ~1e-11 of the one-way fluxes).

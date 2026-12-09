@@ -40,7 +40,7 @@ import scipy.sparse.linalg as sparse_linalg
 
 from ..struct import Struct
 from .assemble import assemble, node_matrix
-from .geometry import mesh_from_nodes
+from .geometry import mesh_from_nodes, surface_concentrations
 from .light import pair_species
 
 
@@ -58,7 +58,8 @@ def _index_sets(model, mesh, bcL, bcR):
     is_u = np.ones((nv, J), dtype=bool)
     is_u[0, :] = False
     no_error = np.zeros((nv, J), dtype=bool)
-    no_error[0, 0] = True
+    # a free surface Fermi level (phi_0) is a dynamic unknown with error control
+    no_error[0, 0] = not bcL.get('EF_free', False)
     no_error[1:, 0] = bcL.type == 1
     has_right = not mesh.symmetric
     if has_right:
@@ -85,12 +86,40 @@ def _growth_deficit(y, model, mesh, dm_growth, c0):
     return np.sum((dm_growth @ c) * mesh.V)
 
 
+def _restore_charge(Y_new, volume_new, charge_before, model, c0, side):
+    """Free surface Fermi level: restore the wafer's total charge after a mesh
+    change or a rescaling of the dopants by a uniform relative change of the
+    free electrons (or holes, if
+    there are more of them) at every node but the surface node, so that the
+    wafer stays neutral and no field appears at the surface (the analogue of
+    the conservation fixer of the dopants)."""
+    c = np.maximum(np.exp(Y_new[1:]) - c0, 0)
+    excess = np.sum((model.q @ c) * volume_new) - charge_before
+    inside = np.ones(c.shape[1], dtype=bool)
+    inside[0 if side == 'left' else -1] = False
+    band = [i for i in range(model.Ns) if model.carrier[i] >= 0 and model.car_is_band[model.carrier[i]]]
+    amounts = [np.sum(c[i, inside] * volume_new[inside]) for i in band]
+    i = band[int(np.argmax(amounts))]
+    factor = 1 - excess / (model.q[i] * max(amounts[int(np.argmax(amounts))], 1e-300))
+    factor = min(max(factor, 0.5), 2.0)
+    c[i, inside] = c[i, inside] * factor
+    Y_new = Y_new.copy()
+    Y_new[1 + i, inside] = np.log(c[i, inside] + c0)
+    return Y_new
+
+
 def _insert(mesh, y, model, bc, side, h_insert, floating, c0):
-    """A new surface node of freshly grown crystal in equilibrium with the ambient."""
+    """A new surface node of freshly grown crystal in equilibrium with the ambient
+    at the surface Fermi level.  With a free surface Fermi level the charge that
+    the new node brings is taken back from the free carriers (_restore_charge)."""
     nv = model.Ns + 1
     J = mesh.J
     Y = node_matrix(y, nv, J)
     vR = y[-1] if floating else 0.0
+    is_EF_free = bc.get('EF_free', False)
+    if is_EF_free:
+        c_before = np.maximum(np.exp(Y[1:]) - c0, 0)
+        charge_before = np.sum((model.q @ c_before) * mesh.V)
     new_w = np.log(c0) * np.ones(model.Ns)
     dirichlet = bc.type == 1
     new_w[dirichlet] = np.log(bc.c[dirichlet] + c0)
@@ -103,6 +132,8 @@ def _insert(mesh, y, model, bc, side, h_insert, floating, c0):
         Y = np.hstack([Y, column[:, None]])
         x = np.concatenate([mesh.x, [mesh.x[-1] + h_insert]])
     mesh = mesh_from_nodes(mesh, x)
+    if is_EF_free:
+        Y = _restore_charge(Y, mesh.V, charge_before, model, c0, side)
     y = Y.ravel(order='F')
     if floating:
         y = np.append(y, vR)
@@ -127,8 +158,12 @@ def _remove(mesh, y, model, bc, side, floating, c0):
     mesh2 = mesh_from_nodes(mesh, x)
     volume_kept = mesh2.V[0] if side == 'left' else mesh2.V[-1]
     keep_species = bc.type == 0
+    # a free surface Fermi level: every species is merged, which conserves the
+    # charge; the next step brings the surface node to the surface values
+    if bc.get('EF_free', False):
+        keep_species = np.ones(model.Ns, dtype=bool)
     c[keep_species, j_kept] = (c[keep_species, j_kept] * volume_old[j_kept] + c[keep_species, j_gone] * volume_old[j_gone]) / volume_kept
-    dirichlet = bc.type == 1
+    dirichlet = (bc.type == 1) & ~keep_species
     c[dirichlet, j_kept] = bc.c[dirichlet]
     Y[1:] = np.log(c + c0)
     if side == 'left':
@@ -234,6 +269,13 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     G_res_R = 0.0
     G_res_hist = [np.zeros(2)]
     G_inserted = 0.0
+    EF_free = bool(bcL.get('EF_free', False))
+    EFs_out = np.full(n_out + 1, np.nan)
+    EFs_out[0] = bcL.EFs
+    if EF_free:
+        # total charge of the wafer (zero for a neutral start), held exactly
+        c_start_charge = np.maximum(np.exp(node_matrix(y, nv, mesh.J)[1:]) - c0, 0)
+        charge_target = np.sum((model.q @ c_start_charge) * mesh.V)
     n_eff_L = n_growth + dm_growth @ (bcL.c * (bcL.type == 1))
     n_eff_R = n_growth + dm_growth @ (bcR.c * (bcR.type == 1))
     growth_out = np.zeros((2, n_out + 1))
@@ -522,11 +564,13 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
         # exact conservation of elements that cannot leave the wafer (e.g.
         # dopants): restore the conserved total by a uniform rescaling of the
         # species that contain the element
+        dopants_rescaled = False
         for k_fixed, k_el in enumerate(fixed_index):
             dm_k = model.dm[:, k_el]
             total_now = np.sum((dm_k @ aux_accepted.c) * mesh.V)
             ratio = fixed_total[k_fixed] / total_now
             if abs(ratio - 1) > 1e-13:
+                dopants_rescaled = True
                 species_k = dm_k != 0
                 Yk = node_matrix(y, nv, J).copy()
                 ck = np.maximum(np.exp(Yk[1:]) - c0, 0)
@@ -537,6 +581,25 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
                 aux_accepted.c = ck
                 ch_hist[-1] = ck
                 yh_hist[-1] = y
+
+        # free surface Fermi level: the dopant rescaling also changes the charge
+        # (the dopants are charged), which is restored from the free carriers
+        if EF_free and dopants_rescaled:
+            Yk = _restore_charge(node_matrix(y, nv, J), mesh.V, charge_target, model, c0, 'left')
+            y = y.copy()
+            y[:nv * J] = Yk.ravel(order='F')
+            ck = np.maximum(np.exp(Yk[1:]) - c0, 0)
+            aux_accepted.c = ck
+            ch_hist[-1] = ck
+            yh_hist[-1] = y
+
+        # free surface Fermi level: the surface values of the accepted step (for
+        # new surface nodes and the growth bookkeeping)
+        if EF_free:
+            bcL.phi = node_matrix(y, nv, J)[0, 0]
+            bcL.EFs = bcL.E_ref + kT * bcL.phi
+            bcL.c = surface_concentrations(model, conditions, bcL, bcL.EFs)
+            n_eff_L = n_growth + dm_growth @ (bcL.c * (bcL.type == 1))
 
         # growth-element atoms delivered to the surfaces (atoms/cm2), integrated
         # with the BDF formula of the species equations (exact conservation)
@@ -596,6 +659,7 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             else:
                 J_faces[i_out] = Struct(J_species=J_species, J_displacement=J_displacement, flux=aux_accepted.Flux.copy())
             growth_out[:, i_out] = [G_res_L / n_eff_L, G_res_R / n_eff_R]
+            EFs_out[i_out] = bcL.EFs
             G_res_out[:, i_out] = [G_res_L, G_res_R]
             G_deficit_out[i_out] = _growth_deficit(y, model, mesh, dm_growth, c0) - G_inserted
             if verbose:
@@ -636,6 +700,7 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
                           transferred_right=columns[:, 7 + 5 * Ns:])
     sol.J_faces = J_faces
     sol.surface_growth_cm = growth_out
+    sol.EFs_left_t = EFs_out
     sol.G_to_surface_cm2 = G_res_out
     sol.G_deficit_cm2 = G_deficit_out
     sol.nodes_inserted = np.array(n_inserted)

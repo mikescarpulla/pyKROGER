@@ -68,6 +68,7 @@
 | `D3RP_build_model`, `D3RP_finish_result`, `D3RP_mesh_from_nodes` | `pykroger.d3rp.run.build_model`, `finish_result`, `pykroger.d3rp.geometry.mesh_from_nodes` |
 | `D3RP_site_exclusion_setup/_excess/_coupling/_surface` (`conditions.site_exclusion_site_types`, 1-based site types) | `pykroger.d3rp.site_exclusion` (0-based site types) |
 | `conditions.EFs_ref = {'Ev', 'bulk'}`, `D3RP_surface_EF_reference` | `conditions.EFs_ref = ['Ev', 'bulk']`, `pykroger.d3rp.geometry.surface_EF_reference` |
+| `conditions.EFs_ref = 'equilibrium'`, `D3RP_surface_concentrations` | `conditions.EFs_ref = 'equilibrium'`, `pykroger.d3rp.geometry.surface_concentrations` |
 | `conditions.carrier_surface_velocity_left_cm_s`, `D3RP_surface_carrier_velocity`, `D3RP_thermionic_emission_velocity(conditions, k)` | the same fields, `surface_carrier_velocity`, `pykroger.d3rp.thermionic_emission_velocity(conditions, k)` (0-based carrier) |
 | `conditions.frozen_species_names` (cell array) | `conditions.frozen_species_names` (list) |
 | `D3RP_bias_settings`, `D3RP_bias_voltage`, `D3RP_sine_bias`, `D3RP_table_value` | `pykroger.d3rp.time_dependent.BiasProtocol`, `pykroger.d3rp.protocols.PiecewiseProtocol` |

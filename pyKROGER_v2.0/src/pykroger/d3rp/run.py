@@ -77,6 +77,9 @@ def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
     result.symmetric = bool(symmetric)
     result.EFs_left = bcL.EFs
     result.EFs_right = bcR.EFs
+    if bcL.get('EF_free', False):
+        # surface Fermi level at every output time (it is an unknown)
+        result.EFs_left_t = sol.EFs_left_t
     result.mu_surface_left = bcL.mu
     result.mu_surface_right = bcR.mu
     # solver statistics

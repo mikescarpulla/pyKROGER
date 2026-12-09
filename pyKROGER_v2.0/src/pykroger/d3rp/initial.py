@@ -140,8 +140,11 @@ def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR):
     info = Struct(qe_iterations=it, qe_final_step=step_max)
     EF_local = E_ref + kT * phi
     c = kinetic_qe_concentrations(model, conditions, T, EF_local, Cfam)[0]
-    dirichlet_left = bcL.type == 1
-    c[dirichlet_left, 0] = bcL.c[dirichlet_left]
+    # a free surface Fermi level ('equilibrium'): the surface starts in the
+    # initial bulk state (bcL.phi = 0 is then only the gauge of the solve)
+    if not bcL.get('EF_free', False):
+        dirichlet_left = bcL.type == 1
+        c[dirichlet_left, 0] = bcL.c[dirichlet_left]
     if has_right:
         dirichlet_right = bcR.type == 1
         c[dirichlet_right, J - 1] = bcR.c[dirichlet_right]

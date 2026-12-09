@@ -34,6 +34,7 @@ from ..carriers import carrier_degeneracy
 from ..kinetics.network import kinetic_bernoulli, kinetic_reaction_jacobian, kinetic_reaction_rates
 from ..kinetics.precipitates import precips_rates_columns, precips_sink_strength_columns
 from ..struct import Struct
+from .geometry import surface_concentrations
 from .site_exclusion import site_exclusion_coupling, site_exclusion_excess
 
 TINY = 1e-300
@@ -58,6 +59,15 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     floating = not mesh.symmetric
     if floating:
         N += 1
+    # free surface Fermi level (conditions.EFs_ref = 'equilibrium'): phi at the
+    # first node is the unknown surface Fermi level, EFs = E_ref + kBT*phi_0
+    # (gauge: the electron electrochemical potential at the surface is E_ref);
+    # the Poisson row of that node keeps zero field at the outer face (no
+    # surface charge), so the wafer stays neutral and, with the charge-
+    # conserving species balances, no net charge crosses the surface
+    EF_free = bool(bcL.get('EF_free', False))
+    if EF_free and not mesh.symmetric:
+        raise NotImplementedError("conditions.EFs_ref = 'equilibrium' is implemented for the symmetric half wafer only")
     c0 = conditions.solver.c_shift
     Y = node_matrix(y, nv, J)
     phi = Y[0]
@@ -75,6 +85,15 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     kT = conditions.kB * conditions.T_anneal
     eps_kT = conditions.eps_r * conditions.eps0 * kT
     q = model.q
+    if EF_free:
+        EFs_now = bcL.E_ref + kT * phi[0]
+        surface_c_left = surface_concentrations(model, conditions, bcL, EFs_now)
+        # d ln(c_s + c0)/d phi_0 by a finite difference (carriers: Fermi-Dirac)
+        dphi_fd = 1e-6
+        surface_c_shifted = surface_concentrations(model, conditions, bcL, EFs_now + kT * dphi_fd)
+        dlnc_surface_dphi = (np.log(surface_c_shifted + c0) - np.log(surface_c_left + c0)) / dphi_fd
+    else:
+        surface_c_left = bcL.c
 
     # degeneracy corrections of the electronic carriers (derivatives w.r.t. ln c)
     delta = np.zeros((Ns, J))
@@ -186,10 +205,11 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     scale_poisson = 1 / (eps_kT * (np.append(inv_h, 0) + np.insert(inv_h, 0, 0)))
 
     # Dirichlet rows
-    Fs[dirichlet_left, 0] = w[dirichlet_left, 0] - np.log(bcL.c[dirichlet_left] + c0)
+    Fs[dirichlet_left, 0] = w[dirichlet_left, 0] - np.log(surface_c_left[dirichlet_left] + c0)
     scale_species[dirichlet_left, 0] = 1
-    Fp[0] = phi[0] - bcL.phi
-    scale_poisson[0] = 1
+    if not EF_free:
+        Fp[0] = phi[0] - bcL.phi
+        scale_poisson[0] = 1
     vR = y[-1] if floating else 0.0
     if has_right:
         Fs[dirichlet_right, J - 1] = w[dirichlet_right, J - 1] - np.log(bcR.c[dirichlet_right] + c0)
@@ -357,7 +377,7 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     entry_values = np.concatenate([np.asarray(v, dtype=float).ravel() for v in values])
     # remove the Dirichlet rows, then add their identity entries
     is_dirichlet = np.zeros(N, dtype=bool)
-    is_dirichlet[0] = True
+    is_dirichlet[0] = not EF_free
     is_dirichlet[1 + np.flatnonzero(dirichlet_left)] = True
     if has_right:
         is_dirichlet[nv * (J - 1)] = True
@@ -367,6 +387,12 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     row_index = np.concatenate([row_index[keep], dirichlet_index])
     column_index = np.concatenate([column_index[keep], dirichlet_index])
     entry_values = np.concatenate([entry_values[keep], np.ones(dirichlet_index.size)])
+    if EF_free:
+        # the Dirichlet values depend on the surface Fermi level (phi_0)
+        surface_species = np.flatnonzero(dirichlet_left)
+        row_index = np.concatenate([row_index, 1 + surface_species])
+        column_index = np.concatenate([column_index, np.zeros(surface_species.size, dtype=np.int64)])
+        entry_values = np.concatenate([entry_values, -dlnc_surface_dphi[surface_species]])
     if floating and has_right:
         row_index = np.append(row_index, nv * (J - 1))
         column_index = np.append(column_index, N - 1)

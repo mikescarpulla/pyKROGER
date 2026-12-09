@@ -12,9 +12,13 @@ from .site_exclusion import site_exclusion_surface
 
 
 def surface_EF_reference(conditions, side):
-    """Reference of the pinned surface Fermi level at one side: conditions.EFs_ref
+    """Reference of the surface Fermi level at one side: conditions.EFs_ref
     is 'Ec', 'Ev' or 'bulk' for both surfaces, or a [left, right] pair (e.g.
-    ['Ev', 'bulk']: left pinned EFs_left_eV above Ev, right ohmic)."""
+    ['Ev', 'bulk']: left pinned EFs_left_eV above Ev, right ohmic).
+    'equilibrium' (symmetric half wafer only): the surface Fermi level is not
+    pinned; it is solved at every time step from equilibrium of the surface
+    with the ambient and zero field at the surface (no surface states or
+    surface charge), and the initial state is uniform up to the surface."""
     reference = conditions.EFs_ref
     if isinstance(reference, str):
         return reference
@@ -126,14 +130,16 @@ def surface_bc(model, conditions, defects, side, E_ref):
         mu[set_it] = extra[set_it]
 
     reference = surface_EF_reference(conditions, side)
+    is_EF_free = reference == 'equilibrium'
     if reference == 'Ec':
         EFs = bands.Ec - EFs_value
     elif reference == 'Ev':
         EFs = bands.Ev + EFs_value
-    elif reference == 'bulk':
+    elif reference == 'bulk' or is_EF_free:
+        # 'equilibrium': the surface starts at the bulk Fermi level
         EFs = E_ref
     else:
-        raise ValueError('conditions.EFs_ref must be Ec, Ev, or bulk (or a [left, right] pair of these)')
+        raise ValueError('conditions.EFs_ref must be Ec, Ev, bulk or equilibrium (or a [left, right] pair of these)')
 
     Ns = model.Ns
     lnc_dilute = np.full(Ns, -np.inf)
@@ -180,4 +186,44 @@ def surface_bc(model, conditions, defects, side, E_ref):
     bc.EFs = EFs
     bc.phi = (EFs - E_ref) / kT
     bc.mu = mu
+    bc.EF_free = is_EF_free
+    if is_EF_free:
+        if np.any(bc.type == 2):
+            raise ValueError("conditions.EFs_ref = 'equilibrium' needs Dirichlet surface exchange (no Robin "
+                             'species or finite carrier surface velocities)')
+        # ln c of the exchanging species at EF = 0 (eV scale of the bands)
+        is_exchanging = (bc.type == 1) & (model.carrier < 0)
+        lnc_at_EF0 = np.full(Ns, -np.inf)
+        with np.errstate(invalid='ignore'):
+            for i in np.flatnonzero(is_exchanging):
+                elements = np.flatnonzero(model.dm[i] != 0)
+                lnc_at_EF0[i] = model.lnN[i] - (model.g[i] - model.dm[i, elements] @ mu[elements]) / kT
+        bc.lnc_at_EF0 = lnc_at_EF0
+        bc.E_ref = E_ref
     return bc
+
+
+def surface_concentrations(model, conditions, bc, EFs):
+    """Surface values (cm^-3) of the Dirichlet species of bc at the surface
+    Fermi level EFs (eV): band carriers at EFs, exchanging species in
+    equilibrium with the ambient and EFs (with site exclusion if set).  Used
+    when the surface Fermi level is an unknown (bc.EF_free); zero for the
+    other species."""
+    kT = conditions.kB * conditions.T_anneal
+    bands = model.bands
+    Ns = model.Ns
+    c = np.zeros(Ns)
+    is_dirichlet = bc.type == 1
+    is_carrier = model.carrier >= 0
+    carriers = carrier_concentrations(EFs, kT, bands.Ec, bands.Ev, bands.Nc, bands.Nv, conditions)[0][:, 0]
+    set_carrier = is_dirichlet & is_carrier
+    c[set_carrier] = carriers[model.carrier[set_carrier]]
+    exchanging = is_dirichlet & ~is_carrier
+    lnc_dilute = np.full(Ns, -np.inf)
+    lnc_dilute[exchanging] = bc.lnc_at_EF0[exchanging] - model.q[exchanging] * EFs / kT
+    c[exchanging] = np.exp(np.minimum(lnc_dilute[exchanging], 690))
+    site_exclusion = model.get('site_exclusion', None)
+    if site_exclusion is not None and np.any(exchanging):
+        c_excluded = site_exclusion_surface(site_exclusion, lnc_dilute, exchanging)
+        c[exchanging] = c_excluded[exchanging]
+    return c
