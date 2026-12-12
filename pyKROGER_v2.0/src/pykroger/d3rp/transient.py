@@ -296,8 +296,9 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             carriers_of_element = model.dm[:, k_el] != 0
             leaks = np.any(bcL.type[carriers_of_element] != 0) or (has_right and np.any(bcR.type[carriers_of_element] != 0))
             total = np.sum((model.dm[:, k_el] @ c_start) * mesh.V)
-            # an element absent from the wafer (total 0) needs no fixing
-            if not leaks and total > 0:
+            # an element absent from the wafer (a total below 1 cm^-2, i.e. 0 up
+            # to round-off) needs no fixing
+            if not leaks and total >= 1:
                 fixed_index.append(k_el)
                 fixed_total.append(total)
 

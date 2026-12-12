@@ -186,5 +186,6 @@ G_thermo_local/
 **/G0_*.py
 **/G_*.py
 
-# results of problems/ag_tid_sim (ag_tid_sim_run.py)
+# results of problems/ag_tid_sim (ag_tid_sim_run.py and the ag_tid_sim_v<n>_run.py versions)
 pyKROGER_v2.0/problems/ag_tid_sim/Ag_TID_sim_stage*.json
+pyKROGER_v2.0/problems/ag_tid_sim/Ag_TID_sim_v*_stage*.json
