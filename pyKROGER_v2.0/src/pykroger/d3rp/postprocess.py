@@ -9,6 +9,7 @@ from ..carriers import carrier_degeneracy
 from ..kinetics.diffusion import crystal_direction_vector, diffusion_coefficients
 from ..kinetics.precipitates import precips_size_grid
 from ..struct import Struct
+from .layers import layer_nodes, layers
 from .site_exclusion import site_exclusion_excess
 
 
@@ -76,6 +77,8 @@ def postprocess(sol, model, conditions, defects):
     eps_s = conditions.eps_r * conditions.eps0
     e = conditions.q
     c0 = conditions.solver.c_shift
+    # fixed doping of a layered wafer (conditions.layers)
+    layer_info = layers(conditions)
     ie = model.ie
     ih = model.ih
     icar = model.icar
@@ -157,6 +160,8 @@ def postprocess(sol, model, conditions, defects):
         P.J_total = P.J_species.sum(axis=1) + P.J_displacement
         out.prof.append(P)
         rho = model.q @ c
+        if layer_info is not None:
+            rho = rho + layer_nodes(layer_info, x).fixed_charge
         out.Q_bulk[k] = e * np.sum(rho * volume)
         # charge held in the surface states (Gauss's law, zero field outside)
         out.sigma_L[k] = -eps_s * (psi[1] - psi[0]) / hh[0] - e * volume[0] * rho[0]

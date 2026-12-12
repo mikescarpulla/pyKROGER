@@ -8,7 +8,10 @@ from .time_dependent import (D3RP1D_TD, capacitance_voltage, lockin, small_signa
                              thermionic_emission_velocity)
 from .geometry import d3rp_mesh, surface_bc  # noqa: F401
 from .initial import initial_bulk, initial_profile  # noqa: F401
+from .layers import layer_nodes, layers  # noqa: F401
 from .postprocess import postprocess, report_diffusion  # noqa: F401
+from .problem import (load_problem, problem_conditions, problem_from_conditions, run_problem,  # noqa: F401
+                      save_problem, stage_conditions)
 from .qfl import qfl_steady_state  # noqa: F401
 from .run import D3RP1D  # noqa: F401
 from .transient import transient  # noqa: F401

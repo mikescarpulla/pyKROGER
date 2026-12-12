@@ -6,6 +6,7 @@ twin of the same name in the KROGER repository (`problems/`).
 
 | Script | What it does |
 |---|---|
+| `ag_tid_sim/` | A beta-Ga2O3 Schottky diode (7 um at 1e16 cm^-3 on 2 um at 5e18 cm^-3, 300 K) ramped to -100 V and struck by a heavy ion (5e18 cm^-3 electron-hole pairs through the structure), followed to 1e6 s by pyKROGER.D3RP1D-TD; the problem is the plain-text file `Ag_TID_sim_problem.json`, the same file as in KROGER (`ag_tid_sim_run.py`; databases from `ag_tid_sim_build_databases.py`). |
 | `ga2o3_thick_wafer_kinetics.py` | A 600 um beta-Ga2O3 wafer cut on (001), annealed by KROGER.D3RP1D at 1273 K in 1 atm O2 for 1e7 s (the anneal of `examples/E11`, which uses a 10 um wafer), from two uniform initial states: (1) 3e18 cm^-3 Sn and 2e16 cm^-3 Ga vacancies; (2) the same plus `ADDED_DIVACANCIES` V_Ga-V_O divacancies (1e17 cm^-3 of V_Ga1,ib-V_O1, the database's only V_Ga-V_O complex). |
 
 ## Ga2O3 thick-wafer kinetics
@@ -53,3 +54,7 @@ Results with the December 2026 database (Python, 754 and 738 steps):
   the centre are still rising towards local equilibrium (V_O2 2.1e11 against
   5.9e11 cm^-3): holding the divacancies at exactly 1e17 in the initial
   state leaves the free V_O a little below it.
+
+## Ag_TID_sim
+
+`ag_tid_sim/Ag_TID_sim_problem.json` holds the whole problem (pykroger.d3rp.problem; the MATLAB twin in KROGER `problems/Ag_TID_sim/` runs the same file). `python ag_tid_sim_run.py` runs it and saves each stage as `Ag_TID_sim_stage<k>.json`. The databases (`Ag_TID_sim_defects.json`, `Ag_TID_sim_rxns.json`, KROGER JSON) are a simplified copy of the Ga2O3 D3RP databases: e-, h+, STH1 and an anonymous midgap donor D_mid (total 0 here), with h+ -> STH1 at 1e12 s^-1 and STH1 + e- at sigma = 1e-18 cm^2. Results and limits: KROGER `problems/README_problems.md` (Python 266 + 2483 steps, 2.5 min): 92 % of the pairs recombine as STH1 + e- by 1 us; 7.7 % reach the Schottky contact as STH1 (the charge through the circuit) and leave into the metal over ~0.6-6 s.

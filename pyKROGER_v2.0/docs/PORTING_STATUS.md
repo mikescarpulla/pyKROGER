@@ -116,6 +116,26 @@ four stages; each stage is tested against the MATLAB code before the next.
   `result.EFs_left_t`; the wafer's total charge is held exactly through
   surface growth and the dopant rescaling (restored from the free carriers).
   Jacobian checked against finite differences.
+* Layered wafers (`conditions.layers`, pykroger.d3rp.layers): layers of the
+  same material with their own fixed ionized doping and defect totals; a
+  bulk state per layer (kinetic_equilibrium / kinetic_fullquench take a
+  fixed charge), a node and refinement at every interface, the fixed doping
+  of each control volume in Poisson's equation, an ohmic face at its own
+  layer's bulk Fermi level.  Unlayered runs are bit-identical to before; one
+  layer reproduces them bit for bit (tests/test_d3rp_layers_problem.py).
+* Problem definition files (pykroger.d3rp.problem; MATLAB D3RP_problem_*.m):
+  a whole problem (material, layers, boundary and initial conditions,
+  time-dependent stages with concentrations added at the start of a stage,
+  mesh, solver) in one plain-text JSON file that both versions read, write
+  and run.  First problem: problems/ag_tid_sim (Python and Octave runs agree
+  within 5e-5 of the injected pairs).
+* KROGER JSON databases (format "KROGER JSON 1", shared with MATLAB's
+  defects_db_save / rxns_save): save_defects and save_rxns now write it (1-based
+  indices, as the .mat files); load_defects / load_rxns read it, the .mat
+  files, the older pyKROGER JSON copies, and (load_defects) the KROGER Defect
+  Database Template spreadsheet (defects_from_xlsx, needs openpyxl).
+* A localized carrier may have a drift mobility (carrier_mu300, Einstein
+  relation) instead of a hopping diffusivity.
 * Currents: every run records the conduction current of every species and
   the displacement current (BDF formula of the step, so the total current is
   the same at every face to ~1e-11 of the one-way fluxes).

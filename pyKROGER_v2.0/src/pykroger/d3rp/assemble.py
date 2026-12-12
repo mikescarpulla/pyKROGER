@@ -188,8 +188,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         robin_right = np.zeros(Ns, dtype=bool)
         dirichlet_right = np.zeros(Ns, dtype=bool)
 
-    # Poisson residual
+    # Poisson residual (with the fixed doping of a layered wafer, d3rp_mesh)
     rho = q @ c
+    if 'fixed_charge' in mesh:
+        rho = rho + mesh.fixed_charge
     Fp = np.zeros(J)
     Fp[:-1] -= eps_kT * dphi / h
     Fp[1:] += eps_kT * dphi / h

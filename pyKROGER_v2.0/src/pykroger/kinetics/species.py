@@ -75,7 +75,17 @@ def kinetic_species(defects, conditions, T, use_all=False):
             vth[k] = 100 * np.sqrt(3 * kB_J * T / (mth[k] * conditions.mo))
             D[k] = mu300[k] * (T / 300) ** mu_Texp[k] * kT
         else:
-            D[k] = hop_D0[k] * np.exp(-hop_Em[k] / kT)
+            # localized carrier: a drift mobility (Einstein relation, as for the
+            # band carriers) or a hopping diffusivity, not both
+            has_mobility = mu300[k] > 0
+            has_hopping = hop_D0[k] > 0
+            if has_mobility and has_hopping:
+                raise ValueError(f'kinetic_species: localized carrier {names[k]} has both carrier_mu300 and '
+                                 f'carrier_hop_D0; give one of them')
+            if has_mobility:
+                D[k] = mu300[k] * (T / 300) ** mu_Texp[k] * kT
+            else:
+                D[k] = hop_D0[k] * np.exp(-hop_Em[k] / kT)
     D = list(D)
     D_axes = [np.full(3, d) for d in D]
     D_depth = list(D)

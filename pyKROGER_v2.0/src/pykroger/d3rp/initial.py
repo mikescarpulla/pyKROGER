@@ -11,6 +11,7 @@ from ..functions import resolve
 from ..kinetics.equilibrium import kinetic_equilibrium, kinetic_fullquench
 from ..kinetics.network import kinetic_network, kinetic_qe_concentrations
 from ..struct import Struct
+from .layers import layers
 
 
 def _family_totals(model, c):
@@ -39,7 +40,35 @@ def _initial_mu(defects, conditions, T, fixed_el):
     return mu
 
 
-def initial_bulk(model, conditions, defects, rxns, T, init_mode):
+def _bulk_state(model, conditions, defects, rxns, T, init_mode, fixed_el, fixed_tot, fixed_charge):
+    """Bulk state with the fixed element totals fixed_tot (a total of 0 leaves
+    the element out) and the fixed doping fixed_charge (cm^-3)."""
+    fixed_tot = np.asarray(fixed_tot, dtype=float).ravel()
+    absent = [el for el, tot in zip(fixed_el, fixed_tot) if tot == 0]
+    keep = fixed_tot != 0
+    fixed_el = [el for el, kept in zip(fixed_el, keep) if kept]
+    fixed_tot = fixed_tot[keep]
+    c_T_init = None
+    if init_mode == 'equilibrium':
+        mu = _initial_mu(defects, conditions, T, fixed_el)
+        mu[absent] = -np.inf
+        eq = kinetic_equilibrium(model, conditions, T, mu, fixed_el, fixed_tot, fixed_charge)
+        return eq.c, eq.EF, c_T_init
+    if init_mode == 'fullquench':
+        model_init = kinetic_network(defects, conditions, conditions.T_init, rxns)
+        mu = _initial_mu(defects, conditions, conditions.T_init, fixed_el)
+        mu[absent] = -np.inf
+        eq_init = kinetic_equilibrium(model_init, conditions, conditions.T_init, mu, fixed_el, fixed_tot, fixed_charge)
+        fq = kinetic_fullquench(model, conditions, T, _family_totals(model, eq_init.c), fixed_charge)
+        return fq.c, fq.EF, eq_init.c
+    if init_mode == 'user':
+        user = np.asarray(conditions.init_user_cbulk, dtype=float).ravel()
+        fq = kinetic_fullquench(model, conditions, T, _family_totals(model, user), fixed_charge)
+        return fq.c, fq.EF, c_T_init
+    raise ValueError('init_mode must be equilibrium, fullquench, or user')
+
+
+def initial_bulk(model, conditions, defects, rxns, T, init_mode, with_layers=False):
     """Bulk (0D) state of the material at temperature T, for the model built at the same T.
 
     init_mode:
@@ -53,27 +82,36 @@ def initial_bulk(model, conditions, defects, rxns, T, init_mode):
     conditions.fixed_element_concs.  Returns (cbulk, E_ref, c_T_init): the
     concentrations (Ns), the Fermi level (eV) and, for 'fullquench', the
     equilibrium concentrations at T_init (else None).
+
+    Layered wafer (conditions.layers, pykroger.d3rp.layers; 'equilibrium' or
+    'fullquench'): the bulk state of every layer, with its fixed element
+    totals (a total of 0 leaves the element out) and its fixed doping
+    N_D - N_A in the charge balance.  The layer at the back face is the
+    reference: cbulk and E_ref are its state.  with_layers=True adds a fourth
+    value, layer_bulk (Struct with c (Ns x n) and EF (n) of every layer; None
+    without layers).
     """
     fixed_el, fixed_tot = _fixed_elements(conditions, defects)
-    c_T_init = None
-    if init_mode == 'equilibrium':
-        mu = _initial_mu(defects, conditions, T, fixed_el)
-        eq = kinetic_equilibrium(model, conditions, T, mu, fixed_el, fixed_tot)
-        return eq.c, eq.EF, c_T_init
-    if init_mode == 'fullquench':
-        model_init = kinetic_network(defects, conditions, conditions.T_init, rxns)
-        mu = _initial_mu(defects, conditions, conditions.T_init, fixed_el)
-        eq_init = kinetic_equilibrium(model_init, conditions, conditions.T_init, mu, fixed_el, fixed_tot)
-        fq = kinetic_fullquench(model, conditions, T, _family_totals(model, eq_init.c))
-        return fq.c, fq.EF, eq_init.c
+    layer_info = layers(conditions)
+    if layer_info is None:
+        cbulk, E_ref, c_T_init = _bulk_state(model, conditions, defects, rxns, T, init_mode, fixed_el, fixed_tot, 0.0)
+        return (cbulk, E_ref, c_T_init, None) if with_layers else (cbulk, E_ref, c_T_init)
     if init_mode == 'user':
-        user = np.asarray(conditions.init_user_cbulk, dtype=float).ravel()
-        fq = kinetic_fullquench(model, conditions, T, _family_totals(model, user))
-        return fq.c, fq.EF, c_T_init
-    raise ValueError('init_mode must be equilibrium, fullquench, or user')
+        raise ValueError('initial_bulk: a layered wafer (conditions.layers) needs init_mode equilibrium or fullquench '
+                         '(or conditions.init_user_C for a user profile)')
+    n = layer_info.count
+    layer_bulk = Struct(c=np.zeros((model.Ns, n)), EF=np.zeros(n))
+    for k in range(n):
+        c, EF, c_init = _bulk_state(model, conditions, defects, rxns, T, init_mode, fixed_el,
+                                    layer_info.fixed_element_concs[:, k], layer_info.net_doping[k])
+        layer_bulk.c[:, k] = c
+        layer_bulk.EF[k] = EF
+        if k == layer_info.reference:
+            cbulk, E_ref, c_T_init = c, EF, c_init
+    return (cbulk, E_ref, c_T_init, layer_bulk) if with_layers else (cbulk, E_ref, c_T_init)
 
 
-def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR):
+def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk=None):
     """Initial state at t = 0 for the isothermal anneal.
 
     Every defect family keeps its (uniform) bulk total, but its chargestates,
@@ -85,11 +123,18 @@ def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR):
     1.. = ln(c).  With conditions.init_mode = 'user', conditions.init_user_C
     (Ns x J), if present, gives the family totals profile instead of a uniform
     bulk (without it, the uniform bulk of conditions.init_user_cbulk is used).
+    Layered wafer (layer_bulk from initial_bulk, mesh.layer_weights and
+    mesh.fixed_charge from d3rp_mesh): each family total is that of the layers
+    in each control volume, and the fixed doping is part of the charge.
     """
     T = conditions.T_anneal
     kT = conditions.kB * T
     J = mesh.J
     Cfam = np.repeat(_family_totals(model, cbulk)[:, None], J, axis=1)
+    if layer_bulk is not None:
+        for f, members in enumerate(model.fam_members):
+            Cfam[f, :] = layer_bulk.c[members, :].sum(axis=0) @ mesh.layer_weights
+    fixed_charge = mesh.fixed_charge if 'fixed_charge' in mesh else np.zeros(J)
     if conditions.init_mode == 'user' and 'init_user_C' in conditions:
         user = np.asarray(conditions.init_user_C, dtype=float)
         for f, members in enumerate(model.fam_members):
@@ -111,7 +156,7 @@ def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR):
     for it in range(1, 401):
         EF_local = E_ref + kT * phi
         c, dc = kinetic_qe_concentrations(model, conditions, T, EF_local, Cfam)
-        rho = model.q @ c
+        rho = model.q @ c + fixed_charge
         drho = (model.q @ dc) * kT
         dphi = phi[1:] - phi[:-1]
         F = np.zeros(J)

@@ -10,6 +10,7 @@ from ..kinetics.precipitates import precips_at_T, precips_attach, precips_setup
 from ..struct import Struct
 from .geometry import d3rp_mesh, surface_bc, surface_EF_reference
 from .initial import initial_bulk, initial_profile
+from .layers import layers
 from .light import LightSource, has_light
 from .postprocess import postprocess, report_diffusion
 from .site_exclusion import site_exclusion_setup
@@ -20,7 +21,9 @@ def build_model(conditions, defects, rxns, precips=None):
     """Steps 1-2 of D3RP1D: the model at conditions.T_anneal (with site
     exclusion and precipitate cells when requested) and the initial bulk
     state.  Returns a Struct with model, cbulk (with the precipitate cells),
-    E_ref, c_T_init, z0 (initial cells) and has_precips."""
+    E_ref, c_T_init, z0 (initial cells), has_precips and, for a layered wafer
+    (conditions.layers), layer_bulk (c and EF of every layer's bulk state,
+    initial_bulk; None otherwise)."""
     T = conditions.T_anneal
     is_anisotropic = conditions.get('diffusion_anisotropy_flag', 'Off') == 'On'
     if is_anisotropic and not conditions.get('depth_direction', ''):
@@ -45,8 +48,17 @@ def build_model(conditions, defects, rxns, precips=None):
         limited = ', '.join(f'type {s} ({conditions.num_sites[s]:.3g} cm-3)' for s in site_exclusion.site_types)
         print(f'Site exclusion on site {limited}: {", ".join(model.names[i] for i in site_exclusion.species)}')
 
-    cbulk, E_ref, c_T_init = initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode)
-    print(f'Initial bulk: EF = {E_ref:.4f} eV (Ec - EF = {model.bands.Ec - E_ref:.4f} eV), n = {cbulk[model.ie]:.3e} cm-3')
+    cbulk, E_ref, c_T_init, layer_bulk = initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode,
+                                                      with_layers=True)
+    if layer_bulk is not None:
+        layer_info = layers(conditions)
+        for k in range(layer_info.count):
+            print(f'Layer {k + 1} ({layer_info.names[k]}, {1e4 * layer_info.thickness_cm[k]:.4g} um, N_D - N_A = '
+                  f'{layer_info.net_doping[k]:.3e} cm-3): EF = {layer_bulk.EF[k]:.4f} eV (Ec - EF = '
+                  f'{model.bands.Ec - layer_bulk.EF[k]:.4f} eV), n = {layer_bulk.c[model.ie, k]:.3e} cm-3')
+        print(f'Reference (E_ref): layer {layer_info.reference + 1} at the back face')
+    else:
+        print(f'Initial bulk: EF = {E_ref:.4f} eV (Ec - EF = {model.bands.Ec - E_ref:.4f} eV), n = {cbulk[model.ie]:.3e} cm-3')
 
     # precipitates: immobile pseudo-species appended to the species list
     has_precips = precips is not None and (not isinstance(precips, (list, tuple)) or len(precips) > 0)
@@ -65,7 +77,8 @@ def build_model(conditions, defects, rxns, precips=None):
         # set up again for the full species list (precipitate cells use no sites)
         model.site_exclusion = site_exclusion_setup(model, conditions, defects)
 
-    return Struct(model=model, cbulk=cbulk, E_ref=E_ref, c_T_init=c_T_init, z0=z0, has_precips=has_precips)
+    return Struct(model=model, cbulk=cbulk, E_ref=E_ref, c_T_init=c_T_init, z0=z0, has_precips=has_precips,
+                  layer_bulk=layer_bulk)
 
 
 def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
@@ -75,6 +88,10 @@ def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
     result.c_bulk_init = setup.cbulk
     result.c_bulk_T_init = setup.c_T_init
     result.symmetric = bool(symmetric)
+    if setup.get('layer_bulk') is not None:
+        # bulk state of every layer of a layered wafer (conditions.layers)
+        result.layer_c_bulk = setup.layer_bulk.c
+        result.layer_EF_bulk = setup.layer_bulk.EF
     result.EFs_left = bcL.EFs
     result.EFs_right = bcR.EFs
     if bcL.get('EF_free', False):
@@ -93,7 +110,10 @@ def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
     element_names = list(defects.element_names)
     for name in conditions.get('fixed_element_names', []):
         totals = result.element_totals[element_names.index(name)]
-        print(f'{name} total changed by {abs(totals[-1] / totals[0] - 1):.2e} (relative)')
+        if abs(totals[0]) < 1:   # (cm^-2) none at the start but round-off
+            print(f'{name} total: {totals[-1]:.2e} cm-2 (none at the start)')
+        else:
+            print(f'{name} total changed by {abs(totals[-1] / totals[0] - 1):.2e} (relative)')
     return result
 
 
@@ -137,12 +157,23 @@ def D3RP1D(conditions, defects, rxns, precips=None):
         surface_EF_reference(conditions, 'left') == surface_EF_reference(conditions, 'right') and \
         not has_light(conditions)
     symmetric = conditions.symmetry_flag == 'On' or (conditions.symmetry_flag == 'Auto' and same_faces)
+    # layered wafer (conditions.layers): both faces, no surface growth
+    has_layers = setup.layer_bulk is not None
+    if has_layers:
+        if conditions.symmetry_flag == 'On' or conditions.get('surface_growth_flag', 'Off') == 'On':
+            raise ValueError('KROGER.D3RP1D: a layered wafer (conditions.layers) needs symmetry_flag Off or Auto and '
+                             'surface_growth_flag Off')
+        symmetric = False
     mesh = d3rp_mesh(conditions, symmetric)
     print(f'Mesh: {mesh.J} nodes, symmetric half-wafer = {int(symmetric)}, floating-potential unknown = {int(not symmetric)}')
 
-    bcL = surface_bc(model, conditions, defects, 'left', E_ref)
-    bcR = bcL if symmetric else surface_bc(model, conditions, defects, 'right', E_ref)
-    Y0, info0 = initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR)
+    # bulk Fermi level at each face (an ohmic face is held at it): that of the
+    # layer at the face of a layered wafer, E_ref otherwise
+    EF_left = setup.layer_bulk.EF[0] if has_layers else E_ref
+    EF_right = setup.layer_bulk.EF[-1] if has_layers else E_ref
+    bcL = surface_bc(model, conditions, defects, 'left', E_ref, EF_left)
+    bcR = bcL if symmetric else surface_bc(model, conditions, defects, 'right', E_ref, EF_right)
+    Y0, info0 = initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, setup.layer_bulk)
     if has_precips:
         # as in the MATLAB code, the cells enter as ln(z0 + c_shift), which the
         # time integration shifts once more (initial cells z0 + c_shift)

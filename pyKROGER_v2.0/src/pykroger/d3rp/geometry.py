@@ -8,6 +8,7 @@ import numpy as np
 from ..carriers import carrier_concentrations
 from ..functions import resolve
 from ..struct import Struct
+from .layers import layer_nodes, layers
 from .site_exclusion import site_exclusion_surface
 
 
@@ -47,8 +48,12 @@ def surface_carrier_velocity(conditions, side, num_carriers):
     return velocity
 
 
-def mesh_from_nodes(mesh, x):
-    """Mesh Struct (x, J, h, V) for node positions x (cm), keeping the other fields of mesh."""
+def mesh_from_nodes(mesh, x, conditions=None):
+    """Mesh Struct (x, J, h, V) for node positions x (cm), keeping the other fields of mesh.
+
+    With the conditions of a layered wafer (conditions.layers) also the layer
+    content of the control volumes (mesh.layer_weights, mesh.fixed_charge).
+    """
     mesh = Struct(mesh)
     x = np.asarray(x, dtype=float)
     mesh.x = x
@@ -58,20 +63,17 @@ def mesh_from_nodes(mesh, x):
     volume[:-1] += mesh.h / 2
     volume[1:] += mesh.h / 2
     mesh.V = volume
+    if conditions is not None:
+        layer_info = layers(conditions)
+        if layer_info is not None:
+            nodes = layer_nodes(layer_info, x)
+            mesh.layer_weights = nodes.weights
+            mesh.fixed_charge = nodes.fixed_charge
     return mesh
 
 
-def d3rp_mesh(conditions, symmetric):
-    """1D vertex-centred finite-volume mesh across the wafer thickness.
-
-    Geometric refinement at the surface(s): first spacing mesh_h0_nm, growth
-    ratio mesh_ratio, capped at mesh_hmax_um.  If symmetric, only the half
-    wafer 0..L/2 is meshed and x = L/2 is a mirror (zero flux, zero field).
-    """
-    thickness = conditions.thickness_um * 1e-4
-    h0 = conditions.mesh_h0_nm * 1e-7
-    ratio = conditions.mesh_ratio
-    h_max = conditions.mesh_hmax_um * 1e-4
+def _graded_nodes(thickness, h0, ratio, h_max, symmetric):
+    """Nodes 0..thickness refined at both ends (0..thickness/2 only if symmetric)."""
     half = thickness / 2
     x = [0.0]
     h = h0
@@ -86,13 +88,43 @@ def d3rp_mesh(conditions, symmetric):
     x = np.array(x)
     if not symmetric:
         x = np.concatenate([x, thickness - x[:-1][::-1]])
-    mesh = mesh_from_nodes(Struct(), x)
+    return x
+
+
+def d3rp_mesh(conditions, symmetric):
+    """1D vertex-centred finite-volume mesh across the wafer thickness.
+
+    Geometric refinement at the surface(s): first spacing mesh_h0_nm, growth
+    ratio mesh_ratio, capped at mesh_hmax_um.  If symmetric, only the half
+    wafer 0..L/2 is meshed and x = L/2 is a mirror (zero flux, zero field).
+    Layered wafer (conditions.layers, pykroger.d3rp.layers): the thickness is
+    the sum of the layer thicknesses, every layer interface gets a node and
+    the same refinement as a surface, and mesh.layer_weights (n x J) and
+    mesh.fixed_charge (J, N_D - N_A, cm^-3) hold the layer content of each
+    control volume; a layered wafer is never symmetric.
+    """
+    h0 = conditions.mesh_h0_nm * 1e-7
+    ratio = conditions.mesh_ratio
+    h_max = conditions.mesh_hmax_um * 1e-4
+    layer_info = layers(conditions)
+    if layer_info is not None:
+        if symmetric:
+            raise ValueError('d3rp_mesh: a layered wafer (conditions.layers) needs both faces (symmetry_flag Off)')
+        x = np.zeros(1)
+        for k in range(layer_info.count):
+            segment = layer_info.interfaces_cm[k] + _graded_nodes(layer_info.thickness_cm[k], h0, ratio, h_max, False)[1:]
+            segment[-1] = layer_info.interfaces_cm[k + 1]
+            x = np.concatenate([x, segment])
+    else:
+        thickness = conditions.thickness_um * 1e-4
+        x = _graded_nodes(thickness, h0, ratio, h_max, symmetric)
+    mesh = mesh_from_nodes(Struct(), x, conditions)
     mesh.symmetric = bool(symmetric)
     mesh.L0 = x[-1]   # position of the last node at t = 0 (back surface, or mirror plane)
     return mesh
 
 
-def surface_bc(model, conditions, defects, side, E_ref):
+def surface_bc(model, conditions, defects, side, E_ref, EF_bulk=None):
     """Boundary values at one surface ('left' = front, x = 0; 'right' = back, x = L).
 
     The surface is held at the anneal temperature, in equilibrium with the
@@ -112,7 +144,9 @@ def surface_bc(model, conditions, defects, side, E_ref):
     the electron electrochemical potential at the surfaces is E_ref, so
     psi = 0 in the initial bulk).  A species exchanges with the ambient only
     if it is mobile and every element it contains has a finite chemical
-    potential at this surface.
+    potential at this surface.  EF_bulk (default E_ref): the bulk Fermi level
+    of the layer at this face of a layered wafer (initial_bulk); an ohmic face
+    ('bulk') is held at it, so its carriers have that layer's bulk values.
     """
     kT = conditions.kB * conditions.T_anneal
     bands = model.bands
@@ -135,7 +169,9 @@ def surface_bc(model, conditions, defects, side, E_ref):
         EFs = bands.Ec - EFs_value
     elif reference == 'Ev':
         EFs = bands.Ev + EFs_value
-    elif reference == 'bulk' or is_EF_free:
+    elif reference == 'bulk':
+        EFs = E_ref if EF_bulk is None else EF_bulk
+    elif is_EF_free:
         # 'equilibrium': the surface starts at the bulk Fermi level
         EFs = E_ref
     else:

@@ -118,7 +118,7 @@ def _start_state(start, model, conditions):
         raise ValueError('D3RP1D_TD: the start result is a symmetric half wafer; it needs both faces')
     kT = conditions.kB * conditions.T_anneal
     P = start.prof[-1]
-    mesh = mesh_from_nodes(Struct(), P.x_um * 1e-4)
+    mesh = mesh_from_nodes(Struct(), P.x_um * 1e-4, conditions)
     mesh.symmetric = False
     mesh.L0 = mesh.x[-1]
     Y0 = np.vstack([P.psi / kT, np.log(np.maximum(P.C.T, 1e-200))])
@@ -149,18 +149,25 @@ def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None):
     setup = build_model(conditions, defects, rxns, precips)
     model = setup.model
     E_ref = setup.E_ref
+    # bulk Fermi level at each face (an ohmic face is held at it): that of the
+    # layer at the face of a layered wafer (conditions.layers), E_ref otherwise
+    has_layers = setup.layer_bulk is not None
     if start is not None:
         Y0, mesh, vR0 = _start_state(start, model, conditions)
         E_ref = start.E_ref
         setup.E_ref = E_ref
+        EF_left = setup.layer_bulk.EF[0] if has_layers else E_ref
+        EF_right = setup.layer_bulk.EF[-1] if has_layers else E_ref
         print(f'Start: last profile of the previous run ({mesh.J} nodes), V = {vR0 * conditions.kB * conditions.T_anneal:+.4f} V')
-        bcL = surface_bc(model, conditions, defects, 'left', E_ref)
-        bcR = surface_bc(model, conditions, defects, 'right', E_ref)
+        bcL = surface_bc(model, conditions, defects, 'left', E_ref, EF_left)
+        bcR = surface_bc(model, conditions, defects, 'right', E_ref, EF_right)
     else:
+        EF_left = setup.layer_bulk.EF[0] if has_layers else E_ref
+        EF_right = setup.layer_bulk.EF[-1] if has_layers else E_ref
         mesh = d3rp_mesh(conditions, False)
-        bcL = surface_bc(model, conditions, defects, 'left', E_ref)
-        bcR = surface_bc(model, conditions, defects, 'right', E_ref)
-        Y0, info0 = initial_profile(model, conditions, mesh, setup.cbulk, E_ref, bcL, bcR)
+        bcL = surface_bc(model, conditions, defects, 'left', E_ref, EF_left)
+        bcR = surface_bc(model, conditions, defects, 'right', E_ref, EF_right)
+        Y0, info0 = initial_profile(model, conditions, mesh, setup.cbulk, E_ref, bcL, bcR, setup.layer_bulk)
         if setup.has_precips:
             Y0[1 + model.precips_index, :] = np.log(setup.z0 + conditions.solver.c_shift)[:, None]
         vR0 = 0.0

@@ -128,6 +128,12 @@ Differences from MATLAB:
   (MATLAB string arrays need `mat-io`) and the JSON copies of the KROGER
   databases in `src/pykroger/data` (a bare file name is enough:
   `load_defects('Ga2O3_Varley_all_defects_new_092724.json')`).
+  `save_defects` and `save_rxns` write plain-text KROGER JSON databases
+  (format "KROGER JSON 1"), which KROGER (MATLAB) reads and writes too;
+  `load_defects` also reads the KROGER Defect Database Template spreadsheet.
+* D3RP problems can be kept in one plain-text JSON file that both versions
+  load and run (`pykroger.d3rp.problem`, e.g. `problems/ag_tid_sim`), with
+  layered wafers (`conditions.layers`: fixed doping per layer).
 * Results are saved as pyKROGER JSON (or `.mat` with `pykroger.io.save_mat`).
 * The legacy global searches for fixed element totals ('particleswarm_*',
   'grid_fminsearch') use SciPy stand-ins; the default Newton solver is the

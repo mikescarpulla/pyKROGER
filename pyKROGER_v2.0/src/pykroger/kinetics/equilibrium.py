@@ -37,14 +37,16 @@ def _fixed_mu(lnc, dmf, totals, kT):
     return muf
 
 
-def kinetic_equilibrium(model, conditions, T, mu, fixed_el=(), fixed_tot=()):
+def kinetic_equilibrium(model, conditions, T, mu, fixed_el=(), fixed_tot=(), fixed_charge=0.0):
     """Full (KROGER-type) defect equilibrium in the bulk at the model temperature.
 
     mu: element chemical potentials (eV), NaN for elements with fixed totals,
     -inf for absent elements; fixed_el: 0-based indices of the fixed
     elements, fixed_tot their totals (cm^-3).  EF by bisection with the
-    fixed mu solved by Newton at each EF.  Returns a Struct with EF, c
-    (species concentrations), mu and charge_residual.
+    fixed mu solved by Newton at each EF.  fixed_charge: net fixed ionized
+    doping N_D - N_A (cm^-3) added to the charge balance (a layer of a layered
+    wafer, pykroger.d3rp.layers).  Returns a Struct with EF, c (species
+    concentrations), mu and charge_residual.
     """
     kT = conditions.kB * T
     b = model.bands
@@ -70,7 +72,7 @@ def kinetic_equilibrium(model, conditions, T, mu, fixed_el=(), fixed_tot=()):
             lnc = lnc + dmf @ muf / kT
         c = np.exp(np.minimum(lnc, 690))
         c[model.icar] = carrier_concentrations(EF, kT, b.Ec, b.Ev, b.Nc, b.Nv, conditions)[0][:, 0]
-        return np.sum(model.q * c), c, muf
+        return np.sum(model.q * c) + fixed_charge, c, muf
 
     lo = b.Ev - 2.5
     hi = b.Ec + 2.5
@@ -91,15 +93,17 @@ def kinetic_equilibrium(model, conditions, T, mu, fixed_el=(), fixed_tot=()):
     return eq
 
 
-def kinetic_fullquench(model, conditions, T, Cfam):
+def kinetic_fullquench(model, conditions, T, Cfam, fixed_charge=0.0):
     """KROGER-type full quench: family totals frozen at Cfam, chargestates and
-    carriers re-equilibrate with a common EF at the model temperature."""
+    carriers re-equilibrate with a common EF at the model temperature;
+    fixed_charge: net fixed ionized doping N_D - N_A (cm^-3) in the charge
+    balance."""
     b = model.bands
     Cfam = np.asarray(Cfam, dtype=float).ravel()
 
     def charge(EF):
         c = kinetic_qe_concentrations(model, conditions, T, EF, Cfam)[0][:, 0]
-        return np.sum(model.q * c), c
+        return np.sum(model.q * c) + fixed_charge, c
 
     lo = b.Ev - 2.5
     hi = b.Ec + 2.5

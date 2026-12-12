@@ -77,4 +77,7 @@
 | `D3RP_lockin`, `D3RP_small_signal_impedance`, `D3RP_capacitance_voltage` (quiet with evalc) | `pykroger.d3rp.lockin`, `small_signal_impedance`, `capacitance_voltage` |
 | `D3RP_sol.currents` (columns of per-step arrays), `prof(k).J_species`, `J_displacement`, `J_total`, `flux` | `result.currents`, `prof[k].J_species`, `J_displacement`, `J_total`, `flux` |
 | `D3RP_hypothetical_AB_parameters/_database/_setup/_right_donor_contact/_equilibrium_charge` | `pykroger.d3rp.hypothetical_ab` (the Poisson-Boltzmann charge is written out in E22) |
+| `conditions.layers` (struct array), `D3RP_layers`, `D3RP_layer_nodes` | `conditions.layers` (list of dicts or Structs), `pykroger.d3rp.layers.layers`, `layer_nodes` |
+| `D3RP_problem_from_conditions`, `D3RP_problem_save`, `D3RP_problem_load`, `D3RP_problem_conditions`, `D3RP_problem_stage_conditions`, `D3RP_problem_run` | `pykroger.d3rp.problem.problem_from_conditions`, `save_problem`, `load_problem`, `problem_conditions`, `stage_conditions`, `run_problem` (the same files; index fields 1-based in the file) |
+| `kroger_json_write`, `kroger_json_read`, `defects_db_save`, `rxns_save`, `defects_db_from_xlsx`, `defects_db_from_sheets` | `pykroger.io.write_kroger_json`, `read_kroger_json`, `save_defects`, `save_rxns`, `defects_from_xlsx`, `defects_from_sheets` (the same files) |
 | `examples/E22..E25*.m` | `examples/E22..E25*.py`, `tests/test_d3rp_mobile_ions.py` (same step counts and results to round-off) |
