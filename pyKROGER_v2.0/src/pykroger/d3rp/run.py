@@ -13,6 +13,7 @@ from .initial import initial_bulk, initial_profile
 from .layers import layers
 from .light import LightSource, has_light
 from .postprocess import postprocess, report_diffusion
+from .schottky import schottky_leakage_result
 from .site_exclusion import site_exclusion_setup
 from .transient import transient
 
@@ -114,6 +115,8 @@ def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
             print(f'{name} total: {totals[-1]:.2e} cm-2 (none at the start)')
         else:
             print(f'{name} total changed by {abs(totals[-1] / totals[0] - 1):.2e} (relative)')
+    # Schottky reverse leakage of every stored profile (post-processing)
+    result = schottky_leakage_result(result, conditions)
     return result
 
 
