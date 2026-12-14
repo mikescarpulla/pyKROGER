@@ -122,7 +122,11 @@ tunneling current through the Schottky barrier fed back into the solver
 (`schottky_tunneling_feedback`), the total current in the step control
 (`conditions.solver.current_step_control`) and defect states on the left
 contact or on layer boundaries (`conditions.interface_defects`, plots in
-`pykroger.d3rp.plots.plot_interface_states`).  Inputs, method and limits: KROGER
+`pykroger.d3rp.plots.plot_interface_states`), traps near the Schottky contact
+that exchange electrons with the metal by tunneling
+(`schottky_trap_tunneling_reactions`) and field-enhanced trap emission and
+capture (`trap_field_enhancement_reactions`, Hurkx;
+`pykroger.d3rp.trap_tunneling`).  Inputs, method and limits: KROGER
 `D3RP/README_D3RP.md`, the same in both codes.
 
 `conditions` and `defects` are `pykroger.Struct`s: dicts whose keys are also

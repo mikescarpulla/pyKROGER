@@ -239,6 +239,8 @@ def _check_currents(result, conditions, tolerances):
         J_left = float(np.sum(np.asarray(currents.J_species_left)[-1]) + np.ravel(currents.J_displacement_left)[-1])
         if 'J_tunneling_left' in currents:
             J_left += float(np.ravel(currents.J_tunneling_left)[-1])
+        if 'J_trap_tunneling_left' in currents:
+            J_left += float(np.ravel(currents.J_trap_tunneling_left)[-1])
         J_right = float(np.sum(np.asarray(currents.J_species_right)[-1]) + np.ravel(currents.J_displacement_right)[-1])
         rows.append(_row('face current gap', 'info', abs(J_left - J_right), np.nan,
                          f'A/cm2 at the end, first face {J_left:.3g}, last face {J_right:.3g}; '

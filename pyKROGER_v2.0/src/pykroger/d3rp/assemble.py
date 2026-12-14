@@ -44,6 +44,16 @@ Poisson row of their node.  With an interfacial layer at the left contact
 the first Poisson row is Gauss's law across the layer,
 ... + (eps_i*kBT/delta)*(phi_0 - phi_metal) = 0, phi_0 is solved and the
 contact species' surface densities follow phi_0.
+Trap-assisted tunneling (ts.trap_tunneling, conditions.schottky_trap_tunneling_*,
+d3rp.trap_tunneling): traps within the depth exchange electrons with the
+metal at rate R (metal -> trap), a loss of the empty trap and a gain of the
+filled one at their node; the electrons cross the faces between the contact
+and the node, so -e times their flux at the first face is part of the total
+current, and the Jacobian holds the dense block of the trap rows and the phi
+of the nodes within the depth.  Field enhancement (ts.field_enhancement,
+conditions.trap_field_enhancement_reactions): the forward and backward rates
+of the chosen reactions times 1 + Gamma(F) at each node (Hurkx), with the
+derivatives through the field at the node.
 """
 
 import numpy as np
@@ -58,6 +68,7 @@ from .interface_states import interface_terms, interfacial_surface_values
 from .schottky_tunneling import tunneling_floor_eV, tunneling_source
 from .site_exclusion import site_exclusion_coupling, site_exclusion_excess
 from .thermionic_contact import image_force_factor
+from .trap_tunneling import field_enhancement_factors, trap_tunneling_terms
 from .velocity_saturation import face_mobility_factor, velocity_saturation_inputs
 
 TINY = 1e-300
@@ -204,6 +215,21 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     # reactions (mass action, shared with the 0D kinetic codes)
     rx = model.rx
     Ef, Eb, rate, Rp, gross, sR = kinetic_reaction_rates(rx, c, lnc, delta[icar])
+    # field enhancement of chosen capture reactions (Hurkx): both directions
+    # times 1 + Gamma(F) at the node
+    enhancement = ts.get('field_enhancement', None)
+    if enhancement is not None:
+        enhancement_factor, denhancement_dleft, denhancement_dright, field_left, field_right = \
+            field_enhancement_factors(enhancement, phi, mesh.x, conditions)
+        enhanced = enhancement.reactions
+        enhanced_rate = rate[enhanced].copy()          # the rates without the factor
+        Ef = Ef.copy()
+        Eb = Eb.copy()
+        Ef[enhanced] *= enhancement_factor
+        Eb[enhanced] *= enhancement_factor
+        rate = Ef - Eb
+        Rp = rx.S @ rate
+        gross = rx.Sabs @ (Ef + Eb)
     Rp = np.array(Rp, dtype=float)
     gross = np.array(gross, dtype=float)
 
@@ -267,6 +293,19 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
                                   need_jacobian)
         tunneling_nodes = source.num_nodes
         Fs[ie, :tunneling_nodes] -= source.generation
+    # trap-assisted tunneling: traps within the depth exchange electrons with the metal
+    trap_tunneling = ts.get('trap_tunneling', None)
+    if trap_tunneling is not None:
+        trap_setup = trap_tunneling.setup
+        trap_nodes = trap_setup.num_nodes
+        electron_index = int(np.flatnonzero(np.asarray(icar) == model.ie)[0])
+        trap_barrier = model.car_E[electron_index] - trap_tunneling.metal_EF_eV - kT * phi
+        trap = trap_tunneling_terms(trap_setup, (mesh.x - mesh.x[0]) * 1e7, trap_barrier,
+                                    c[trap_setup.trap, :trap_nodes], c[trap_setup.filled, :trap_nodes],
+                                    volume[:trap_nodes], conditions.T_anneal, conditions, need_jacobian)
+        trap_per_area = trap.rate * volume[None, :trap_nodes]
+        np.add.at(Fs, (trap_setup.trap[:, None], np.arange(trap_nodes)[None, :]), trap_per_area)
+        np.add.at(Fs, (trap_setup.filled[:, None], np.arange(trap_nodes)[None, :]), -trap_per_area)
     # interface states: capture and emission at their nodes (sheet rates)
     if interface is not None:
         states = interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, model, conditions, ts,
@@ -322,6 +361,9 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         scale_species[list(ts.generation_species)] += generation[None, :]
     if tunneling is not None:
         scale_species[ie, :tunneling_nodes] += np.abs(source.generation)
+    if trap_tunneling is not None:
+        np.add.at(scale_species, (trap_setup.trap[:, None], np.arange(trap_nodes)[None, :]), np.abs(trap_per_area))
+        np.add.at(scale_species, (trap_setup.filled[:, None], np.arange(trap_nodes)[None, :]), np.abs(trap_per_area))
     # a thermionic contact row is dominated by its (lowered) emission term
     scale_species[robin_left & image_left, 0] += (velocity_left * dc_dw[:, 0])[robin_left & image_left]
     if has_right:
@@ -368,6 +410,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
             # tunneled electrons crossing the first face
             K -= e * source.face_flux[0]
             scale_current = 1 / (1 / scale_current + e * abs(source.face_flux[0]))
+        if trap_tunneling is not None and trap.face_flux.size:
+            # electrons from the metal into traps beyond the first face
+            K -= e * trap.face_flux[0]
+            scale_current = 1 / (1 / scale_current + e * abs(trap.face_flux[0]))
         if biased:
             resistance_kT = ts.bias.R_over_kT
             K = vR - ts.bias.V_over_kT + resistance_kT * K
@@ -397,6 +443,14 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
                                first_face_flux=source.face_flux[0], J_net_A_cm2=source.J_net_A_cm2,
                                J_forward_A_cm2=source.J_forward_A_cm2, floor_eV=source.floor_eV)
         aux.gross_current = aux.gross_current + np.abs(face_current)
+    if trap_tunneling is not None:
+        # charge current of the electrons from the metal into traps at every face (A/cm2)
+        trap_face_current = np.zeros(J - 1)
+        trap_face_current[:trap.face_flux.size] = -e * trap.face_flux
+        aux.trap_tunneling = Struct(rate=trap.rate, face_current=trap_face_current,
+                                    first_face_flux=float(trap.face_flux[0]) if trap.face_flux.size else 0.0,
+                                    J_A_cm2=trap.J_A_cm2, level_eV=trap.level_eV, transmission=trap.transmission)
+        aux.gross_current = aux.gross_current + np.abs(trap_face_current)
     if not need_jacobian:
         return F, None, aux
 
@@ -416,6 +470,15 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     rows.append(((1 + tri.i)[:, None] + offsets[None, :]).ravel())
     cols.append(((1 + tri.k)[:, None] + offsets[None, :]).ravel())
     values.append((-vRR * volume[None, :] * dlnc_dw[tri.k, :]).ravel())
+    if enhancement is not None:
+        # d Rp_i/d phi through 1 + Gamma(F): S_ir * rate_r(without factor) * dfactor/dphi
+        S_enhanced = rx.S[:, enhanced].toarray() if sparse.issparse(rx.S) else np.asarray(rx.S)[:, enhanced]
+        for neighbour, dfactor in ((field_left, denhancement_dleft), (field_right, denhancement_dright)):
+            drate = enhanced_rate * dfactor                  # reactions x J
+            dRp = S_enhanced @ drate                         # species x J
+            rows.append(species_rows.ravel())
+            cols.append(np.broadcast_to((nv * neighbour)[None, :], (Ns, J)).ravel())
+            values.append((-dRp * volume[None, :]).ravel())
     # transport: Flux[i, j] between nodes j and j+1
     ddelta_c = ddelta / np.maximum(c, TINY)
     dF_uL = (Dh * Bp - G * ddelta_c[:, :-1]) * dc_dw[:, :-1]
@@ -537,6 +600,23 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         flux_dphi = -kT * (source.dface_flux_db[0] + source.dface_flux_df[0])
         flux_dw = source.dface_flux_df[0] * dEFn_dw
 
+    # trap-assisted tunneling: trap rows at the nodes within the depth
+    if trap_tunneling is not None:
+        trap_node_index = np.arange(trap_nodes)
+        R_count = trap_setup.reactions.size
+        drate_dphi = -kT * trap.drate_db                                   # reactions x m x m
+        for species, sign in ((trap_setup.trap, 1.0), (trap_setup.filled, -1.0)):
+            species_row = (1 + species)[:, None, None] + nv * trap_node_index[None, :, None]
+            phi_col = np.broadcast_to((nv * trap_node_index)[None, None, :], (R_count, trap_nodes, trap_nodes))
+            rows.append(np.broadcast_to(species_row, (R_count, trap_nodes, trap_nodes)).ravel())
+            cols.append(phi_col.ravel())
+            values.append((sign * drate_dphi * volume[None, :trap_nodes, None]).ravel())
+            for partner, drate_dc in ((trap_setup.trap, trap.drate_dtrap), (trap_setup.filled, trap.drate_dfilled)):
+                rows.append(((1 + species)[:, None] + nv * trap_node_index[None, :]).ravel())
+                cols.append(((1 + partner)[:, None] + nv * trap_node_index[None, :]).ravel())
+                values.append((sign * drate_dc * dc_dw[partner[:, None], trap_node_index[None, :]]
+                               * volume[None, :trap_nodes]).ravel())
+
     # floating row and column
     if floating:
         species = np.arange(Ns)
@@ -554,6 +634,18 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
             current_cols.extend([nv * nodes, 1 + ie + nv * nodes])
             current_values.extend([-e * flux_dphi,
                                    -e * flux_dw])
+        if trap_tunneling is not None and trap_nodes > 1:
+            # d(face_flux[0])/d: the nodes beyond the first face
+            beyond = np.arange(1, trap_nodes)
+            weights = volume[None, beyond]
+            current_cols.append(nv * trap_node_index)
+            current_values.append(-e * (drate_dphi[:, beyond, :] * weights[:, :, None]).sum(axis=(0, 1)))
+            current_cols.append(((1 + trap_setup.trap)[:, None] + nv * beyond[None, :]).ravel())
+            current_values.append((-e * trap.drate_dtrap[:, beyond] * dc_dw[trap_setup.trap[:, None], beyond[None, :]]
+                                   * weights).ravel())
+            current_cols.append(((1 + trap_setup.filled)[:, None] + nv * beyond[None, :]).ravel())
+            current_values.append((-e * trap.drate_dfilled[:, beyond]
+                                   * dc_dw[trap_setup.filled[:, None], beyond[None, :]] * weights).ravel())
         current_cols = np.concatenate(current_cols)
         current_values = np.concatenate(current_values)
         if biased:

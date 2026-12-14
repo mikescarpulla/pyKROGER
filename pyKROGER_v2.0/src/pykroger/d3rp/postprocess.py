@@ -55,7 +55,9 @@ def postprocess(sol, model, conditions, defects):
     every species), J_displacement, J_total and x_face_um (NaN at t = 0 and
     after a mesh change), and with conditions.schottky_tunneling_feedback
     J_tunneling (the tunneled electrons' current at the faces, part of
-    J_total); out.currents: one row per accepted step with t,
+    J_total), and with conditions.schottky_trap_tunneling_reactions
+    J_trap_tunneling (the current of the electrons from the metal into the
+    traps at the faces, part of J_total); out.currents: one row per accepted step with t,
     V_applied (NaN without bias), V_device (= vR, left contact relative to
     the right one), J_total (mean over the faces), continuity_error (largest
     deviation of the total current between faces / largest one-way
@@ -104,6 +106,7 @@ def postprocess(sol, model, conditions, defects):
     out.prof = []
     # tunneling feedback: every profile gets J_tunneling
     has_tunneling_faces = any('J_tunneling' in faces for faces in sol.J_faces)
+    has_trap_faces = any('J_trap_tunneling' in faces for faces in sol.J_faces)
     for k in range(nt):
         x = np.asarray(sol.Xc[k])
         J = x.size
@@ -169,6 +172,12 @@ def postprocess(sol, model, conditions, defects):
             if 'J_tunneling' in faces:
                 P.J_tunneling = np.asarray(faces.J_tunneling, dtype=float).ravel().copy()
             P.J_total = P.J_total + P.J_tunneling
+        if has_trap_faces:
+            # trap-assisted tunneling: the electrons from the metal into the traps
+            P.J_trap_tunneling = np.full(P.J_displacement.size, np.nan)
+            if 'J_trap_tunneling' in faces:
+                P.J_trap_tunneling = np.asarray(faces.J_trap_tunneling, dtype=float).ravel().copy()
+            P.J_total = P.J_total + P.J_trap_tunneling
         out.prof.append(P)
         rho = model.q @ c
         if layer_info is not None:

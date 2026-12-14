@@ -1,0 +1,303 @@
+"""Trap-assisted tunneling: traps near the left Schottky contact exchange
+electrons with the metal by tunneling, and the electron and hole emission
+and capture of chosen traps is raised by the electric field (Hurkx).
+
+Both are off by default.  MATLAB twins: D3RP/D3RP_trap_tunneling_setup.m,
+D3RP_trap_tunneling_terms.m, D3RP_field_enhancement_setup.m,
+D3RP_field_enhancement_factor.m.
+
+Exchange with the metal (conditions.schottky_trap_tunneling_reactions)
+-----------------------------------------------------------------------
+Each named reaction is an electron capture X + e -> X- (one band electron
+and one other reactant, one product).  A trap X- / X at a node within
+schottky_trap_tunneling_depth_nm of the contact (default 20 nm) trades an
+electron with the metal at its own level, through the barrier between the
+metal and the trap:
+
+    R = M kf Nc P(E_T, x) [c_X f_m - c_X- (1 - f_m)]    (cm^-3 s^-1, metal -> trap)
+
+kf (cm3/s) and K = kb/kf (cm^-3) are the reaction's own rate constants, Nc
+the effective density of states of the electrons, M the coupling multiplier
+schottky_trap_tunneling_coupling (default 1).  The metal is treated as Nc
+states at the trap level, occupied with the metal's Fermi level:
+
+    f_m = a_m/(K + a_m),   a_m = Nc exp(-b/kT),   b = E_c(x) - E_F(metal)
+
+a_m is the electron activity (n e^delta) the node would have if E_Fn were the
+metal Fermi level, so R vanishes when the trap is in equilibrium with the
+metal (zero bias: no current).  The trap level is E_T - E_F(metal) = b +
+kT ln(K/Nc).  P is the WKB transmission from the metal to the trap's node,
+
+    P = exp(-2 int_0^x sqrt(2 m (U(x') - E_T))/hbar dx')  over U > E_T,
+
+with U(x) = b(x) - q/(16 pi eps x) the image-force lowered barrier of
+d3rp.schottky_tunneling (same mass schottky_tunneling_mass, same eps
+schottky_ifl_eps_r, the barrier linear in each cell, midpoint sub-points).
+The trap and its filled state are ordinary species: they may move, and their
+charge is in the Poisson equation, so traps that drift to the contact change
+both the barrier and the exchange.  The electrons cross the faces between
+the contact and the trap's node: they are part of the total current.
+
+Field enhancement (conditions.trap_field_enhancement_reactions)
+---------------------------------------------------------------
+Each named reaction is a capture of one band carrier by one other reactant
+(SRH_e or SRH_h form).  Its forward and backward rates are both multiplied
+by 1 + Gamma (Hurkx, Klaassen and Knuvers, IEEE Trans. Electron Devices 39,
+331 (1992), https://doi.org/10.1109/16.121690), so detailed balance holds:
+
+    Gamma = int_0^{dE/kT} exp(u - K u^{3/2}) du,
+    K = (4/3) sqrt(2 m (kT)^3)/(q hbar F),
+
+dE the depth of the level from the carrier's band, dE = -kT ln(K_r/N) with
+K_r = kb/kf of the reaction and N the carrier's effective density of states,
+F the field at the node (central difference), m the tunneling mass
+trap_field_enhancement_mass_electron (default schottky_tunneling_mass) or
+trap_field_enhancement_mass_hole.  The integral is a composite Simpson rule
+with FIELD_ENHANCEMENT_INTERVALS intervals in s, where u = (depth/kT) s^2.
+"""
+
+import numpy as np
+
+from ..struct import Struct
+from .schottky import EPS0, HBAR, M0, Q
+from .schottky_tunneling import _sigmoid, _sub_points
+
+DEFAULT_DEPTH_NM = 20.0
+DEFAULT_SUB_POINTS = 8
+FIELD_ENHANCEMENT_INTERVALS = 1600
+SMALLEST_FIELD_V_CM = 1.0
+
+
+def _names(value):
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value] if value else []
+    return [str(v) for v in np.atleast_1d(np.asarray(value, dtype=object)).ravel() if str(v)]
+
+
+def _number(conditions, field, default):
+    value = conditions.get(field, None)
+    if value is None:
+        return default
+    array = np.atleast_1d(np.asarray(value, dtype=float)).ravel()
+    return float(array[0]) if array.size else default
+
+
+def _capture_parts(model, r):
+    """(band carrier, other reactant, product) of a capture reaction r, or None."""
+    rx = model.rx
+    reactants = np.asarray(rx.reac[r], dtype=int)
+    products = np.asarray(rx.prod[r], dtype=int)
+    carrier = int(rx.jb[r]) if int(rx.rcode[r]) == 3 else -1
+    if reactants.size != 2 or products.size != 1:
+        return None
+    if carrier < 0:
+        band = [int(k) for k in reactants if int(k) in (int(model.ie), int(model.ih))]
+        if len(band) != 1:
+            return None
+        carrier = int(band[0])
+    others = [int(k) for k in reactants if int(k) != carrier]
+    if len(others) != 1:
+        return None
+    return carrier, others[0], int(products[0])
+
+
+def _reaction_index(model, name, field):
+    labels = list(model.rx.label)
+    if name not in labels:
+        raise ValueError(f'conditions.{field}: no simulated reaction named {name}')
+    return labels.index(name)
+
+
+def trap_tunneling_setup(model, conditions, mesh):
+    """The metal-trap exchange of conditions.schottky_trap_tunneling_reactions
+    (None when there are none)."""
+    field = 'schottky_trap_tunneling_reactions'
+    names = _names(conditions.get(field, None))
+    if not names:
+        return None
+    ie = int(model.ie)
+    reactions, traps, filled = [], [], []
+    for name in names:
+        r = _reaction_index(model, name, field)
+        parts = _capture_parts(model, r)
+        if parts is None or parts[0] != ie:
+            raise ValueError(f'conditions.{field}: reaction {name} is not an electron capture X + e -> X-')
+        reactions.append(r)
+        traps.append(parts[1])
+        filled.append(parts[2])
+    reactions = np.array(reactions, dtype=int)
+    depth_nm = _number(conditions, 'schottky_trap_tunneling_depth_nm', DEFAULT_DEPTH_NM)
+    x_nm = (mesh.x - mesh.x[0]) * 1e7
+    num_nodes = int(np.searchsorted(x_nm, depth_nm, side='right'))
+    num_nodes = min(max(num_nodes, 2), x_nm.size)
+    return Struct(reactions=reactions, trap=np.array(traps, dtype=int), filled=np.array(filled, dtype=int),
+                  ln_kf=np.asarray(model.rx.lkf, dtype=float)[reactions],
+                  ln_K=(np.asarray(model.rx.lkb, dtype=float) - np.asarray(model.rx.lkf, dtype=float))[reactions],
+                  ln_Nc=float(model.lnN[ie]), depth_nm=depth_nm, num_nodes=num_nodes,
+                  coupling=_number(conditions, 'schottky_trap_tunneling_coupling', 1.0),
+                  sub_points=DEFAULT_SUB_POINTS, names=names)
+
+
+def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, conditions, need_derivatives):
+    """The metal-trap exchange at the nodes 0..m-1 within the depth (m =
+    setup.num_nodes).
+
+    x_nm: node positions from the metal (nm); barrier: E_c - E_F(metal) at the
+    nodes (eV); c_trap, c_filled: the trap
+    species and their filled states (reactions x m, cm^-3); volume: control
+    volumes of the nodes 0..m-1 (cm).  Returns a Struct:
+      rate        R (reactions x m, cm^-3 s^-1, metal -> trap)
+      face_flux   electrons from the metal across the faces 0..m-2 (1/(cm2 s))
+      J_A_cm2     the net exchange current, -e sum R V (A/cm2)
+      level_eV    E_T - E_F(metal) (reactions x m)
+      transmission P (reactions x m)
+    and with need_derivatives: drate_db (reactions x m x m), drate_dtrap and
+    drate_dfilled (reactions x m)."""
+    mass = float(conditions.schottky_tunneling_mass)
+    eps_r = float(conditions.schottky_ifl_eps_r)
+    kB_eV = conditions.kB
+    kT = kB_eV * T
+    m = setup.num_nodes
+    nodes_x = np.asarray(x_nm, dtype=float)[:m]
+    b = np.asarray(barrier, dtype=float)[:m]
+    # sub-points of the cells between the nodes 0..m-1
+    positions, lengths, cells, right_weight = _sub_points(nodes_x, np.inf, setup.sub_points)
+    left_weight = 1.0 - right_weight
+    u = left_weight * b[cells] + right_weight * b[cells + 1]
+    image = Q / (16.0 * np.pi * eps_r * EPS0 * positions * 1e-9)
+    u_eff = u - image
+    kappa_scale = np.sqrt(2.0 * mass * M0 * Q) / HBAR * 1e-9
+    R_count = setup.reactions.size
+    ln_K = setup.ln_K[:, None]
+    ln_activity = setup.ln_Nc - b[None, :] / kT
+    occupancy = _sigmoid(ln_activity - ln_K)                       # f_m
+    level = b[None, :] + kT * (ln_K - setup.ln_Nc)                # E_T - E_F(metal)
+    # sub-points between the metal and node j: those in cells < j
+    before = cells[None, :] < np.arange(m)[:, None]                 # m x S
+    excess = u_eff[None, None, :] - level[:, :, None]               # R x m x S
+    forbidden = (excess > 0) & before[None, :, :]
+    root = np.sqrt(np.where(forbidden, excess, 0.0))
+    exponent = 2.0 * kappa_scale * (root * lengths[None, None, :]).sum(axis=2)
+    transmission = np.exp(-exponent)
+    prefactor = setup.coupling * np.exp(setup.ln_kf + setup.ln_Nc)[:, None]
+    balance = c_trap * occupancy - c_filled * (1.0 - occupancy)
+    rate = prefactor * transmission * balance
+    per_area = rate * np.asarray(volume, dtype=float)[None, :m]
+    node_flux = per_area.sum(axis=0)
+    face_flux = np.cumsum(node_flux[::-1])[::-1][1:]               # face k: nodes j > k
+    out = Struct(rate=rate, face_flux=face_flux, J_A_cm2=float(-conditions.q * node_flux.sum()), level_eV=level,
+                 transmission=transmission, num_nodes=m)
+    if not need_derivatives:
+        return out
+    # d exponent_j / d b_k: through U at the sub-points and through E_T (= b_j + const)
+    inverse_root = np.where(forbidden, lengths[None, None, :] / np.where(forbidden, root, 1.0), 0.0)
+    dexponent_db = np.zeros((R_count, m, m))
+    np.add.at(dexponent_db, (slice(None), slice(None), cells), kappa_scale * inverse_root * left_weight)
+    np.add.at(dexponent_db, (slice(None), slice(None), cells + 1), kappa_scale * inverse_root * right_weight)
+    diagonal = np.arange(m)
+    dexponent_db[:, diagonal, diagonal] -= kappa_scale * inverse_root.sum(axis=2)
+    drate_db = -(prefactor * balance * transmission)[:, :, None] * dexponent_db
+    doccupancy_db = -occupancy * (1.0 - occupancy) / kT
+    drate_db[:, diagonal, diagonal] += prefactor * transmission * (c_trap + c_filled) * doccupancy_db
+    out.drate_db = drate_db
+    out.drate_dtrap = prefactor * transmission * occupancy
+    out.drate_dfilled = -prefactor * transmission * (1.0 - occupancy)
+    return out
+
+
+def field_enhancement_setup(model, conditions):
+    """The Hurkx field enhancement of conditions.trap_field_enhancement_reactions
+    (None when there are none)."""
+    field = 'trap_field_enhancement_reactions'
+    names = _names(conditions.get(field, None))
+    if not names:
+        return None
+    ie = int(model.ie)
+    ih = int(model.ih) if 'ih' in model else -1
+    reactions, depth, mass = [], [], []
+    mass_electron = _number(conditions, 'trap_field_enhancement_mass_electron',
+                            _number(conditions, 'schottky_tunneling_mass', np.nan))
+    mass_hole = _number(conditions, 'trap_field_enhancement_mass_hole', np.nan)
+    kT = conditions.kB * conditions.T_anneal
+    for name in names:
+        r = _reaction_index(model, name, field)
+        parts = _capture_parts(model, r)
+        if parts is None or parts[0] not in (ie, ih):
+            raise ValueError(f'conditions.{field}: reaction {name} is not the capture of a band carrier by a trap')
+        carrier = parts[0]
+        ln_K = float(model.rx.lkb[r] - model.rx.lkf[r])
+        reactions.append(r)
+        depth.append(-kT * (ln_K - float(model.lnN[carrier])))
+        mass.append(mass_electron if carrier == ie else mass_hole)
+    mass = np.array(mass)
+    if np.any(~(mass > 0)):
+        raise ValueError(f'conditions.{field}: the tunneling mass of a carrier is missing '
+                         '(trap_field_enhancement_mass_electron / _hole)')
+    return Struct(reactions=np.array(reactions, dtype=int), depth_eV=np.array(depth), mass=mass, names=names)
+
+
+def _simpson_weights(n):
+    weights = np.ones(n + 1)
+    weights[1:-1:2] = 4.0
+    weights[2:-1:2] = 2.0
+    return weights / (3.0 * n)
+
+
+def hurkx_gamma(depth_eV, field_V_cm, mass, kT):
+    """Gamma and dGamma/dF (per V/cm) of Hurkx et al. for one level depth
+    (eV), the fields at the nodes (V/cm), the tunneling mass / m0 and kT (eV)."""
+    field = np.abs(np.asarray(field_V_cm, dtype=float))
+    gamma = np.zeros(field.size)
+    dgamma = np.zeros(field.size)
+    upper = depth_eV / kT
+    if not upper > 0:
+        return gamma, dgamma
+    # u = upper s^2 puts the Simpson points close together near u = 0, where
+    # the integrand peaks at low field
+    n = FIELD_ENHANCEMENT_INTERVALS
+    s = np.arange(n + 1) / n
+    u = upper * s ** 2
+    weights = 2.0 * upper * s * _simpson_weights(n)
+    on = field > SMALLEST_FIELD_V_CM
+    kT_J = kT * Q
+    K = 4.0 / 3.0 * np.sqrt(2.0 * mass * M0 * kT_J ** 3) / (Q * HBAR * field[on] * 100.0)
+    integrand = np.exp(u[None, :] - K[:, None] * u[None, :] ** 1.5)
+    gamma[on] = integrand @ weights
+    dgamma[on] = (K / field[on]) * ((integrand * u[None, :] ** 1.5) @ weights)
+    return gamma, dgamma
+
+
+def node_field(phi, x_cm, kT):
+    """The field at the nodes (V/cm, central difference; one-sided at the ends)
+    and its derivatives with respect to phi at the left and right neighbours
+    (index arrays of those neighbours)."""
+    phi = np.asarray(phi, dtype=float)
+    x = np.asarray(x_cm, dtype=float)
+    J = phi.size
+    left = np.maximum(np.arange(J) - 1, 0)
+    right = np.minimum(np.arange(J) + 1, J - 1)
+    span = x[right] - x[left]
+    field = -kT * (phi[right] - phi[left]) / span
+    dfield_dright = -kT / span
+    dfield_dleft = kT / span
+    return field, left, right, dfield_dleft, dfield_dright
+
+
+def field_enhancement_factors(setup, phi, x_cm, conditions):
+    """1 + Gamma (reactions x J) and d(1+Gamma)/d phi at the left and right
+    neighbour of each node, with the neighbour indices."""
+    kT = conditions.kB * conditions.T_anneal
+    field, left, right, dfield_dleft, dfield_dright = node_field(phi, x_cm, kT)
+    R_count = setup.reactions.size
+    factor = np.ones((R_count, field.size))
+    dfactor_dleft = np.zeros((R_count, field.size))
+    dfactor_dright = np.zeros((R_count, field.size))
+    sign = np.sign(field)
+    for k in range(R_count):
+        gamma, dgamma = hurkx_gamma(setup.depth_eV[k], field, setup.mass[k], kT)
+        factor[k] = 1.0 + gamma
+        dfactor_dleft[k] = dgamma * sign * dfield_dleft
+        dfactor_dright[k] = dgamma * sign * dfield_dright
+    return factor, dfactor_dleft, dfactor_dright, left, right

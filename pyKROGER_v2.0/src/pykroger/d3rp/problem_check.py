@@ -45,6 +45,20 @@ schottky_tunneling_mass, schottky_ifl_eps_r and schottky_richardson_A_cm2K2
 (EFs_ref Ec) or on the symmetric half wafer, is an error; on with no series
 resistance (bias_series_resistance_ohm = 0) is a warning; on without the
 thermionic contact is a note.
+Trap-assisted tunneling (d3rp.trap_tunneling): a name in
+schottky_trap_tunneling_reactions that is not a reaction of the rxns
+database, or not an electron capture X + e -> X- (two reactants, one of
+them e^{-}, one product), the reactions without schottky_tunneling_mass and
+schottky_ifl_eps_r (each one positive number), without a Schottky barrier at
+the left contact (EFs_ref Ec), on the symmetric half wafer, or with a depth
+schottky_trap_tunneling_depth_nm <= 0 or a coupling
+schottky_trap_tunneling_coupling < 0, is an error; a first cell coarser than
+the depth / TRAP_TUNNELING_MIN_NODES is a warning.  A name in
+trap_field_enhancement_reactions that is not a reaction, or not the capture
+of a band carrier (two reactants, one of them e^{-} or h^{+}, one product),
+or an electron reaction without trap_field_enhancement_mass_electron or
+schottky_tunneling_mass, or a hole reaction without
+trap_field_enhancement_mass_hole (positive), is an error.
 Interface defects (conditions.interface_defects, d3rp.interface_states): an
 entry with a location other than 'left' or a layer boundary 1..n-1, a kind
 other than amphoteric, donor or acceptor, not exactly one of
@@ -644,6 +658,83 @@ def _check_interface_defects(conditions, solver, report):
                 layer = (delta, eps_i)
 
 
+TRAP_TUNNELING_MIN_NODES = 4
+
+
+def _reaction_sides(rxns, name):
+    """(reactant names, product names) of the reaction called name, or None."""
+    names = [str(n) for n in np.atleast_1d(np.asarray(rxns.rxn_names, dtype=object)).ravel()]
+    if name not in names:
+        return None
+    r = names.index(name)
+
+    def side(value):
+        entries = np.atleast_1d(np.asarray(value, dtype=object)).ravel()
+        return [str(entry) for entry in entries if str(entry)]
+
+    return side(rxns.reactant_names[r]), side(rxns.product_names[r])
+
+
+def _check_trap_tunneling(conditions, rxns, solver, report):
+    """schottky_trap_tunneling_* and trap_field_enhancement_* (d3rp.trap_tunneling)."""
+    from .trap_tunneling import _names
+    errors = report.errors
+    electron = 'e^{-}'
+    hole = 'h^{+}'
+    trap_names = _names(conditions.get('schottky_trap_tunneling_reactions', None))
+    enhanced_names = _names(conditions.get('trap_field_enhancement_reactions', None))
+    for field, names, carriers in (('schottky_trap_tunneling_reactions', trap_names, (electron,)),
+                                   ('trap_field_enhancement_reactions', enhanced_names, (electron, hole))):
+        for name in names:
+            if rxns is None:
+                continue
+            sides = _reaction_sides(rxns, name)
+            if sides is None:
+                errors.append(f'conditions.{field}: {name} is not a reaction of the rxns database')
+                continue
+            reactants, products = sides
+            band = [k for k in reactants if k in carriers]
+            if len(reactants) != 2 or len(products) != 1 or len(band) != 1:
+                kind = ('an electron capture X + e -> X- (two reactants, one of them e^{-}, one product)'
+                        if field.startswith('schottky') else
+                        'the capture of a band carrier by a trap (two reactants, one of them e^{-} or h^{+}, '
+                        'one product)')
+                errors.append(f'conditions.{field}: {name} is not {kind}')
+                continue
+            if field.startswith('trap_field'):
+                if band[0] == electron and not (_positive_number(conditions, 'trap_field_enhancement_mass_electron')
+                                                or _positive_number(conditions, 'schottky_tunneling_mass')):
+                    errors.append(f'conditions.{field}: {name} captures electrons and needs '
+                                  'trap_field_enhancement_mass_electron (or schottky_tunneling_mass), the tunneling '
+                                  'mass / m0, one positive number')
+                if band[0] == hole and not _positive_number(conditions, 'trap_field_enhancement_mass_hole'):
+                    errors.append(f'conditions.{field}: {name} captures holes and needs '
+                                  'trap_field_enhancement_mass_hole, the hole tunneling mass / m0, one positive number')
+    if not trap_names:
+        return
+    field = 'schottky_trap_tunneling_reactions'
+    for mass_field, meaning in (('schottky_tunneling_mass', 'the tunneling effective mass / m0'),
+                                ('schottky_ifl_eps_r', 'the relative permittivity of the image-force lowering')):
+        if not _positive_number(conditions, mass_field):
+            errors.append(f'{field} needs conditions.{mass_field} ({meaning}), one positive number')
+    if _reference(conditions, 'left') != 'Ec':
+        errors.append(f'{field} needs a Schottky barrier at the left contact (EFs_ref Ec there): the traps exchange '
+                      'electrons with the left contact only')
+    if solver == 'D3RP1D' and conditions.get('symmetry_flag', 'Auto') == 'On':
+        errors.append(f'{field} needs the full wafer (symmetry_flag Off or Auto): the electrons from the metal are '
+                      'part of the current through the contact')
+    depth = conditions.get('schottky_trap_tunneling_depth_nm', None)
+    if depth is not None and not _positive_number(conditions, 'schottky_trap_tunneling_depth_nm'):
+        errors.append('conditions.schottky_trap_tunneling_depth_nm (the depth of the traps that exchange electrons '
+                      'with the metal, nm) must be one positive number')
+    coupling = conditions.get('schottky_trap_tunneling_coupling', None)
+    if coupling is not None:
+        value = _values(coupling)
+        if value.size != 1 or not np.isfinite(value[0]) or value[0] < 0:
+            errors.append('conditions.schottky_trap_tunneling_coupling (the multiplier of the metal-trap exchange) '
+                          'must be one number >= 0')
+
+
 def _check_reaction_modes(rxns, report):
     if rxns is None or 'kb_mode' not in rxns:
         return
@@ -686,11 +777,24 @@ def _first_cell_nm(conditions, start):
     return float(h0[0]) if h0.size else np.nan
 
 
+def _trap_tunneling_names(conditions):
+    from .trap_tunneling import _names
+    return _names(conditions.get('schottky_trap_tunneling_reactions', None))
+
+
 def _check_warnings(conditions, start, report):
     warnings = report.warnings
     kT = conditions.kB * float(_values(conditions.get('T_anneal', 300.0))[0])
     # contact cells and the barrier, when the Schottky leakage is computed
     leakage = 'schottky_tunneling_mass' in conditions and _reference(conditions, 'left') == 'Ec'
+    if _trap_tunneling_names(conditions):
+        depth = _values(conditions.get('schottky_trap_tunneling_depth_nm', 20.0))
+        depth = float(depth[0]) if depth.size else 20.0
+        first_cell = _first_cell_nm(conditions, start)
+        if depth > 0 and first_cell > depth / TRAP_TUNNELING_MIN_NODES:
+            warnings.append(f'the first cell at the Schottky contact is {first_cell:.3g} nm, so fewer than '
+                            f'{TRAP_TUNNELING_MIN_NODES} nodes lie within the {depth:g} nm where traps exchange '
+                            'electrons with the metal (schottky_trap_tunneling_reactions): make mesh_h0_nm smaller')
     if leakage:
         first_cell = _first_cell_nm(conditions, start)
         if first_cell > CONTACT_CELL_MAX_NM:
@@ -776,6 +880,7 @@ def check_conditions(conditions, defects=None, rxns=None, solver='D3RP1D', start
     _check_tunneling_feedback(conditions, solver, report)
     _check_velocity_saturation(conditions, report)
     _check_interface_defects(conditions, solver, report)
+    _check_trap_tunneling(conditions, rxns, solver, report)
     _check_reaction_modes(rxns, report)
     _check_warnings(conditions, start, report)
     return report

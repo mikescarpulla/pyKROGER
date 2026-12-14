@@ -45,14 +45,17 @@ SECTIONS = Struct(
               'carrier_mu300', 'carrier_mu_Texp', 'carrier_hop_D0', 'carrier_hop_Em', 'carrier_vsat_cm_s',
               'carrier_vsat_beta', 'band_gap_fit_T_range_K', 'breakdown_field_V_cm'],
     kinetics=['kinetic_defect_list', 'mediated_diffusion_flag', 'mediated_diffusion_norm', 'diffusion_anisotropy_flag',
-              'depth_direction', 'frozen_species_names'],
+              'depth_direction', 'frozen_species_names', 'trap_field_enhancement_reactions',
+              'trap_field_enhancement_mass_electron', 'trap_field_enhancement_mass_hole'],
     boundary_conditions=['EFs_ref', 'EFs_left_eV', 'EFs_right_eV', 'carrier_surface_velocity_left_cm_s',
                          'carrier_surface_velocity_right_cm_s', 'ambient_mu_function', 'ambient_left', 'ambient_right',
                          'mu_surface_extra', 'surface_exchange_flag', 'surface_velocity_cm_s', 'surface_growth_flag',
                          'growth_element', 'growth_element_sites', 'T_dep_matrix_mu_flag', 'P_units', 'P_tot',
                          'mu_O_fixed', 'mu_Ga2O3', 'schottky_tunneling_mass', 'schottky_ifl_eps_r',
                          'schottky_richardson_A_cm2K2', 'schottky_field_depth_nm',
-                         'schottky_thermionic_emission_contact', 'schottky_tunneling_feedback'],
+                         'schottky_thermionic_emission_contact', 'schottky_tunneling_feedback',
+                         'schottky_trap_tunneling_reactions', 'schottky_trap_tunneling_depth_nm',
+                         'schottky_trap_tunneling_coupling'],
     initial_conditions=['init_mode', 'init_mu', 'ambient_init', 'T_init', 'fixed_element_names',
                         'fixed_element_concs', 'init_user_cbulk', 'init_user_C', 'precips_init_cells'],
     mesh=['thickness_um', 'device_area_cm2', 'mesh_h0_nm', 'mesh_ratio', 'mesh_hmax_um', 'symmetry_flag'],
@@ -67,7 +70,7 @@ SECTIONS = Struct(
 
 _SECTION_NAMES = ('material', 'kinetics', 'boundary_conditions', 'initial_conditions', 'mesh')
 _TEXT_LIST_FIELDS = ('carrier_names', 'carrier_kind', 'carrier_band_ref', 'fixed_element_names', 'kinetic_defect_list',
-                     'frozen_species_names')
+                     'frozen_species_names', 'schottky_trap_tunneling_reactions', 'trap_field_enhancement_reactions')
 _INTEGER_SOLVER_FIELDS = ('bdf_order', 'newton_maxit', 'jac_reuse_maxit', 'newton_slow', 'verbose')
 _NOT_RUN_FIELDS = ('name', 'output_times_s', 'add_at_start')
 
