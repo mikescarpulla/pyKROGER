@@ -79,6 +79,8 @@ for label, rate, frozen, exclusion in (('1 V/s', 1.0, False, True), ('1e3 V/s', 
     times, voltages = bias_table_cyclic_sweep(0.0, V_turns, rate)
     run_conditions.bias_times_s = times
     run_conditions.bias_voltages_V = voltages
+    run_conditions.bias_series_resistance_ohm = 0.0   # no series resistance, a 1 cm2 device
+    run_conditions.device_area_cm2 = 1.0
     run_conditions.t_out = np.unique(np.concatenate([np.linspace(0, times[-1], 41)[1:], times[1:]]))
     tic = time.time()
     result = quiet(D3RP1D_TD, run_conditions, run_defects, run_rxns, start=equilibrium)
@@ -90,6 +92,8 @@ for label, rate, frozen, exclusion in (('1 V/s', 1.0, False, True), ('1e3 V/s', 
 # 2) voltage step to reverse bias
 step_conditions, _, _ = quiet(hypothetical_ab.setup, parameters)
 step_conditions.bias_times_s, step_conditions.bias_voltages_V = bias_table_steps([1e-6], [1.0])
+step_conditions.bias_series_resistance_ohm = 0.0   # no series resistance, a 1 cm2 device
+step_conditions.device_area_cm2 = 1.0
 step_conditions.t_out = np.concatenate([[1e-6], 1e-6 + np.logspace(-12, 2, 29)])
 step = quiet(D3RP1D_TD, step_conditions, defects, rxns, start=equilibrium)
 all_runs.append(('step 0 -> +1 V', step))

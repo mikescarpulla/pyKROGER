@@ -12,7 +12,7 @@ through the left contact (1e17 photons cm^-2 s^-1, alpha = 1e4 cm^-1).
 1) equilibrate in the dark (D3RP1D, as E22);
 2) measure with the donors frozen (conditions.frozen_species_names): light
    J-V sweep (Voc, Jsc, fill factor) and dark C-V at 100 kHz (Mott-Schottky);
-3) light soak at open circuit (series resistance 1e40 ohm cm^2) for 1e3 s:
+3) light soak at open circuit (series resistance 1e40 ohm on 1 cm^2) for 1e3 s:
    the photovoltage lowers the band bending and the donors move back
    toward the left contact;
 4) measure again.
@@ -50,6 +50,9 @@ def quiet(function, *args, **kwargs):
 
 parameters = hypothetical_ab.default_parameters()
 conditions, defects, rxns = hypothetical_ab.setup(parameters)
+# the external circuit of the D3RP1D_TD runs: no series resistance, a 1 cm2 device
+conditions.bias_series_resistance_ohm = 0.0
+conditions.device_area_cm2 = 1.0
 conditions.t_out = np.logspace(-12, 5, 18)
 equilibrium = quiet(D3RP1D, conditions, defects, rxns)
 q = conditions.q
@@ -106,7 +109,7 @@ open_circuit = lit(conditions)
 open_circuit.frozen_species_names = FROZEN
 open_circuit.bias_times_s = [0.0]
 open_circuit.bias_voltages_V = [0.0]
-open_circuit.bias_series_resistance_ohm_cm2 = 1e40
+open_circuit.bias_series_resistance_ohm = 1e40
 open_circuit.t_out = np.logspace(-12, -3, 10)
 frozen_open = quiet(D3RP1D_TD, open_circuit, defects, rxns, start=equilibrium)
 
@@ -125,7 +128,7 @@ print('3) light soak at open circuit for 1e3 s (donors mobile)')
 soak = lit(conditions)
 soak.bias_times_s = [0.0]
 soak.bias_voltages_V = [0.0]
-soak.bias_series_resistance_ohm_cm2 = 1e40
+soak.bias_series_resistance_ohm = 1e40
 soak.t_out = np.logspace(-12, 3, 31)
 soaked = quiet(D3RP1D_TD, soak, defects, rxns, start=equilibrium)
 print(f'   open-circuit voltage: {soaked.vR[1]:+.4f} V at {soaked.t[1]:.0e} s, {soaked.vR[-1]:+.4f} V after {soaked.t[-1]:.0e} s')

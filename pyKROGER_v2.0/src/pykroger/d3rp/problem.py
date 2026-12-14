@@ -30,6 +30,8 @@ from ..kinetics.rxns import rxns_load
 from ..struct import Struct
 from .common import set_solver_defaults
 from .geometry import surface_carrier_velocity
+from .thermionic_contact import thermionic_contact_carriers
+from .problem_check import check_files, check_stages, decide
 from .time_dependent import D3RP1D_TD
 
 PROBLEM_FORMAT = 'KROGER D3RP problem 1'
@@ -40,7 +42,8 @@ SECTIONS = Struct(
               'vib_ent_flag', 'vibent_f_S', 'lattice_constants_A', 'lattice_angles_deg', 'num_sites',
               'site_exclusion_site_types', 'carrier_names', 'carrier_kind', 'carrier_q', 'carrier_band_ref',
               'carrier_dE', 'carrier_N_ratio', 'carrier_site_index', 'carrier_degen', 'carrier_mstar_th',
-              'carrier_mu300', 'carrier_mu_Texp', 'carrier_hop_D0', 'carrier_hop_Em'],
+              'carrier_mu300', 'carrier_mu_Texp', 'carrier_hop_D0', 'carrier_hop_Em', 'carrier_vsat_cm_s',
+              'carrier_vsat_beta', 'band_gap_fit_T_range_K', 'breakdown_field_V_cm'],
     kinetics=['kinetic_defect_list', 'mediated_diffusion_flag', 'mediated_diffusion_norm', 'diffusion_anisotropy_flag',
               'depth_direction', 'frozen_species_names'],
     boundary_conditions=['EFs_ref', 'EFs_left_eV', 'EFs_right_eV', 'carrier_surface_velocity_left_cm_s',
@@ -48,14 +51,17 @@ SECTIONS = Struct(
                          'mu_surface_extra', 'surface_exchange_flag', 'surface_velocity_cm_s', 'surface_growth_flag',
                          'growth_element', 'growth_element_sites', 'T_dep_matrix_mu_flag', 'P_units', 'P_tot',
                          'mu_O_fixed', 'mu_Ga2O3', 'schottky_tunneling_mass', 'schottky_ifl_eps_r',
-                         'schottky_richardson_A_cm2K2', 'schottky_field_depth_nm'],
+                         'schottky_richardson_A_cm2K2', 'schottky_field_depth_nm',
+                         'schottky_thermionic_emission_contact', 'schottky_tunneling_feedback'],
     initial_conditions=['init_mode', 'init_mu', 'ambient_init', 'T_init', 'fixed_element_names',
                         'fixed_element_concs', 'init_user_cbulk', 'init_user_C', 'precips_init_cells'],
-    mesh=['thickness_um', 'mesh_h0_nm', 'mesh_ratio', 'mesh_hmax_um', 'symmetry_flag'],
+    mesh=['thickness_um', 'device_area_cm2', 'mesh_h0_nm', 'mesh_ratio', 'mesh_hmax_um', 'symmetry_flag'],
+    # bias_series_resistance_ohm_cm2 (old) is listed so the checker refuses it with the conversion to ohm
     stage=['name', 'output_times_s', 'add_at_start', 'bias_times_s', 'bias_voltages_V', 'bias_function',
            'bias_sine_offset_V', 'bias_sine_amplitude_V', 'bias_sine_frequency_Hz', 'bias_breakpoints_s', 'bias_dV_max',
-           'bias_dt_max_s', 'bias_series_resistance_ohm_cm2', 'light_photon_flux_cm2_s', 'light_absorption_cm',
-           'light_side', 'light_reflectance', 'light_times_s', 'light_factors', 'generation_function'],
+           'bias_dt_max_s', 'bias_series_resistance_ohm', 'bias_series_resistance_ohm_cm2', 'light_photon_flux_cm2_s',
+           'light_absorption_cm', 'light_side', 'light_reflectance', 'light_times_s', 'light_factors',
+           'generation_function', 'expect_equilibrium'],
     constants=['q', 'h', 'kB', 'mo', 'eps0'],
     index_fields=['carrier_site_index', 'site_exclusion_site_types', 'growth_element_sites'])
 
@@ -175,6 +181,15 @@ def problem_conditions(problem, folder='.'):
     return conditions, defects, rxns
 
 
+def _field_place(field):
+    """Where a field that a stage cannot set belongs, for the error message
+    (same words as MATLAB D3RP_problem_stage_conditions.m)."""
+    for section in ('material', 'kinetics', 'boundary_conditions', 'initial_conditions', 'mesh'):
+        if field in SECTIONS[section]:
+            return f'it belongs in the {section} section'
+    return 'it is not a field of a problem file'
+
+
 def stage_conditions(conditions, stage):
     """The conditions of one stage: the problem's conditions plus the stage's
     time-dependent conditions, with t_out = stage.output_times_s."""
@@ -183,7 +198,7 @@ def stage_conditions(conditions, stage):
         if field in _NOT_RUN_FIELDS:
             continue
         if field not in SECTIONS.stage:
-            raise ValueError(f'stage field {field} is not a time-dependent condition (pykroger.d3rp.problem.SECTIONS)')
+            raise ValueError(f'stage field {field} is not a time-dependent condition; {_field_place(field)}')
         if isinstance(value, (float, int, np.ndarray)) and field.endswith(('_times_s', '_voltages_V', '_factors',
                                                                            '_breakpoints_s')):
             value = np.atleast_1d(np.asarray(value, dtype=float))
@@ -206,6 +221,8 @@ def _add_at_start(start, additions, conditions):
     carriers = list(conditions.carrier_names)
     velocity_left = surface_carrier_velocity(conditions, 'left', len(carriers))
     velocity_right = surface_carrier_velocity(conditions, 'right', len(carriers))
+    thermionic_left = thermionic_contact_carriers(conditions, 'left')
+    thermionic_right = thermionic_contact_carriers(conditions, 'right')
     names = list(start.names)
     for name, amount in zip(species, amounts):
         if name not in names:
@@ -213,9 +230,10 @@ def _add_at_start(start, additions, conditions):
         nodes = inside.copy()
         if name in carriers:
             k = carriers.index(name)
-            if np.isinf(velocity_left[k]):
+            # a Dirichlet contact node keeps its value (a thermionic contact is Robin)
+            if np.isinf(velocity_left[k]) and not thermionic_left[k]:
                 nodes[0] = False
-            if np.isinf(velocity_right[k]):
+            if np.isinf(velocity_right[k]) and not thermionic_right[k]:
                 nodes[-1] = False
         C[nodes, names.index(name)] += amount
         print(f'Added {amount:.3e} cm^-3 of {name} at {int(nodes.sum())} nodes (x = {additions.x_from_um:g} to '
@@ -226,7 +244,7 @@ def _add_at_start(start, additions, conditions):
     return start
 
 
-def run_problem(problem, folder=None, save_prefix=None):
+def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False):
     """Run a problem definition (a file name or a problem Struct): its stages one
     after the other with D3RP1D_TD, each from the last profile of the one
     before (the first from the initial state of the conditions).
@@ -236,13 +254,20 @@ def run_problem(problem, folder=None, save_prefix=None):
     stage_conditions, defects, rxns): the result of every stage (times from
     the start of the stage; result.stage_start_s is its start on the
     problem's clock).
+
+    The run starts with the problem checker (d3rp.problem_check) over the
+    database files and every stage: errors stop it with one message listing
+    every problem; warnings are printed and the user is asked whether to go
+    on, unless accept_warnings (scripts and batch runs, which otherwise stop).
     """
     if isinstance(problem, str):
         problem, folder = load_problem(problem)
     folder = folder or os.getcwd()
     if problem.get('solver', 'D3RP1D_TD') != 'D3RP1D_TD':
         raise ValueError('run_problem: problem.solver must be D3RP1D_TD (the stages are runs of D3RP1D_TD)')
+    decide(check_files(problem, folder), 'run_problem', accept_warnings)
     conditions, defects, rxns = problem_conditions(problem, folder)
+    decide(check_stages(problem, conditions, defects, rxns), 'run_problem', accept_warnings)
     stages = problem.stages if isinstance(problem.stages, list) else [problem.stages]
     results = []
     all_conditions = []
@@ -258,7 +283,7 @@ def run_problem(problem, folder=None, save_prefix=None):
             if start is None:
                 raise ValueError('run_problem: the first stage cannot add concentrations (it starts from the initial state)')
             start = _add_at_start(start, additions, run_conditions)
-        result = D3RP1D_TD(run_conditions, defects, rxns, start)
+        result = D3RP1D_TD(run_conditions, defects, rxns, start, check_problem=False)
         result.stage_start_s = stage_start
         result.stage_name = name
         results.append(result)

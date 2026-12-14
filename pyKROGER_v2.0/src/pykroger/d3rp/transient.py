@@ -20,6 +20,15 @@ MATLAB: D3RP/D3RP_transient.m.
  - light (d3rp.light): electron-hole pair generation in every control
    volume at the end of the step; the steps land on the breakpoints of the
    intensity and are limited to an intensity change light.dfactor_max
+ - tunneling feedback (conditions.schottky_tunneling_feedback, full wafer):
+   the electrons that tunnel through the left Schottky barrier enter the
+   electron balance at their exit points (d3rp.schottky_tunneling); the
+   energy floor of that source is found from the accepted state at the start
+   of each step and held fixed during it, and the tunneled electrons' face
+   current is part of the total current; the currents then hold J_tunneling
+   (the net tunneling current, -e times the electrons from the metal),
+   J_tunneling_forward (its metal-to-semiconductor part alone) and
+   J_tunneling_left (its share at the first face), and J_faces J_tunneling
  - after a step (jump) of the voltage or the light the BDF history is
    restarted (BDF1, no extrapolation across the jump)
  - surface growth: for the element conditions.growth_element (e.g. Ga in
@@ -39,7 +48,7 @@ import scipy.sparse as sparse
 import scipy.sparse.linalg as sparse_linalg
 
 from ..struct import Struct
-from .assemble import assemble, node_matrix
+from .assemble import assemble, node_matrix, tunneling_floor
 from .geometry import mesh_from_nodes, surface_concentrations
 from .light import pair_species
 
@@ -52,14 +61,16 @@ def _lu(matrix):
                                   options={'SymmetricMode': False})
 
 
-def _index_sets(model, mesh, bcL, bcR):
+def _index_sets(model, mesh, bcL, bcR, interface=None):
     nv = model.Ns + 1
     J = mesh.J
     is_u = np.ones((nv, J), dtype=bool)
     is_u[0, :] = False
     no_error = np.zeros((nv, J), dtype=bool)
-    # a free surface Fermi level (phi_0) is a dynamic unknown with error control
-    no_error[0, 0] = not bcL.get('EF_free', False)
+    # a free surface Fermi level (phi_0), or phi_0 behind an interfacial layer,
+    # is a dynamic unknown with error control
+    phi0_free = bcL.get('EF_free', False) or (interface is not None and interface.layer is not None)
+    no_error[0, 0] = not phi0_free
     no_error[1:, 0] = bcL.type == 1
     has_right = not mesh.symmetric
     if has_right:
@@ -67,16 +78,23 @@ def _index_sets(model, mesh, bcL, bcR):
         no_error[1:, J - 1] = bcR.type == 1
     is_u = is_u.ravel(order='F')
     no_error = no_error.ravel(order='F')
+    if interface is not None:
+        # interface states: shifted-log sheet densities, with error control
+        is_u = np.append(is_u, np.ones(interface.n_unknowns, dtype=bool))
+        no_error = np.append(no_error, np.zeros(interface.n_unknowns, dtype=bool))
     if has_right:
         is_u = np.append(is_u, False)
         no_error = np.append(no_error, False)
     return is_u, ~is_u, no_error, is_u.size
 
 
-def _reset_history(t, y, model, conditions, mesh, bcL, bcR):
+def _reset_history(t, y, model, conditions, mesh, bcL, bcR, interface=None):
     ts0 = Struct(a0=1, dt=1, H=np.zeros((model.Ns, mesh.J)), HD=0)
+    if interface is not None:
+        ts0.interface = interface
     aux = assemble(y, model, conditions, mesh, bcL, bcR, ts0, False)[2]
-    return [t], [y], [aux.c], [aux.D1], [aux.D_faces]
+    states = aux.interface_n if interface is not None else np.zeros(0)
+    return [t], [y], [aux.c], [aux.D1], [aux.D_faces], [states]
 
 
 def _growth_deficit(y, model, mesh, dm_growth, c0):
@@ -189,13 +207,34 @@ def _lagrange(times, values, t_new):
     return out
 
 
-def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0, light=None):
+def _current_error(th_hist, Jh_hist, t_new, dt, J_new, rtol, atol):
+    """Local error of the terminal current (the step control option
+    current_step_control): the step's current against its extrapolation from
+    the accepted steps since the last history reset (at most three, the same
+    rule as the unknowns), scaled by rtol*(|J| + current_atol_A_cm2).  Zero
+    while fewer than two currents are known."""
+    known = [(time_point, current) for time_point, current in zip(th_hist[-3:], Jh_hist[-3:]) if np.isfinite(current)]
+    if len(known) < 2:
+        return 0.0
+    times = [time_point for time_point, current in known]
+    currents = [np.atleast_1d(current) for time_point, current in known]
+    J_predicted = _lagrange(times, currents, t_new)[0]
+    if len(known) == 3:
+        error_factor = dt / (t_new - times[0])
+    else:
+        error_factor = 0.5 * dt / (t_new - times[0])
+    return abs(J_new - J_predicted) * error_factor / (rtol * (abs(J_new) + atol))
+
+
+def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0, light=None, interface=None, Z0=None):
     """Integrates the anneal from the initial state Y0 (nv x J: psi/kBT, ln c).
 
     bias (optional, full wafer only): Struct with voltage(t) (V, left contact
     relative to the right one), breakpoints (s), dV_max (V per step), dt_max
     (s) and series_resistance (ohm cm^2); vR0: initial vR (units of kBT);
-    light (optional): d3rp.light.LightSource.
+    light (optional): d3rp.light.LightSource.  interface (optional): the
+    interface states (d3rp.interface_states.build_interface), with Z0 their
+    starting unknowns ln(n + c0) (cm^-2); they follow the node unknowns in y.
     Returns a Struct with t (0 and conditions.t_out), Yc and Xc (unknowns and
     node positions at each output time), mesh_final, the currents (per step
     at the outer faces, per face at the output times: currents, J_faces),
@@ -224,6 +263,10 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     Y0 = np.array(Y0, dtype=float)
     Y0[1:] = np.log(np.exp(Y0[1:]) + c0)
     y = Y0.ravel(order='F')
+    if interface is not None:
+        if mesh.symmetric:
+            raise ValueError('D3RP transient: interface states need the full wafer (no symmetry)')
+        y = np.concatenate([y, np.asarray(Z0, dtype=float).ravel()])
     if floating:
         y = np.append(y, vR0)
     if bias is not None and not floating:
@@ -255,9 +298,20 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     Xc[0] = mesh.x.copy()
     i_out = 0
 
-    th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist = _reset_history(0.0, y, model, conditions, mesh, bcL, bcR)
+    th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist, ih_hist = _reset_history(0.0, y, model, conditions, mesh, bcL, bcR,
+                                                                              interface)
+    # terminal current of each history point (NaN where unknown: at a reset)
+    Jh_hist = [np.nan]
+    current_control = bool(sv.get('current_step_control', False))
+    current_atol = float(sv.get('current_atol_A_cm2', 1e-12))
+    # tunneling feedback: the metal Fermi level of the left contact (E_ref of
+    # the bands' scale: the left contact is the potential reference)
+    tunneling_feedback = floating and bool(conditions.get('schottky_tunneling_feedback', False))
+    if tunneling_feedback:
+        metal_EF_eV = bcL.EFs - kT * bcL.phi
     # currents: per accepted step at the outer faces; per face at the output times
     step_currents = []
+    step_tunneling = []
     # particles carried through the first and last face, integrated with the
     # BDF formula of the steps (so that they balance the content changes exactly)
     transfer_hist = [np.zeros(2 * Ns)]
@@ -323,7 +377,7 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     tic = time.time()
     while t < t_end * (1 - 1e-12):
         J = mesh.J
-        is_u, is_phi, no_error, N = _index_sets(model, mesh, bcL, bcR)
+        is_u, is_phi, no_error, N = _index_sets(model, mesh, bcL, bcR, interface)
         next_out = t_stops[i_stop]
         dt = min(dt, sv.dt_max)
         if bias is not None:
@@ -349,13 +403,21 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             a2 = ratio ** 2 / (1 + ratio)
             H = a1 * ch_hist[-1] + a2 * ch_hist[-2]
             HD = a1 * Dh_hist[-1] + a2 * Dh_hist[-2]
+            H_interface = a1 * ih_hist[-1] + a2 * ih_hist[-2]
             order = 2
         else:
             a0 = 1.0
             H = -ch_hist[-1]
             HD = -Dh_hist[-1]
+            H_interface = -ih_hist[-1]
             order = 1
         ts = Struct(a0=a0, dt=dt, H=H, HD=HD)
+        if interface is not None:
+            ts.interface = interface
+            ts.H_interface = H_interface
+        if tunneling_feedback:
+            ts.tunneling = Struct(metal_EF_eV=metal_EF_eV,
+                                  floor_eV=tunneling_floor(yh_hist[-1], model, conditions, mesh, metal_EF_eV))
         t_new = next_out if lands_on_stop else t + dt
         if bias is not None:
             ts.bias = Struct(V_over_kT=bias.voltage(t_new) / kT, R_over_kT=bias.series_resistance / kT)
@@ -502,6 +564,20 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
                 n_positivity_retries += 1
                 continue
 
+        # currents of the step: conduction e*q_i*Flux_i at every face
+        # and the displacement current d(eps*E)/dt with the BDF formula of
+        # the step (with the same formula in the species balances the total
+        # is the same at every face)
+        if use_BDF2:
+            J_displacement = (a0 * aux_accepted.D_faces + a1 * Dfaces_hist[-1] + a2 * Dfaces_hist[-2]) / dt
+        else:
+            J_displacement = (aux_accepted.D_faces - Dfaces_hist[-1]) / dt
+        J_species = e * q[:, None] * aux_accepted.Flux
+        J_total = J_species.sum(axis=0) + J_displacement
+        if tunneling_feedback:
+            J_total = J_total + aux_accepted.tunneling.face_current
+        J_mean = np.mean(J_total)
+
         # local error estimate
         if error_factor > 0:
             error_vector = (y_new - y_pred) * error_factor
@@ -512,25 +588,20 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             error_norm = np.max(np.abs(error_vector) * weights) / sv.rtol
         else:
             error_norm = 0.0
+        # option: the terminal current controls the step too
+        if current_control:
+            error_norm = max(error_norm, _current_error(th_hist, Jh_hist, t_new, dt, J_mean, sv.rtol, current_atol))
         if error_norm > 1:
             n_rejected += 1
             dt = dt * max(0.2, 0.9 * error_norm ** (-1 / (order + 1)))
             continue
 
-        # currents of the accepted step: conduction e*q_i*Flux_i at every face
-        # and the displacement current d(eps*E)/dt with the BDF formula of
-        # the step (with the same formula in the species balances the total
-        # is the same at every face)
-        if use_BDF2:
-            J_displacement = (a0 * aux_accepted.D_faces + a1 * Dfaces_hist[-1] + a2 * Dfaces_hist[-2]) / dt
-        else:
-            J_displacement = (aux_accepted.D_faces - Dfaces_hist[-1]) / dt
-        J_species = e * q[:, None] * aux_accepted.Flux
-        J_total = J_species.sum(axis=0) + J_displacement
-        J_mean = np.mean(J_total)
         J_scale = np.max(aux_accepted.gross_current + np.abs(J_displacement))
         vR_now = y_new[-1] if floating else 0.0
         face_flux = np.concatenate([aux_accepted.Flux[:, 0], aux_accepted.Flux[:, -1]])
+        if tunneling_feedback:
+            # the tunneled electrons that cross the first face
+            face_flux[model.ie] += aux_accepted.tunneling.first_face_flux
         if use_BDF2:
             transfer_new = (dt * face_flux - a1 * transfer_hist[-1] - a2 * transfer_hist[-2]) / a0
         else:
@@ -539,6 +610,9 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             [t_new, bias.voltage(t_new) if bias is not None else np.nan, vR_now * kT, J_mean,
              np.max(np.abs(J_total - J_mean)) / max(J_scale, 1e-300), J_displacement[0], J_displacement[-1]],
             J_species[:, 0], J_species[:, -1], aux_accepted.Flux[:, 0], aux_accepted.Flux[:, -1], transfer_new]))
+        if tunneling_feedback:
+            step_tunneling.append([-aux_accepted.tunneling.J_net_A_cm2, -aux_accepted.tunneling.J_forward_A_cm2,
+                                   aux_accepted.tunneling.face_current[0]])
 
         # accept the step
         consecutive_failures = 0
@@ -549,16 +623,20 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
         th_hist.append(t)
         yh_hist.append(y)
         ch_hist.append(aux_accepted.c)
+        ih_hist.append(aux_accepted.interface_n if interface is not None else np.zeros(0))
         Dh_hist.append(aux_accepted.D1)
         Dfaces_hist.append(aux_accepted.D_faces)
         transfer_hist.append(transfer_new)
+        Jh_hist.append(J_mean)
         if len(th_hist) > 3:
             th_hist = th_hist[-3:]
             yh_hist = yh_hist[-3:]
             ch_hist = ch_hist[-3:]
+            ih_hist = ih_hist[-3:]
             Dh_hist = Dh_hist[-3:]
             Dfaces_hist = Dfaces_hist[-3:]
             transfer_hist = transfer_hist[-3:]
+            Jh_hist = Jh_hist[-3:]
         stats.append([t, dt, it, error_norm, order])
         if verbose > 1:
             print(f'    step {n_steps:5d}  t = {t:10.4e}  dt = {dt:9.3e}  order {order}  Newton {it:2d}  err {error_norm:6.3f}  '
@@ -643,7 +721,9 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
                     n_removed[1] += 1
                     mesh_changed = True
         if mesh_changed:
-            th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist = _reset_history(t, y, model, conditions, mesh, bcL, bcR)
+            th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist, ih_hist = _reset_history(t, y, model, conditions, mesh, bcL,
+                                                                                      bcR, interface)
+            Jh_hist = [np.nan]
             transfer_hist = [transfer_hist[-1]]
             G_res_hist = [G_res_hist[-1]]
             G_inserted += _growth_deficit(y, model, mesh, dm_growth, c0) - G_deficit_before
@@ -661,6 +741,8 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
                                         flux=np.full((Ns, mesh.J - 1), np.nan))
             else:
                 J_faces[i_out] = Struct(J_species=J_species, J_displacement=J_displacement, flux=aux_accepted.Flux.copy())
+                if tunneling_feedback:
+                    J_faces[i_out].J_tunneling = aux_accepted.tunneling.face_current.copy()
             growth_out[:, i_out] = [G_res_L / n_eff_L, G_res_R / n_eff_R]
             EFs_out[i_out] = bcL.EFs
             G_res_out[:, i_out] = [G_res_L, G_res_R]
@@ -684,7 +766,9 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
         # a step of the source voltage: restart the integration (BDF1, no
         # extrapolation across the jump) with a small step
         if reached_stop and np.any(np.abs(jump_times - t) <= 1e-12 * max(t, 1e-30)):
-            th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist = _reset_history(t, y, model, conditions, mesh, bcL, bcR)
+            th_hist, yh_hist, ch_hist, Dh_hist, Dfaces_hist, ih_hist = _reset_history(t, y, model, conditions, mesh, bcL,
+                                                                                      bcR, interface)
+            Jh_hist = [np.nan]
             transfer_hist = [transfer_hist[-1]]
             G_res_hist = [G_res_hist[-1]]
             dt = sv.dt0
@@ -701,7 +785,13 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
                           J_species_right=columns[:, 7 + Ns:7 + 2 * Ns], flux_left=columns[:, 7 + 2 * Ns:7 + 3 * Ns],
                           flux_right=columns[:, 7 + 3 * Ns:7 + 4 * Ns], transferred_left=columns[:, 7 + 4 * Ns:7 + 5 * Ns],
                           transferred_right=columns[:, 7 + 5 * Ns:])
+    if tunneling_feedback:
+        tunneling_columns = np.array(step_tunneling, dtype=float).reshape(-1, 3)
+        sol.currents.J_tunneling = tunneling_columns[:, 0]
+        sol.currents.J_tunneling_forward = tunneling_columns[:, 1]
+        sol.currents.J_tunneling_left = tunneling_columns[:, 2]
     sol.J_faces = J_faces
+    sol.interface = interface
     sol.surface_growth_cm = growth_out
     sol.EFs_left_t = EFs_out
     sol.G_to_surface_cm2 = G_res_out

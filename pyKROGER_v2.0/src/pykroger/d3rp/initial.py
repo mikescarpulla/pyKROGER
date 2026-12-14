@@ -11,6 +11,7 @@ from ..functions import resolve
 from ..kinetics.equilibrium import kinetic_equilibrium, kinetic_fullquench
 from ..kinetics.network import kinetic_network, kinetic_qe_concentrations
 from ..struct import Struct
+from .interface_states import equilibrium_densities, node_charge
 from .layers import layers
 
 
@@ -111,7 +112,7 @@ def initial_bulk(model, conditions, defects, rxns, T, init_mode, with_layers=Fal
     return (cbulk, E_ref, c_T_init, layer_bulk) if with_layers else (cbulk, E_ref, c_T_init)
 
 
-def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk=None):
+def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk=None, interface=None):
     """Initial state at t = 0 for the isothermal anneal.
 
     Every defect family keeps its (uniform) bulk total, but its chargestates,
@@ -126,6 +127,8 @@ def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk=
     Layered wafer (layer_bulk from initial_bulk, mesh.layer_weights and
     mesh.fixed_charge from d3rp_mesh): each family total is that of the layers
     in each control volume, and the fixed doping is part of the charge.
+    Interface states (interface, d3rp.interface_states): their equilibrium
+    sheet charge is part of the charge of their nodes.
     """
     T = conditions.T_anneal
     kT = conditions.kB * T
@@ -167,6 +170,10 @@ def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk=
         diagonal[:-1] += eps_kT / h
         diagonal[1:] += eps_kT / h
         diagonal -= e * volume * drho
+        if interface is not None:
+            states, dstates = equilibrium_densities(interface, phi, E_ref, kT)
+            F -= e * node_charge(interface, states, J)
+            diagonal -= e * node_charge(interface, dstates, J)
         lower = -eps_kT / h
         upper = -eps_kT / h
         F[dirichlet] = 0

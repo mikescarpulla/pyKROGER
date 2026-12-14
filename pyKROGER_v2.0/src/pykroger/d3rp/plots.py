@@ -138,3 +138,45 @@ def plot_results(result, defects, conditions, times=None, min_conc=1e12, depth_s
         axis.grid(True)
     figures.append(figure)
     return figures
+
+
+def plot_interface_states(result):
+    """Figures of the interface states of a D3RP1D_TD result (conditions.interface_defects), the same curves as the
+    'Interface state charge vs time' and 'Left contact barrier vs time' plots of the MATLAB results viewer.
+
+    1: sheet charge of each entry and of all entries vs time (C/cm2)
+    2: barrier at the left contact, Ec(0) - E_F,metal, vs time (eV), when the run has one
+
+    Returns the figures ([] when the result has no interface states).
+    MATLAB: D3RP_results_viewer.m (D3RP_viewer_series.m, 'interface_charge' and 'interface_barrier').
+    """
+    import matplotlib.pyplot as plt
+
+    states = result.get('interface_states', None) if hasattr(result, 'get') else getattr(result, 'interface_states', None)
+    if states is None:
+        return []
+    t = np.ravel(np.asarray(result.t, dtype=float))
+    charge = np.atleast_2d(np.asarray(states.charge_C_cm2, dtype=float))
+    figures = []
+    figure, axis = plt.subplots(num='Interface state charge', clear=True)
+    for k, name in enumerate(states.names):
+        axis.plot(t, charge[k], label=f'{name} (x = {float(np.ravel(states.x_um)[k]):.4g} µm)')
+    axis.plot(t, charge.sum(axis=0), 'k--', label='all interface states')
+    axis.set_xscale('symlog', linthresh=max(float(t[t > 0].min()) if np.any(t > 0) else 1.0, 1e-30))
+    axis.set_xlabel('time (s)')
+    axis.set_ylabel('Sheet charge (C cm$^{-2}$)')
+    axis.set_title('Interface state charge')
+    axis.legend(loc='best')
+    axis.grid(True)
+    figures.append(figure)
+    barrier = np.ravel(np.asarray(states.barrier_eV, dtype=float))
+    if np.any(np.isfinite(barrier)):
+        figure, axis = plt.subplots(num='Left contact barrier', clear=True)
+        axis.plot(t, barrier, label='barrier at the left contact')
+        axis.set_xscale('symlog', linthresh=max(float(t[t > 0].min()) if np.any(t > 0) else 1.0, 1e-30))
+        axis.set_xlabel('time (s)')
+        axis.set_ylabel('E$_C$(0) - E$_{F,metal}$ (eV)')
+        axis.set_title('Left contact barrier (moves with the trapped charge behind an interfacial layer)')
+        axis.grid(True)
+        figures.append(figure)
+    return figures

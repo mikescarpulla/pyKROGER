@@ -13,8 +13,10 @@ from .initial import initial_bulk, initial_profile
 from .layers import layers
 from .light import LightSource, has_light
 from .postprocess import postprocess, report_diffusion
+from .problem_check import check_conditions, decide
 from .schottky import schottky_leakage_result
 from .site_exclusion import site_exclusion_setup
+from .solution_check import store_checks
 from .transient import transient
 
 
@@ -117,10 +119,12 @@ def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
             print(f'{name} total changed by {abs(totals[-1] / totals[0] - 1):.2e} (relative)')
     # Schottky reverse leakage of every stored profile (post-processing)
     result = schottky_leakage_result(result, conditions)
+    # post-run solution checks: a pass/fail table in result.checks, printed
+    result = store_checks(result, setup.model, conditions, defects, bcL, bcR)
     return result
 
 
-def D3RP1D(conditions, defects, rxns, precips=None):
+def D3RP1D(conditions, defects, rxns, precips=None, accept_warnings=False, check_problem=True):
     """Runs one isothermal anneal of a wafer (KROGER.D3RP1D).
 
     1) builds the model (species + reaction network from rxns) at
@@ -145,7 +149,15 @@ def D3RP1D(conditions, defects, rxns, precips=None):
     held in place (no transport).
     conditions, defects and rxns are not modified and not copied into the
     result, which holds computed results only.
+
+    The run starts with the problem checker (d3rp.problem_check): errors stop
+    it with one message listing every problem; warnings are printed and the
+    user is asked whether to go on, unless accept_warnings (scripts and batch
+    runs, which otherwise stop).  check_problem=False skips the checker (a
+    caller that has already checked the problem).
     """
+    if check_problem:
+        decide(check_conditions(conditions, defects, rxns, 'D3RP1D'), 'D3RP1D', accept_warnings)
     setup = build_model(conditions, defects, rxns, precips)
     model = setup.model
     cbulk = setup.cbulk

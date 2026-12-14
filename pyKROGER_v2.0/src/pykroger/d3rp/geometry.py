@@ -10,6 +10,7 @@ from ..functions import resolve
 from ..struct import Struct
 from .layers import layer_nodes, layers
 from .site_exclusion import site_exclusion_surface
+from .thermionic_contact import contact_setup
 
 
 def surface_EF_reference(conditions, side):
@@ -138,7 +139,12 @@ def surface_bc(model, conditions, defects, side, E_ref, EF_bulk=None):
     bc.type[i]: 0 = no flux, 1 = Dirichlet (surface equilibrium), 2 = Robin;
     mobile electronic carriers are Dirichlet unless
     conditions.carrier_surface_velocity_<side>_cm_s gives them a finite
-    surface recombination velocity (Robin);
+    surface recombination velocity (Robin); with
+    conditions.schottky_thermionic_emission_contact the band carriers of a
+    Schottky contact are Robin with their Richardson velocity
+    (d3rp.thermionic_contact), and bc.image_force_charge (their charge, 0 for
+    the other species) and bc.image_force_coefficient_eV give the
+    image-force lowering that the assembly applies to them;
     bc.c[i]: surface-equilibrium concentration (cm^-3); bc.v[i]: exchange
     velocity (cm/s) of Robin species; bc.phi: psi/kBT at the surface (gauge:
     the electron electrochemical potential at the surfaces is E_ref, so
@@ -186,8 +192,16 @@ def surface_bc(model, conditions, defects, side, E_ref, EF_bulk=None):
     use_robin = conditions.surface_exchange_flag == 'Robin'
     # electronic carriers: mobile ones (band carriers, hopping polarons) are in
     # equilibrium with the pinned surface Fermi level; immobile ones get no flux
-    carriers = carrier_concentrations(EFs, kT, bands.Ec, bands.Ev, bands.Nc, bands.Nv, conditions)[0][:, 0]
+    carriers, carrier_info = carrier_concentrations(EFs, kT, bands.Ec, bands.Ev, bands.Nc, bands.Nv, conditions)
+    carriers = carriers[:, 0]
     velocity = surface_carrier_velocity(conditions, side, carriers.size)
+    # thermionic-emission contact (d3rp.thermionic_contact): the band carriers
+    # of a Schottky contact get their Richardson velocity, raised by the
+    # image-force lowering in the assembly
+    thermionic_velocity, bc_image_force_charge, bc_image_force_coefficient = contact_setup(
+        conditions, side, carrier_info, model)
+    derived = ~np.isnan(thermionic_velocity)
+    velocity[derived] = thermionic_velocity[derived]
     for i in range(Ns):
         if model.carrier[i] >= 0:
             if model.D_depth[i] > 0:
@@ -219,6 +233,8 @@ def surface_bc(model, conditions, defects, side, E_ref, EF_bulk=None):
     if site_exclusion is not None and np.any(exchanging):
         c_excluded = site_exclusion_surface(site_exclusion, lnc_dilute, exchanging)
         bc.c[exchanging] = c_excluded[exchanging]
+    bc.image_force_charge = np.where(bc.type == 2, bc_image_force_charge, 0.0)
+    bc.image_force_coefficient_eV = bc_image_force_coefficient
     bc.EFs = EFs
     bc.phi = (EFs - E_ref) / kT
     bc.mu = mu

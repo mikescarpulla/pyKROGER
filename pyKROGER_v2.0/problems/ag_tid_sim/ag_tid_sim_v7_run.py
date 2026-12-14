@@ -1,7 +1,7 @@
 """Runs version 7 of the Ag_TID_sim problem (Ag_TID_sim_v7_problem.json) with pyKROGER.D3RP1D-TD.
 
 Ag_TID_sim_v6 with the STH1 level 0.69 eV above Ev, band holes leaving the
-Schottky contact at 10 cm/s, the ion pairs added from 1 um below the contact,
+Schottky contact at 10 cm/s, the ion pairs added from 10 nm below the contact,
 Schottky reverse leakage at every output, 0.1 nm contact cells and outputs
 every 30 s to 1 h (ag_tid_sim_v7_make_problem.py).  Edit the JSON file to
 change the problem; KROGER (MATLAB) runs the same file

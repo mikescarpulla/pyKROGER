@@ -39,6 +39,9 @@ parameters.donor_total_cm3 = 1e5
 parameters.donor_mobility_cm2_Vs = 0.0
 parameters.right_donor_concentration_cm3 = 1e5
 conditions, defects, rxns = quiet(hypothetical_ab.setup, parameters)
+# the external circuit of the D3RP1D_TD runs: no series resistance, a 1 cm2 device
+conditions.bias_series_resistance_ohm = 0.0
+conditions.device_area_cm2 = 1.0
 q = conditions.q
 eps = conditions.eps_r * conditions.eps0
 
@@ -55,7 +58,7 @@ middle = P.x_um.size // 2
 conductance = q * (conditions.carrier_mu300[1] * P.C[middle, 1] + conditions.carrier_mu300[0] * P.C[middle, 0]) / thickness
 report_check('J / (sigma*V/L) - 1', abs(result.currents.J_total[-1] / (0.1 * conductance) - 1), 1e-8)
 report_check('continuity error of the total current', np.max(result.currents.continuity_error), 1e-10)
-resistor.bias_series_resistance_ohm_cm2 = 1 / conductance
+resistor.bias_series_resistance_ohm = 1 / conductance
 result = quiet(D3RP1D_TD, resistor, defects, rxns)
 report_check('with R_s = R: J / (sigma*V/(2L)) - 1', abs(result.currents.J_total[-1] / (0.05 * conductance) - 1), 1e-8)
 report_check('with R_s = R: |V_device - V/2| (V)', abs(result.currents.V_device[-1] - 0.05), 1e-9)

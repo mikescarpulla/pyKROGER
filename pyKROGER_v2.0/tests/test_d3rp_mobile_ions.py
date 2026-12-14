@@ -115,6 +115,8 @@ def _resistor_problem():
     parameters.right_donor_concentration_cm3 = 1e5
     conditions, defects, rxns = _quiet(hypothetical_ab.setup, parameters)
     conditions.EFs_ref = 'bulk'
+    conditions.bias_series_resistance_ohm = 0.0
+    conditions.device_area_cm2 = 1.0
     return conditions, defects, rxns
 
 
@@ -132,7 +134,7 @@ def test_bias_protocol_tables():
     times, voltages = bias_table_cyclic_sweep(0.0, [1.0, -0.5], 10.0, cycles=2)
     assert np.allclose(np.diff(times), np.abs(np.diff(voltages)) / 10.0)
     assert voltages[0] == 0 and voltages[-1] == 0 and voltages.size == 7
-    conditions = Struct()
+    conditions = Struct(bias_series_resistance_ohm=0.0, device_area_cm2=1.0)
     conditions.bias_times_s, conditions.bias_voltages_V = bias_table_steps([1.0, 2.0], [0.5, -0.2], V_initial=0.1)
     protocol = BiasProtocol(conditions)
     assert protocol.voltage(0.5) == 0.1
@@ -142,7 +144,7 @@ def test_bias_protocol_tables():
     assert protocol.voltage(5.0) == -0.2
     assert np.allclose(protocol.jump_times, [1.0, 2.0])
     from pykroger.d3rp.protocols import bias_table_staircase
-    conditions = Struct()
+    conditions = Struct(bias_series_resistance_ohm=0.0, device_area_cm2=1.0)
     conditions.bias_times_s, conditions.bias_voltages_V, measure = bias_table_staircase(0.0, 1.0, 4, 1e-3)
     protocol = BiasProtocol(conditions)
     assert np.allclose(measure, [1e-3, 2e-3, 3e-3, 4e-3, 5e-3])
@@ -161,7 +163,7 @@ def test_bias_resistor_and_series_resistance():
     assert abs(result.currents.J_total[-1] / (0.1 * conductance) - 1) < 1e-8
     assert np.max(result.currents.continuity_error) < 1e-10
     # a series resistance equal to the wafer resistance halves the current
-    conditions.bias_series_resistance_ohm_cm2 = 1 / conductance
+    conditions.bias_series_resistance_ohm = 1 / conductance
     result = _quiet(D3RP1D_TD, conditions, defects, rxns)
     assert abs(result.currents.J_total[-1] / (0.05 * conductance) - 1) < 1e-8
     assert abs(result.currents.V_device[-1] - 0.05) < 1e-9
@@ -191,7 +193,8 @@ def test_bias_open_circuit_equals_floating_D3RP1D():
     floating = _quiet(D3RP1D, conditions, defects, rxns)
     conditions.bias_times_s = [0.0]
     conditions.bias_voltages_V = [0.0]
-    conditions.bias_series_resistance_ohm_cm2 = 1e40
+    conditions.bias_series_resistance_ohm = 1e40
+    conditions.device_area_cm2 = 1.0
     biased = _quiet(D3RP1D_TD, conditions, defects, rxns)
     assert np.max(np.abs(biased.vR - floating.vR)) < 2e-3 * np.max(np.abs(floating.vR))
     # zero current, up to the round-off of the large displacement and ionic currents
@@ -253,6 +256,8 @@ def test_light_generation_and_collection():
     lit.light_factors = [0, 1, 1]
     lit.bias_times_s = [0.0]
     lit.bias_voltages_V = [0.0]
+    lit.bias_series_resistance_ohm = 0.0
+    lit.device_area_cm2 = 1.0
     lit.t_out = [1e-9, 1e-6]
     result = _quiet(D3RP1D_TD, lit, defects, rxns, start=equilibrium)
     half_cell = 0.5 * (mesh.x[1] - mesh.x[0])
@@ -264,6 +269,8 @@ def test_light_generation_and_collection():
 def test_capacitance_voltage_mott_schottky():
     from pykroger.d3rp import capacitance_voltage
     conditions, defects, rxns, equilibrium = _schottky_equilibrium()
+    conditions.bias_series_resistance_ohm = 0.0
+    conditions.device_area_cm2 = 1.0
     cv = capacitance_voltage(conditions, defects, rxns, equilibrium, [0.0, 0.2, 0.4, 0.6], 1e5, hold_s=1e-4)
     slope = np.polyfit(cv.V, 1 / cv.C ** 2, 1)[0]
     doping = 2 / (conditions.q * conditions.eps_r * conditions.eps0 * slope)
@@ -280,6 +287,8 @@ def test_thermionic_velocity_and_frozen_species():
     conditions.frozen_species_names = ['M_{i}^{+1}', 'M_{i}^{0}']
     conditions.bias_times_s = [0, 1e-9, 1e-5]
     conditions.bias_voltages_V = [0, 1.0, 1.0]
+    conditions.bias_series_resistance_ohm = 0.0
+    conditions.device_area_cm2 = 1.0
     conditions.t_out = [1e-9, 1e-5]
     result = _quiet(D3RP1D_TD, conditions, defects, rxns)
     family = list(result.fam_names).index('M_{i}')

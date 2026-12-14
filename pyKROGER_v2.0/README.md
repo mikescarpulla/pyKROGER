@@ -111,6 +111,20 @@ result = pykroger.D3RP1D_TD(conditions, defects, rxns, start=equilibrated)
 V, J = result.currents.V_applied, result.currents.J_total      # J-V curve (A/cm2)
 ```
 
+Every run is checked before it starts (`pykroger.d3rp.problem_check`: errors
+stop it, warnings ask whether to go on, unless `accept_warnings=True`) and
+after it ends (`result.checks`, a pass/fail table; `pykroger.d3rp.solution_check`
+re-checks a saved result).  D3RP1D-TD runs need `bias_series_resistance_ohm`
+(0 for none) and take `device_area_cm2` (1 cm2 by default).  Switches, all off
+by default: velocity saturation (`carrier_vsat_cm_s`, `carrier_vsat_beta`), a
+thermionic Schottky contact (`schottky_thermionic_emission_contact`), the
+tunneling current through the Schottky barrier fed back into the solver
+(`schottky_tunneling_feedback`), the total current in the step control
+(`conditions.solver.current_step_control`) and defect states on the left
+contact or on layer boundaries (`conditions.interface_defects`, plots in
+`pykroger.d3rp.plots.plot_interface_states`).  Inputs, method and limits: KROGER
+`D3RP/README_D3RP.md`, the same in both codes.
+
 `conditions` and `defects` are `pykroger.Struct`s: dicts whose keys are also
 attributes, holding the same fields as the MATLAB structs.  Copy one with
 `c = conditions.copy()` before changing it (assignment does not copy in

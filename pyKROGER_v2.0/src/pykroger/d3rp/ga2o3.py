@@ -430,3 +430,34 @@ def build_reactions(defects=None, defects_file=DEFECT_DATABASE, generation_param
     if print_table:
         rxns_print(rxns, defects, conditions)
     return rxns
+
+
+# Velocity saturation of the carriers in beta-Ga2O3 (d3rp.velocity_saturation;
+# not applied by default: a problem gives carrier_vsat_cm_s and
+# carrier_vsat_beta, e.g. from velocity_saturation below).
+#   Electrons: Ghosh and Singisetti, J. Appl. Phys. 122, 035702 (2017),
+#   doi:10.1063/1.4986174 (ab initio velocity-field curves): peak drift
+#   velocity ~2e7 cm/s near 200 kV/cm, Barnes-model saturation velocity
+#   1e7 cm/s along x and z (1.5e7 cm/s along y).  v_sat = 1e7 cm/s here.
+#   No Caughey-Thomas exponent is published for beta-Ga2O3: beta = 2 is a
+#   PLACEHOLDER (the common value for electrons in Si).
+#   Holes and self-trapped holes: no published saturation velocity (holes
+#   self-trap within ps); v_sat = 1e6 cm/s and beta = 1 are PLACEHOLDERS.
+GA2O3_VELOCITY_SATURATION = {
+    'e^{-}': (1e7, 2.0),          # v_sat from doi:10.1063/1.4986174; beta placeholder
+    'h^{+}': (1e6, 1.0),          # placeholder
+    'STH': (1e6, 1.0),            # placeholder, every self-trapped hole STH_{k}^{+1}
+}
+
+
+def velocity_saturation(carrier_names):
+    """carrier_vsat_cm_s and carrier_vsat_beta of beta-Ga2O3 for the carriers
+    carrier_names (see GA2O3_VELOCITY_SATURATION for sources and placeholders);
+    NaN for a carrier with no entry."""
+    vsat = np.full(len(carrier_names), np.nan)
+    beta = np.full(len(carrier_names), np.nan)
+    for k, name in enumerate(carrier_names):
+        key = 'STH' if name.startswith('STH') else name
+        if key in GA2O3_VELOCITY_SATURATION:
+            vsat[k], beta[k] = GA2O3_VELOCITY_SATURATION[key]
+    return vsat, beta

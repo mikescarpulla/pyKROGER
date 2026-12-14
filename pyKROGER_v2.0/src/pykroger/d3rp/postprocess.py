@@ -53,7 +53,9 @@ def postprocess(sol, model, conditions, defects):
     Currents (A/cm^2, along +x, from the BDF formula of the accepted
     steps): prof[k].J_species (faces x Ns, conduction current e*q_i*Flux_i of
     every species), J_displacement, J_total and x_face_um (NaN at t = 0 and
-    after a mesh change); out.currents: one row per accepted step with t,
+    after a mesh change), and with conditions.schottky_tunneling_feedback
+    J_tunneling (the tunneled electrons' current at the faces, part of
+    J_total); out.currents: one row per accepted step with t,
     V_applied (NaN without bias), V_device (= vR, left contact relative to
     the right one), J_total (mean over the faces), continuity_error (largest
     deviation of the total current between faces / largest one-way
@@ -100,6 +102,8 @@ def postprocess(sol, model, conditions, defects):
     out.element_totals = np.zeros((num_elements, nt))
     out.vR = np.zeros(nt)
     out.prof = []
+    # tunneling feedback: every profile gets J_tunneling
+    has_tunneling_faces = any('J_tunneling' in faces for faces in sol.J_faces)
     for k in range(nt):
         x = np.asarray(sol.Xc[k])
         J = x.size
@@ -158,6 +162,13 @@ def postprocess(sol, model, conditions, defects):
         P.J_displacement = faces.J_displacement.copy()
         P.flux = faces.flux.T.copy()
         P.J_total = P.J_species.sum(axis=1) + P.J_displacement
+        if has_tunneling_faces:
+            # conditions.schottky_tunneling_feedback: the tunneled electrons' current
+            # (NaN where the faces have no step, as J_species)
+            P.J_tunneling = np.full(P.J_displacement.size, np.nan)
+            if 'J_tunneling' in faces:
+                P.J_tunneling = np.asarray(faces.J_tunneling, dtype=float).ravel().copy()
+            P.J_total = P.J_total + P.J_tunneling
         out.prof.append(P)
         rho = model.q @ c
         if layer_info is not None:

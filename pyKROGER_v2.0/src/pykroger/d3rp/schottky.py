@@ -13,7 +13,19 @@ https://doi.org/10.1063/5.0070668:
   layer near the contact that narrows the barrier enters directly);
 - :func:`schottky_leakage_closed_form`: their closed-form unified TE-TFE
   expression (Eqs. 1-9 and the compact barrier-shape parameter beta of their
-  Table II) for a triangular barrier set by the surface field alone.
+  Table II) for a triangular barrier set by the surface field alone;
+- :func:`schottky_field_emission_closed_form`: field emission (FE, tunneling
+  of electrons from below the metal Fermi level) through the image-rounded
+  triangular (Schottky-Nordheim) barrier, the Murphy-Good expression
+  (E. L. Murphy, R. H. Good, Phys. Rev. 102, 1464 (1956),
+  https://doi.org/10.1103/PhysRev.102.1464; after R. H. Fowler, L. Nordheim,
+  Proc. R. Soc. A 119, 173 (1928), https://doi.org/10.1098/rspa.1928.0091),
+  with R. G. Forbes' approximations of the barrier functions v(f) and t(f)
+  (Appl. Phys. Lett. 89, 113122 (2006), https://doi.org/10.1063/1.2354582).
+  It holds above the TE-TFE closed form's field limit, where c kT < 1.
+
+The WKB integral covers TE, TFE and FE alike: it runs over all electron
+energies, from far below the metal Fermi level (FE) to above the barrier (TE).
 
 Both take the material constants from conditions:
     schottky_tunneling_mass   tunneling effective mass / m0 (e.g. 0.3)
@@ -86,8 +98,41 @@ def closed_form_field_limit_V_cm(barrier_eV, T, conditions):
     return field_scale * np.sqrt(barrier_eV / (KB_EV * T))
 
 
-def schottky_leakage_wkb(x_um, barrier_eV, T, conditions, depth_nm=200.0, energy_floor_eV=-0.6,
-                         num_energies=400, step_nm=0.01):
+def schottky_field_emission_closed_form(field_V_cm, barrier_eV, T, conditions, max_ckT=0.8):
+    """Field-emission reverse current (A/cm2) through a Schottky-Nordheim barrier
+    (triangular, height barrier_eV, surface field field_V_cm, with image-force
+    rounding), the Murphy-Good expression with the same supply function and
+    masses as :func:`schottky_leakage_wkb`:
+
+        J_FE = (A*/kB^2) exp(-b v(f)) / c^2 * pi c kT / sin(pi c kT),
+        b = 4 sqrt(2 m) phi^(3/2) / (3 hbar q F),  c = 2 sqrt(2 m phi) t(f) / (hbar q F),
+        f = (dphi_IFL / phi)^2,  v ~ 1 - f + (f/6) ln f,  t ~ 1 + f/9 - (f/18) ln f
+
+    (energies in J; with A* = 4 pi q m kB^2 / h^3 this is the Fowler-Nordheim
+    q^3 F^2 / (8 pi h phi t^2) exp(-b v)).  Valid while c kT < 1 (the field is
+    above the TE-TFE closed form's limit, where c kT = 1); NaN where
+    c kT > max_ckT, or where the image force removes the barrier (f >= 1)."""
+    mass, eps_r, richardson = _constants(conditions)
+    field = np.abs(np.asarray(field_V_cm, dtype=float)) * 100.0        # V/m
+    phi = float(barrier_eV) * Q                                         # J
+    kT = KB_EV * T * Q                                                  # J
+    f = (image_force_lowering_eV(field_V_cm, eps_r) / float(barrier_eV)) ** 2
+    f_safe = np.clip(f, 1e-300, 1.0)
+    v = 1.0 - f_safe + f_safe / 6.0 * np.log(f_safe)
+    t = 1.0 + f_safe / 9.0 - f_safe / 18.0 * np.log(f_safe)
+    m = mass * M0
+    with np.errstate(divide='ignore', invalid='ignore'):
+        b = 4.0 * np.sqrt(2.0 * m) * phi ** 1.5 / (3.0 * HBAR * Q * field)
+        c = 2.0 * np.sqrt(2.0 * m * phi) * t / (HBAR * Q * field)       # 1/J
+        ckT = c * kT
+        thermal = np.where(ckT > 0, np.pi * ckT / np.sin(np.pi * ckT), 1.0)
+        kB = KB_EV * Q                                                  # J/K
+        current = richardson / kB ** 2 * np.exp(-b * v) / c ** 2 * thermal
+    return np.where((ckT <= max_ckT) & (f < 1.0), current, np.nan)
+
+
+def schottky_leakage_wkb(x_um, barrier_eV, T, conditions, depth_nm=200.0, energy_floor_eV=None,
+                         num_energies=400, step_nm=0.01, floor_tolerance=1e-9, deepest_eV=-20.0):
     """Thermionic + WKB tunneling reverse current (A/cm2) through the barrier
     U(x) = E_c(x) - E_F(metal) (eV) given at the depths x_um (um, x = 0 at the
     metal), with image-force lowering -q/(16 pi eps x):
@@ -97,9 +142,13 @@ def schottky_leakage_wkb(x_um, barrier_eV, T, conditions, depth_nm=200.0, energy
     E measured from the metal Fermi level, P = 1 above the barrier top and
     exp(-2 int sqrt(2 m (U - E))/hbar dx) below it (backflow from the
     semiconductor neglected: reverse bias).  The barrier is linearly
-    interpolated onto a step_nm grid to depth_nm; energies run from
-    energy_floor_eV (or the lowest U in that depth) to the barrier top.
-    Returns (J_total, J_over, J_tunnel)."""
+    interpolated onto a step_nm grid to depth_nm; energies run from the floor
+    to the barrier top.  Field emission is the part from below the metal Fermi
+    level (E < 0): by default (energy_floor_eV None) the floor is found for
+    each barrier as the energy below which the integrand stays under
+    floor_tolerance of its peak (searched down to deepest_eV, and never below
+    the lowest U in the depth); a number fixes it.  Returns (J_total, J_over,
+    J_tunnel, J_FE), J_FE being the part of J_tunnel from E < 0."""
     mass, eps_r, richardson = _constants(conditions)
     kT = KB_EV * T
     x_nodes = np.asarray(x_um, dtype=float) * 1e3                      # nm
@@ -110,20 +159,39 @@ def schottky_leakage_wkb(x_um, barrier_eV, T, conditions, depth_nm=200.0, energy
     image = Q / (16.0 * np.pi * eps_r * EPS0 * x * 1e-9)               # eV (J/C = V, per electron)
     u_eff = u - image
     top = u_eff.max()
-    floor = max(energy_floor_eV, u_eff.min())
-    energies = np.linspace(floor, top, num_energies)
+    lowest = u_eff.min()
     kappa_scale = np.sqrt(2.0 * mass * M0 * Q) / HBAR * 1e-9           # 1/nm per sqrt(eV)
-    # tunneling exponent for every energy below the top: only the classically
-    # forbidden part between the turning points counts
-    excess = np.clip(u_eff[None, :] - energies[:, None], 0.0, None)
-    exponent = 2.0 * kappa_scale * np.sqrt(excess).sum(axis=1) * step_nm
-    probability = np.exp(-exponent)
-    supply = np.logaddexp(0.0, -energies / kT)                         # ln(1 + exp(-E/kT))
     prefactor = richardson * T ** 2 / kT                               # A* T / kB, in A/cm2 per eV
-    j_tunnel = np.trapezoid(prefactor * probability * supply, energies)
+
+    def integrand(energies):
+        # tunneling exponent for every energy below the top: only the
+        # classically forbidden part between the turning points counts
+        excess = np.clip(u_eff[None, :] - energies[:, None], 0.0, None)
+        exponent = 2.0 * kappa_scale * np.sqrt(excess).sum(axis=1) * step_nm
+        supply = np.logaddexp(0.0, -energies / kT)                     # ln(1 + exp(-E/kT))
+        return prefactor * np.exp(-exponent) * supply
+
+    if energy_floor_eV is None:
+        # coarse search for where the integrand falls below floor_tolerance of its peak
+        coarse = np.linspace(max(deepest_eV, lowest), top, 200)
+        values = integrand(coarse)
+        keep = np.nonzero(values >= floor_tolerance * values.max())[0]
+        floor = coarse[max(keep[0] - 1, 0)] if keep.size else coarse[0]
+    else:
+        floor = energy_floor_eV
+    floor = max(floor, lowest)
+    energies = np.linspace(floor, top, num_energies)
+    values = integrand(energies)
+    j_tunnel = np.trapezoid(values, energies)
+    below = energies <= 0.0
+    if below.sum() >= 2:
+        e_fe = np.append(energies[below], 0.0) if energies[below][-1] < 0.0 else energies[below]
+        j_fe = np.trapezoid(np.interp(e_fe, energies, values), e_fe)
+    else:
+        j_fe = 0.0
     # over the barrier (P = 1): A* T^2 ln-supply integrated analytically from the top
     j_over = prefactor * kT * _supply_integral(top / kT)
-    return j_over + j_tunnel, j_over, j_tunnel
+    return j_over + j_tunnel, j_over, j_tunnel, j_fe
 
 
 def _supply_integral(a):
@@ -140,9 +208,16 @@ def schottky_leakage_result(result, conditions):
     result.schottky_leakage (when conditions.schottky_tunneling_mass is set and
     the left contact is a Schottky barrier, EFs_ref 'Ec'): t, J (thermionic +
     WKB tunneling through the computed barrier E_c(x) - E_F(metal)), J_over,
-    J_tunnel, J_closed_form (Li-Jena-Xing closed form for the same barrier
-    height and surface field; NaN above that model's field limit) and field_V_cm (the drop of E_c over the first
-    schottky_field_depth_nm, default 10 nm, divided by that depth).  The metal
+    J_tunnel, J_FE (the part of J_tunnel from below the metal Fermi level:
+    field emission), J_closed_form (closed form for the same barrier height and
+    surface field: Li-Jena-Xing TE + TFE up to their field limit, Murphy-Good
+    field emission above it where c kT <= 0.8, NaN in between),
+    J_closed_form_FE (the Murphy-Good term alone, NaN where c kT > 0.8) and
+    field_V_cm (the drop of E_c over the first
+    schottky_field_depth_nm, default 10 nm, divided by that depth), and label,
+    which says that these currents are post-processed (with
+    conditions.schottky_tunneling_feedback the coupled tunneling current of the
+    solver is result.currents.J_tunneling).  The metal
     Fermi level at the left contact is result.E_ref.  Computed after the run:
     it does not change the solution.  MATLAB twin: D3RP_schottky_leakage_result.m"""
     from ..struct import Struct
@@ -154,17 +229,25 @@ def schottky_leakage_result(result, conditions):
     field_depth_nm = float(conditions.get('schottky_field_depth_nm', 10.0))
     T = float(conditions.T_anneal)
     t = np.asarray(result.t, dtype=float)
-    leak = Struct(t=t, J=np.zeros(t.size), J_over=np.zeros(t.size), J_tunnel=np.zeros(t.size),
-                  J_closed_form=np.zeros(t.size), field_V_cm=np.zeros(t.size))
+    label = 'post-processed: computed after the run from the stored barriers, not part of the solution'
+    if bool(conditions.get('schottky_tunneling_feedback', False)):
+        label += '; the coupled tunneling current is currents.J_tunneling'
+    leak = Struct(label=label, t=t, J=np.zeros(t.size), J_over=np.zeros(t.size), J_tunnel=np.zeros(t.size),
+                  J_FE=np.zeros(t.size), J_closed_form=np.zeros(t.size),
+                  J_closed_form_FE=np.zeros(t.size), field_V_cm=np.zeros(t.size))
     for k, P in enumerate(result.prof):
         barrier = np.asarray(P.EC, dtype=float) - result.E_ref
-        leak.J[k], leak.J_over[k], leak.J_tunnel[k] = schottky_leakage_wkb(P.x_um, barrier, T, conditions)
+        leak.J[k], leak.J_over[k], leak.J_tunnel[k], leak.J_FE[k] = schottky_leakage_wkb(
+            P.x_um, barrier, T, conditions)
         drop = barrier[0] - np.interp(field_depth_nm, np.asarray(P.x_um) * 1e3, barrier)
         leak.field_V_cm[k] = drop / (field_depth_nm * 1e-7)
-        # the closed form holds only below its field limit (Eq. 15): NaN above it
-        leak.J_closed_form[k] = np.nan
+        # TE + TFE closed form up to its field limit (Eq. 15), Murphy-Good FE above it
+        leak.J_closed_form_FE[k] = float(schottky_field_emission_closed_form(
+            leak.field_V_cm[k], barrier[0], T, conditions))
         if leak.field_V_cm[k] <= closed_form_field_limit_V_cm(barrier[0], T, conditions):
             te, tfe = schottky_leakage_closed_form(leak.field_V_cm[k], barrier[0], T, conditions)
             leak.J_closed_form[k] = te + tfe
+        else:
+            leak.J_closed_form[k] = leak.J_closed_form_FE[k]
     result.schottky_leakage = leak
     return result
