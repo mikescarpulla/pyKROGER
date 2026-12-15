@@ -14,13 +14,15 @@ with these changes and nothing else:
   detailed balance); it has no reaction with STH1
 - stage 1 is the steady state under the ion beam at -100 V (solver 1D.SS,
   steady_state true): both have been on for a long time before t = 0.  The
-  beam is a uniform generation of 1.2e14 electron-hole pairs cm^-3 s^-1
+  beam is a uniform generation of 1.71e13 electron-hole pairs cm^-3 s^-1
   through the 9 um (light with absorption 1 cm^-1 and a photon flux of
-  1.2e14 cm^-2 s^-1 from the Schottky side), the rate the ion-strike study
-  calibrated so that the beam-on leakage is about 100 times that before
-  irradiation, as measured.  No voltage ramp: the steady state solver finds
-  the state at -100 V from the equilibrium at 0 V (by Newton, by continuation
-  in the drive, or by time integration when both fail)
+  1.71e13 cm^-2 s^-1 from the Schottky side), the rate that gives a beam-on
+  leakage of about 1e-6 A/cm2 at -100 V, as measured (the current at the
+  Schottky face of the steady state: 0.95e-6 at 1.7e13, 1.13e-6 at 1.75e13;
+  the ion-strike study's 1.2e14 gives 2.3e-2 here).  No voltage ramp: the
+  steady state solver finds the state at -100 V from the equilibrium at 0 V
+  (by Newton, by continuation in the drive, or by time integration when
+  both fail)
 - stage 2 closes the shutter (no generation) at -100 V and runs to 1e4 s,
   as in the measurement (t = 0 is the beam-on steady state at shutter close)
 
@@ -51,7 +53,7 @@ TRAP_DEPTH_EV = 0.80
 TRAP_DENSITY_CM3 = 2e15
 ELECTRON_CAPTURE_SIGMA_CM2 = 1e-15
 HOLE_CAPTURE_SIGMA_CM2 = 1e-15
-BEAM_GENERATION_CM3_S = 1.2e14
+BEAM_GENERATION_CM3_S = 1.71e13
 BEAM_ABSORPTION_CM = 1.0
 BIAS_V = -100.0
 RENAMED = {'D_{mid}': 'X_{trap}', 'D_{mid}^{+1}': 'X_{trap}^{+1}', 'D_{mid}^{0}': 'X_{trap}^{0}'}
@@ -101,7 +103,7 @@ def main():
     problem.description = (
         'Ag_TID_sim_v10 with 2e15 cm^-3 of a donor-like electron trap X_{trap} (+1/0) at Ec - 0.80 eV (sigma 1e-15 '
         'cm2 for e- and h+, no reaction with STH1); stage 1: steady state (1D.SS) at -100 V under a uniform beam '
-        'generation of 1.2e14 pairs cm^-3 s^-1 through the 9 um; stage 2: beam off at -100 V to 1e4 s')
+        'generation of 1.71e13 pairs cm^-3 s^-1 (beam-on leakage about 1e-6 A/cm2) through the 9 um; stage 2: beam off at -100 V to 1e4 s')
     problem.defects_file = 'Ag_TID_sim_v11_defects.json'
     problem.rxns_file = 'Ag_TID_sim_v11_rxns.json'
     problem.solver = '1D.TD'
