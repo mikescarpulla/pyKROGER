@@ -406,6 +406,37 @@ def _positive_number(conditions, field):
     return value.size == 1 and np.isfinite(value[0]) and value[0] > 0
 
 
+def _check_named_barriers(conditions, feature, needs_richardson, report, carriers=None):
+    """conditions.schottky_barriers (d3rp.barrier) for one feature: the names,
+    a contact pinned to a band edge at each barrier's side (EFs_ref Ec or Ev),
+    and the constants of each barrier's carrier (only the barriers of the
+    given carriers when carriers is set)."""
+    from .barrier import CONSTANT_FIELDS, barrier_names, barrier_problems, parse_barrier_name
+    problems = barrier_problems(None, conditions)
+    for problem in problems:
+        if problem not in report.errors:
+            report.errors.append(problem)
+    if problems:
+        return
+    for name in barrier_names(conditions):
+        side, carrier = parse_barrier_name(name)
+        if carriers is not None and carrier not in carriers:
+            continue
+        if _reference(conditions, side) not in ('Ec', 'Ev'):
+            report.errors.append(f'{feature} with the {name} barrier needs a Schottky contact at the {side} '
+                                 f'(EFs_ref Ec or Ev there)')
+        mass_field, richardson_field = CONSTANT_FIELDS[carrier]
+        needed = [(mass_field, f'the {carrier} tunneling effective mass / m0'),
+                  ('schottky_ifl_eps_r', 'the relative permittivity of the image-force lowering')]
+        if needs_richardson:
+            needed.append((richardson_field, f'the Richardson constant of the {carrier}s, A/cm2/K2'))
+        for field, meaning in needed:
+            if not _positive_number(conditions, field):
+                message = f'{feature} with the {name} barrier needs conditions.{field} ({meaning}), one positive number'
+                if message not in report.errors:
+                    report.errors.append(message)
+
+
 def _check_tunneling_feedback(conditions, solver, report):
     """conditions.schottky_tunneling_feedback (d3rp.schottky_tunneling): the
     tunneled electrons fed into the solver at their exit points."""
@@ -418,15 +449,19 @@ def _check_tunneling_feedback(conditions, solver, report):
         return
     if not bool(value[0]):
         return
-    for field, meaning in (('schottky_tunneling_mass', 'the tunneling effective mass / m0'),
-                           ('schottky_ifl_eps_r', 'the relative permittivity of the image-force lowering'),
-                           ('schottky_richardson_A_cm2K2', 'the Richardson constant of the electrons, A/cm2/K2')):
-        if not _positive_number(conditions, field):
-            report.errors.append(f'{TUNNELING_FEEDBACK_FIELD} needs conditions.{field} ({meaning}), one positive '
-                                 'number')
-    if _reference(conditions, 'left') != 'Ec':
-        report.errors.append(f'{TUNNELING_FEEDBACK_FIELD} needs a Schottky barrier at the left contact (EFs_ref Ec '
-                             'there): the tunneling is computed through the left contact only')
+    if 'schottky_barriers' in conditions:
+        _check_named_barriers(conditions, TUNNELING_FEEDBACK_FIELD, True, report)
+    else:
+        for field, meaning in (('schottky_tunneling_mass', 'the tunneling effective mass / m0'),
+                               ('schottky_ifl_eps_r', 'the relative permittivity of the image-force lowering'),
+                               ('schottky_richardson_A_cm2K2', 'the Richardson constant of the electrons, A/cm2/K2')):
+            if not _positive_number(conditions, field):
+                report.errors.append(f'{TUNNELING_FEEDBACK_FIELD} needs conditions.{field} ({meaning}), one positive '
+                                     'number')
+        if _reference(conditions, 'left') != 'Ec':
+            report.errors.append(f'{TUNNELING_FEEDBACK_FIELD} needs a Schottky barrier at the left contact (EFs_ref '
+                                 'Ec there): the tunneling is computed through the left contact only (name others '
+                                 'in schottky_barriers)')
     if solver == 'D3RP1D' and conditions.get('symmetry_flag', 'Auto') == 'On':
         report.errors.append(f'{TUNNELING_FEEDBACK_FIELD} needs the full wafer (symmetry_flag Off or Auto): the '
                              'tunneling current enters the total current through the contact')
@@ -683,7 +718,10 @@ def _check_trap_tunneling(conditions, rxns, solver, report):
     hole = 'h^{+}'
     trap_names = _names(conditions.get('schottky_trap_tunneling_reactions', None))
     enhanced_names = _names(conditions.get('trap_field_enhancement_reactions', None))
-    for field, names, carriers in (('schottky_trap_tunneling_reactions', trap_names, (electron,)),
+    named_barriers = 'schottky_barriers' in conditions
+    trap_carriers = (electron, hole) if named_barriers else (electron,)
+    used_carriers = set()
+    for field, names, carriers in (('schottky_trap_tunneling_reactions', trap_names, trap_carriers),
                                    ('trap_field_enhancement_reactions', enhanced_names, (electron, hole))):
         for name in names:
             if rxns is None:
@@ -696,30 +734,44 @@ def _check_trap_tunneling(conditions, rxns, solver, report):
             band = [k for k in reactants if k in carriers]
             if len(reactants) != 2 or len(products) != 1 or len(band) != 1:
                 kind = ('an electron capture X + e -> X- (two reactants, one of them e^{-}, one product)'
-                        if field.startswith('schottky') else
+                        if field.startswith('schottky') and not named_barriers else
+                        'an electron capture X + e -> X- or a hole capture X + h -> X+ (two reactants, one of them '
+                        'e^{-} or h^{+}, one product)' if field.startswith('schottky') else
                         'the capture of a band carrier by a trap (two reactants, one of them e^{-} or h^{+}, '
                         'one product)')
                 errors.append(f'conditions.{field}: {name} is not {kind}')
                 continue
+            if field.startswith('schottky'):
+                used_carriers.add('electron' if band[0] == electron else 'hole')
             if field.startswith('trap_field'):
                 if band[0] == electron and not (_positive_number(conditions, 'trap_field_enhancement_mass_electron')
                                                 or _positive_number(conditions, 'schottky_tunneling_mass')):
                     errors.append(f'conditions.{field}: {name} captures electrons and needs '
                                   'trap_field_enhancement_mass_electron (or schottky_tunneling_mass), the tunneling '
                                   'mass / m0, one positive number')
-                if band[0] == hole and not _positive_number(conditions, 'trap_field_enhancement_mass_hole'):
+                if band[0] == hole and not (_positive_number(conditions, 'trap_field_enhancement_mass_hole')
+                                            or _positive_number(conditions, 'schottky_tunneling_mass_hole')):
                     errors.append(f'conditions.{field}: {name} captures holes and needs '
-                                  'trap_field_enhancement_mass_hole, the hole tunneling mass / m0, one positive number')
+                                  'trap_field_enhancement_mass_hole (or schottky_tunneling_mass_hole), the hole '
+                                  'tunneling mass / m0, one positive number')
     if not trap_names:
         return
     field = 'schottky_trap_tunneling_reactions'
-    for mass_field, meaning in (('schottky_tunneling_mass', 'the tunneling effective mass / m0'),
-                                ('schottky_ifl_eps_r', 'the relative permittivity of the image-force lowering')):
-        if not _positive_number(conditions, mass_field):
-            errors.append(f'{field} needs conditions.{mass_field} ({meaning}), one positive number')
-    if _reference(conditions, 'left') != 'Ec':
-        errors.append(f'{field} needs a Schottky barrier at the left contact (EFs_ref Ec there): the traps exchange '
-                      'electrons with the left contact only')
+    if named_barriers:
+        from .barrier import barrier_names, parse_barrier_name
+        covered = {parsed[1] for parsed in map(parse_barrier_name, barrier_names(conditions)) if parsed is not None}
+        for carrier in sorted(used_carriers - covered):
+            errors.append(f'{field}: a reaction captures {carrier}s but conditions.schottky_barriers names no '
+                          f'{carrier} barrier')
+        _check_named_barriers(conditions, field, False, report, carriers=used_carriers)
+    else:
+        for mass_field, meaning in (('schottky_tunneling_mass', 'the tunneling effective mass / m0'),
+                                    ('schottky_ifl_eps_r', 'the relative permittivity of the image-force lowering')):
+            if not _positive_number(conditions, mass_field):
+                errors.append(f'{field} needs conditions.{mass_field} ({meaning}), one positive number')
+        if _reference(conditions, 'left') != 'Ec':
+            errors.append(f'{field} needs a Schottky barrier at the left contact (EFs_ref Ec there): the traps '
+                          'exchange electrons with the left contact only (name others in schottky_barriers)')
     if solver == 'D3RP1D' and conditions.get('symmetry_flag', 'Auto') == 'On':
         errors.append(f'{field} needs the full wafer (symmetry_flag Off or Auto): the electrons from the metal are '
                       'part of the current through the contact')
@@ -878,6 +930,10 @@ def check_conditions(conditions, defects=None, rxns=None, solver='D3RP1D', start
     _check_thermionic_contact(conditions, report)
     _check_current_step_control(conditions, report)
     _check_tunneling_feedback(conditions, solver, report)
+    from .barrier import barrier_problems
+    for problem in barrier_problems(None, conditions):
+        if problem not in report.errors:
+            report.errors.append(problem)
     _check_velocity_saturation(conditions, report)
     _check_interface_defects(conditions, solver, report)
     _check_trap_tunneling(conditions, rxns, solver, report)

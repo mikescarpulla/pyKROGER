@@ -82,7 +82,7 @@ from .run import build_model, finish_result
 from .series_resistance import DEVICE_AREA_MISSING, device_area, series_resistance_ohm_cm2
 from .transient import transient
 
-ELECTRON_MASS_KG = 9.1093837015e-31
+from ..constants import ELECTRON_MASS_KG
 
 
 def _sine(t, conditions):

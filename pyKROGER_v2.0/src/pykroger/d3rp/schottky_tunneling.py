@@ -63,12 +63,12 @@ def _sigmoid(z):
 
 
 def _tunneling_core(x_nm, barrier, EFn, T, conditions, depth_nm, num_energies, sub_points, energy_floor_eV,
-                    floor_tolerance, deepest_eV, need_derivatives):
+                    floor_tolerance, deepest_eV, need_derivatives, constants=None):
     """The net tunneling current per energy bin and, with need_derivatives,
     its derivatives with respect to the barrier and E_Fn at the nodes (dense,
     bins x nodes 0..m, m the last node of the cells within the depth); the
     floor energy, when given, is held fixed."""
-    mass, eps_r, richardson = _constants(conditions)
+    mass, eps_r, richardson = _constants(conditions, constants)
     kT = KB_EV * T
     positions, lengths, cells, right_weight = _sub_points(x_nm, depth_nm, sub_points)
     num_cells = int(cells[-1]) + 1
@@ -191,7 +191,7 @@ def _tunneling_core(x_nm, barrier, EFn, T, conditions, depth_nm, num_energies, s
 
 def tunneling_per_energy(x_um, barrier_eV, EFn_eV, T, conditions, depth_nm=DEFAULT_DEPTH_NM,
                          num_energies=DEFAULT_NUM_ENERGIES, sub_points=DEFAULT_SUB_POINTS, energy_floor_eV=None,
-                         floor_tolerance=DEFAULT_FLOOR_TOLERANCE, deepest_eV=DEFAULT_DEEPEST_EV):
+                         floor_tolerance=DEFAULT_FLOOR_TOLERANCE, deepest_eV=DEFAULT_DEEPEST_EV, constants=None):
     """Net tunneling current per energy bin through the barrier given at the
     nodes x_um (um, x = 0 at the metal): barrier_eV = E_c - E_F(metal) and
     EFn_eV = E_Fn - E_F(metal) at the nodes (eV), T (K).
@@ -217,7 +217,7 @@ def tunneling_per_energy(x_um, barrier_eV, EFn_eV, T, conditions, depth_nm=DEFAU
     x_nm = np.asarray(x_um, dtype=float).ravel() * 1e3
     core = _tunneling_core(x_nm, np.asarray(barrier_eV, dtype=float).ravel(), np.asarray(EFn_eV, dtype=float).ravel(),
                            T, conditions, depth_nm, num_energies, sub_points, energy_floor_eV, floor_tolerance,
-                           deepest_eV, False)
+                           deepest_eV, False, constants)
     return Struct(energies_eV=core.energies_eV, bin_width_eV=core.bin_width_eV, transmission=core.transmission,
                   supply=core.supply, current_A_cm2=core.current_A_cm2, J_net_A_cm2=float(core.current_A_cm2.sum()),
                   exit_x_um=core.exit_x_nm * 1e-3, exit_cell=core.exit_cell, EFn_exit_eV=core.EFn_exit_eV,
@@ -226,18 +226,18 @@ def tunneling_per_energy(x_um, barrier_eV, EFn_eV, T, conditions, depth_nm=DEFAU
 
 def tunneling_floor_eV(x_nm, barrier, EFn, T, conditions, depth_nm=DEFAULT_DEPTH_NM,
                        num_energies=DEFAULT_NUM_ENERGIES, sub_points=DEFAULT_SUB_POINTS,
-                       floor_tolerance=DEFAULT_FLOOR_TOLERANCE, deepest_eV=DEFAULT_DEEPEST_EV):
+                       floor_tolerance=DEFAULT_FLOOR_TOLERANCE, deepest_eV=DEFAULT_DEEPEST_EV, constants=None):
     """The energy floor that tunneling_source holds fixed during one time
     step, found from the accepted state at the start of the step."""
     core = _tunneling_core(np.asarray(x_nm, dtype=float), np.asarray(barrier, dtype=float),
                            np.asarray(EFn, dtype=float), T, conditions, depth_nm, num_energies, sub_points,
-                           None, floor_tolerance, deepest_eV, False)
+                           None, floor_tolerance, deepest_eV, False, constants)
     return float(core.floor_eV)
 
 
 def tunneling_source(x_nm, barrier, EFn, T, conditions, floor_eV, need_derivatives, depth_nm=DEFAULT_DEPTH_NM,
                      num_energies=DEFAULT_NUM_ENERGIES, sub_points=DEFAULT_SUB_POINTS,
-                     floor_tolerance=DEFAULT_FLOOR_TOLERANCE, deepest_eV=DEFAULT_DEEPEST_EV):
+                     floor_tolerance=DEFAULT_FLOOR_TOLERANCE, deepest_eV=DEFAULT_DEEPEST_EV, constants=None):
     """The tunneled electrons as a generation term at their exit points
     (conditions.schottky_tunneling_feedback, used by the assembly).
 
@@ -259,7 +259,7 @@ def tunneling_source(x_nm, barrier, EFn, T, conditions, floor_eV, need_derivativ
     x_nm = np.asarray(x_nm, dtype=float)
     core = _tunneling_core(x_nm, np.asarray(barrier, dtype=float), np.asarray(EFn, dtype=float), T, conditions,
                            depth_nm, num_energies, sub_points, floor_eV, floor_tolerance, deepest_eV,
-                           need_derivatives)
+                           need_derivatives, constants)
     num_nodes = core.num_nodes
     rate = core.current_A_cm2 / Q             # electrons per cm2 per s in each bin
     bins = np.nonzero(core.exit_cell >= 0)[0]
@@ -275,7 +275,7 @@ def tunneling_source(x_nm, barrier, EFn, T, conditions, floor_eV, need_derivativ
     face_share[cell, bins] = weight
     # the metal-to-semiconductor part alone (no backflow)
     kT = KB_EV * T
-    richardson = _constants(conditions)[2]
+    richardson = _constants(conditions, constants)[2]
     forward = (richardson * T ** 2 / kT * core.transmission[bins] * _log_one_plus_exp(-core.energies_eV[bins] / kT)
                * core.bin_width_eV[bins])
     out = Struct(generation=share @ rate, face_flux=face_share @ rate, J_net_A_cm2=float(core.current_A_cm2.sum()),

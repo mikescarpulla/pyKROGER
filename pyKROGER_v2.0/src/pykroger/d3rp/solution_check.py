@@ -242,6 +242,10 @@ def _check_currents(result, conditions, tolerances):
         if 'J_trap_tunneling_left' in currents:
             J_left += float(np.ravel(currents.J_trap_tunneling_left)[-1])
         J_right = float(np.sum(np.asarray(currents.J_species_right)[-1]) + np.ravel(currents.J_displacement_right)[-1])
+        if 'J_tunneling_right' in currents:
+            J_right += float(np.ravel(currents.J_tunneling_right)[-1])
+        if 'J_trap_tunneling_right' in currents:
+            J_right += float(np.ravel(currents.J_trap_tunneling_right)[-1])
         rows.append(_row('face current gap', 'info', abs(J_left - J_right), np.nan,
                          f'A/cm2 at the end, first face {J_left:.3g}, last face {J_right:.3g}; '
                          'smaller currents are not resolved'))
@@ -268,17 +272,35 @@ def _check_tunneling(result, tolerances):
     """Tunneling feedback (conditions.schottky_tunneling_feedback): the
     coupled tunneling current against the post-processed one
     (result.schottky_leakage.J_tunnel) at the output times of low injection,
-    where the backflow is below tunneling_low_injection of the forward part."""
+    where the backflow is below tunneling_low_injection of the forward part.
+    With conditions.schottky_barriers: one row per barrier, against its entry
+    of result.schottky_leakage_barriers."""
     currents = result.get('currents', None)
     if currents is None or 'J_tunneling' not in currents:
         return []
-    name = 'tunneling: coupled vs post-processed'
-    leakage = result.get('schottky_leakage', None)
-    if leakage is None:
-        return [_row(name, 'not checked', detail='no post-processed Schottky leakage')]
     step_t = np.asarray(currents.t, dtype=float).ravel()
-    coupled = -np.asarray(currents.J_tunneling, dtype=float).ravel()
-    forward = -np.asarray(currents.J_tunneling_forward, dtype=float).ravel()
+    if 'tunneling_barriers' not in currents:
+        name = 'tunneling: coupled vs post-processed'
+        leakage = result.get('schottky_leakage', None)
+        coupled = -np.asarray(currents.J_tunneling, dtype=float).ravel()
+        forward = -np.asarray(currents.J_tunneling_forward, dtype=float).ravel()
+        return [_compare_tunneling(name, step_t, coupled, forward, leakage, tolerances)]
+    rows = []
+    posts = {leak.name: leak for leak in result.get('schottky_leakage_barriers', [])}
+    for k, barrier_name in enumerate(currents.tunneling_barriers):
+        name = f'tunneling: coupled vs post-processed ({barrier_name})'
+        coupled = np.asarray(currents.J_tunneling_from_metal, dtype=float)[:, k]
+        forward = np.asarray(currents.J_tunneling_forward_from_metal, dtype=float)[:, k]
+        rows.append(_compare_tunneling(name, step_t, coupled, forward, posts.get(barrier_name, None), tolerances))
+    return rows
+
+
+def _compare_tunneling(name, step_t, coupled, forward, leakage, tolerances):
+    """One row of _check_tunneling: the coupled current from the metal
+    (coupled, its forward part forward, per step) against the post-processed
+    leakage.J_tunnel at the output times of low injection."""
+    if leakage is None:
+        return _row(name, 'not checked', detail='no post-processed Schottky leakage')
     worst = 0.0
     compared = 0
     for t_k, post in zip(np.asarray(leakage.t, dtype=float).ravel(), np.asarray(leakage.J_tunnel, dtype=float).ravel()):
@@ -292,9 +314,9 @@ def _check_tunneling(result, tolerances):
         compared += 1
         worst = max(worst, abs(coupled[k] - post) / post)
     if compared == 0:
-        return [_row(name, 'not checked', detail='no output time at low injection')]
-    return [_judge(name, worst, tolerances.tunneling_coupled_vs_post,
-                   f'largest relative difference over {compared} output times at low injection')]
+        return _row(name, 'not checked', detail='no output time at low injection')
+    return _judge(name, worst, tolerances.tunneling_coupled_vs_post,
+                  f'largest relative difference over {compared} output times at low injection')
 
 
 def _check_contacts(result, model, conditions, bcL, bcR, tolerances):

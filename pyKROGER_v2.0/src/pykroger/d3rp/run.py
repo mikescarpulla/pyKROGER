@@ -118,7 +118,7 @@ def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
         else:
             print(f'{name} total changed by {abs(totals[-1] / totals[0] - 1):.2e} (relative)')
     # Schottky reverse leakage of every stored profile (post-processing)
-    result = schottky_leakage_result(result, conditions)
+    result = schottky_leakage_result(result, conditions, setup.model)
     # post-run solution checks: a pass/fail table in result.checks, printed
     result = store_checks(result, setup.model, conditions, defects, bcL, bcR)
     return result

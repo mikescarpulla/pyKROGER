@@ -63,6 +63,7 @@ from ..carriers import carrier_degeneracy
 from ..kinetics.network import kinetic_bernoulli, kinetic_reaction_jacobian, kinetic_reaction_rates
 from ..kinetics.precipitates import precips_rates_columns, precips_sink_strength_columns
 from ..struct import Struct
+from .barrier import device_face_current, device_face_flux, frame_energies, frame_nodes, frame_positions_nm
 from .geometry import surface_concentrations
 from .interface_states import interface_terms, interfacial_surface_values
 from .schottky_tunneling import tunneling_floor_eV, tunneling_source
@@ -94,9 +95,11 @@ def _robin_velocity(bc, phi_surface, phi_inner, h, kT):
     return velocity * factor, dln_inner, dln_surface, np.asarray(charge) != 0
 
 
-def tunneling_floor(y, model, conditions, mesh, metal_EF_eV):
-    """Energy floor of the tunneling source for one time step, from the
-    accepted state y at its start (ts.tunneling.floor_eV)."""
+def tunneling_floor(y, model, conditions, mesh, barrier, metal_EF_eV, vR=0.0):
+    """Energy floor of the tunneling source of one barrier (pykroger.d3rp.barrier)
+    for one time step, from the accepted state y at its start (the floor_eV of
+    its ts.tunneling entry); vR: the right contact's offset in y (right
+    barriers)."""
     nv = model.Ns + 1
     Y = node_matrix(y, nv, mesh.J)
     phi = Y[0]
@@ -105,13 +108,11 @@ def tunneling_floor(y, model, conditions, mesh, metal_EF_eV):
     icar = np.asarray(model.icar)
     delta_carriers = carrier_degeneracy(lnc[icar] - model.lnN[icar][:, None], model.car_is_band, model.car_degen,
                                         conditions)[0]
-    ie = model.ie
-    electron = int(np.flatnonzero(icar == ie)[0])
     kT = conditions.kB * conditions.T_anneal
-    barrier = model.bands.Ec - metal_EF_eV - kT * phi
-    EFn = (model.car_E[electron] - kT * phi
-           + model.car_sgn[electron] * kT * (lnc[ie] - model.lnN[ie] + delta_carriers[electron]) - metal_EF_eV)
-    return tunneling_floor_eV((mesh.x - mesh.x[0]) * 1e7, barrier, EFn, conditions.T_anneal, conditions)
+    # the carriers are the first species, so delta_carriers is indexed by species too
+    band, quasi_fermi = frame_energies(barrier, model, phi, metal_EF_eV, kT, vR, lnc, delta_carriers)
+    return tunneling_floor_eV(frame_positions_nm(barrier, mesh.x), band, quasi_fermi, conditions.T_anneal,
+                              conditions, constants=barrier.constants)
 
 
 def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
@@ -272,40 +273,42 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     generation = ts.get('generation', None)
     if generation is not None:
         Fs[list(ts.generation_species)] -= generation[None, :]
-    # tunneling through the left Schottky barrier: electrons generated at their
-    # exit points (ts.tunneling: metal_EF_eV and the step's energy floor)
-    tunneling = ts.get('tunneling', None)
-    if tunneling is not None:
-        ie = model.ie
-        electron = int(np.flatnonzero(np.asarray(icar) == ie)[0])
-        electron_sign = model.car_sgn[electron]
-        x_nm = (mesh.x - mesh.x[0]) * 1e7
-        barrier = model.bands.Ec - tunneling.metal_EF_eV - kT * phi
-        EFn = (model.car_E[electron] - kT * phi + electron_sign * kT * (lnc[ie] - model.lnN[ie] + delta[ie])
-               - tunneling.metal_EF_eV)
-        # far below the energy floor the backflow is nil; E_Fn is held there so
-        # that nodes nearly empty of electrons (ln c -> -inf) give no huge
-        # derivatives through the exit-point interpolation
-        EFn_lowest = tunneling.floor_eV - TUNNELING_EFN_MARGIN_KT * kT
-        EFn_free = (EFn > EFn_lowest) & (c[ie] > TUNNELING_C_FLOOR)
-        EFn = np.where(EFn_free, EFn, EFn_lowest)
-        source = tunneling_source(x_nm, barrier, EFn, conditions.T_anneal, conditions, tunneling.floor_eV,
-                                  need_jacobian)
-        tunneling_nodes = source.num_nodes
-        Fs[ie, :tunneling_nodes] -= source.generation
-    # trap-assisted tunneling: traps within the depth exchange electrons with the metal
-    trap_tunneling = ts.get('trap_tunneling', None)
-    if trap_tunneling is not None:
+    # tunneling through Schottky barriers (pykroger.d3rp.barrier): the carriers
+    # that tunnel are generated at their exit points (ts.tunneling: one entry
+    # per barrier with its metal Fermi level and the step's energy floor)
+    vR_now = y[-1] if floating else 0.0
+    tunneling_terms = []
+    for tunneling in ts.get('tunneling', []):
+        barrier = tunneling.barrier
+        carrier_species = barrier.species
+        order = frame_nodes(barrier, J)
+        band, quasi_fermi = frame_energies(barrier, model, phi, tunneling.metal_EF_eV, kT, vR_now, lnc, delta)
+        # far below the energy floor the backflow is nil; the quasi-Fermi level is
+        # held there so that nodes nearly empty of carriers (ln c -> -inf) give no
+        # huge derivatives through the exit-point interpolation
+        quasi_fermi_lowest = tunneling.floor_eV - TUNNELING_EFN_MARGIN_KT * kT
+        quasi_fermi_free = (quasi_fermi > quasi_fermi_lowest) & (c[carrier_species][order] > TUNNELING_C_FLOOR)
+        quasi_fermi = np.where(quasi_fermi_free, quasi_fermi, quasi_fermi_lowest)
+        source = tunneling_source(frame_positions_nm(barrier, mesh.x), band, quasi_fermi, conditions.T_anneal,
+                                  conditions, tunneling.floor_eV, need_jacobian, constants=barrier.constants)
+        nodes = order[:source.num_nodes]
+        Fs[carrier_species, nodes] -= source.generation
+        tunneling_terms.append(Struct(barrier=barrier, source=source, nodes=nodes,
+                                      free=quasi_fermi_free[:source.num_nodes]))
+    # trap-assisted tunneling: traps near a contact exchange carriers with the metal
+    trap_terms = []
+    for trap_tunneling in ts.get('trap_tunneling', []):
         trap_setup = trap_tunneling.setup
-        trap_nodes = trap_setup.num_nodes
-        electron_index = int(np.flatnonzero(np.asarray(icar) == model.ie)[0])
-        trap_barrier = model.car_E[electron_index] - trap_tunneling.metal_EF_eV - kT * phi
-        trap = trap_tunneling_terms(trap_setup, (mesh.x - mesh.x[0]) * 1e7, trap_barrier,
-                                    c[trap_setup.trap, :trap_nodes], c[trap_setup.filled, :trap_nodes],
-                                    volume[:trap_nodes], conditions.T_anneal, conditions, need_jacobian)
-        trap_per_area = trap.rate * volume[None, :trap_nodes]
-        np.add.at(Fs, (trap_setup.trap[:, None], np.arange(trap_nodes)[None, :]), trap_per_area)
-        np.add.at(Fs, (trap_setup.filled[:, None], np.arange(trap_nodes)[None, :]), -trap_per_area)
+        barrier = trap_setup.barrier
+        nodes = frame_nodes(barrier, J)[:trap_setup.num_nodes]
+        band, _ = frame_energies(barrier, model, phi, trap_tunneling.metal_EF_eV, kT, vR_now)
+        trap = trap_tunneling_terms(trap_setup, frame_positions_nm(barrier, mesh.x), band,
+                                    c[trap_setup.trap][:, nodes], c[trap_setup.filled][:, nodes],
+                                    volume[nodes], conditions.T_anneal, conditions, need_jacobian)
+        trap_per_area = trap.rate * volume[None, nodes]
+        np.add.at(Fs, (trap_setup.trap[:, None], nodes[None, :]), trap_per_area)
+        np.add.at(Fs, (trap_setup.filled[:, None], nodes[None, :]), -trap_per_area)
+        trap_terms.append(Struct(setup=trap_setup, barrier=barrier, trap=trap, nodes=nodes, per_area=trap_per_area))
     # interface states: capture and emission at their nodes (sheet rates)
     if interface is not None:
         states = interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, model, conditions, ts,
@@ -359,11 +362,11 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     scale_species = volume * (a0 * dc_dw / dt + gross) + turnover_out + turnover_in + TINY
     if generation is not None:
         scale_species[list(ts.generation_species)] += generation[None, :]
-    if tunneling is not None:
-        scale_species[ie, :tunneling_nodes] += np.abs(source.generation)
-    if trap_tunneling is not None:
-        np.add.at(scale_species, (trap_setup.trap[:, None], np.arange(trap_nodes)[None, :]), np.abs(trap_per_area))
-        np.add.at(scale_species, (trap_setup.filled[:, None], np.arange(trap_nodes)[None, :]), np.abs(trap_per_area))
+    for term in tunneling_terms:
+        scale_species[term.barrier.species, term.nodes] += np.abs(term.source.generation)
+    for term in trap_terms:
+        np.add.at(scale_species, (term.setup.trap[:, None], term.nodes[None, :]), np.abs(term.per_area))
+        np.add.at(scale_species, (term.setup.filled[:, None], term.nodes[None, :]), np.abs(term.per_area))
     # a thermionic contact row is dominated by its (lowered) emission term
     scale_species[robin_left & image_left, 0] += (velocity_left * dc_dw[:, 0])[robin_left & image_left]
     if has_right:
@@ -406,14 +409,15 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         K = e * np.sum(q * Flux[:, 0]) + (a0 * displacement + ts.HD) / dt
         scale_current = 1 / (e * np.sum(np.abs(q) * (Dh[:, 0] * (Bp[:, 0] * cL[:, 0] + Bm[:, 0] * cR[:, 0])))
                              + a0 * eps_kT / (h[0] * dt) + TINY)
-        if tunneling is not None:
-            # tunneled electrons crossing the first face
-            K -= e * source.face_flux[0]
-            scale_current = 1 / (1 / scale_current + e * abs(source.face_flux[0]))
-        if trap_tunneling is not None and trap.face_flux.size:
-            # electrons from the metal into traps beyond the first face
-            K -= e * trap.face_flux[0]
-            scale_current = 1 / (1 / scale_current + e * abs(trap.face_flux[0]))
+        for term in tunneling_terms + trap_terms:
+            # tunneled carriers crossing the first face (the frame face of the
+            # first device face: 0 at the left contact, J - 2 at the right)
+            face_flux = term.source.face_flux if term.get('source', None) is not None else term.trap.face_flux
+            first_face = 0 if term.barrier.side == 'left' else J - 2
+            if first_face < face_flux.size:
+                first_current = term.barrier.charge * term.barrier.direction * e * face_flux[first_face]
+                K += first_current
+                scale_current = 1 / (1 / scale_current + abs(first_current))
         if biased:
             resistance_kT = ts.bias.R_over_kT
             K = vR - ts.bias.V_over_kT + resistance_kT * K
@@ -435,22 +439,33 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     # one-way (drift + diffusion) charge fluxes at every face: the scale of
     # the round-off of the net currents
     aux.gross_current = e * (np.abs(q) @ (Dh * (Bp * cL + Bm * cR)))
-    if tunneling is not None:
-        # charge current of the tunneled electrons at every face (A/cm2)
-        face_current = np.zeros(J - 1)
-        face_current[:tunneling_nodes - 1] = -e * source.face_flux
-        aux.tunneling = Struct(generation=source.generation, face_current=face_current,
-                               first_face_flux=source.face_flux[0], J_net_A_cm2=source.J_net_A_cm2,
-                               J_forward_A_cm2=source.J_forward_A_cm2, floor_eV=source.floor_eV)
-        aux.gross_current = aux.gross_current + np.abs(face_current)
-    if trap_tunneling is not None:
-        # charge current of the electrons from the metal into traps at every face (A/cm2)
-        trap_face_current = np.zeros(J - 1)
-        trap_face_current[:trap.face_flux.size] = -e * trap.face_flux
-        aux.trap_tunneling = Struct(rate=trap.rate, face_current=trap_face_current,
-                                    first_face_flux=float(trap.face_flux[0]) if trap.face_flux.size else 0.0,
-                                    J_A_cm2=trap.J_A_cm2, level_eV=trap.level_eV, transmission=trap.transmission)
-        aux.gross_current = aux.gross_current + np.abs(trap_face_current)
+    # tunneled carriers, per barrier: charge current along +x at every face
+    # (A/cm2), carrier particle flux along +x at every face, and the barrier's
+    # net current as a charge current along +x
+    if tunneling_terms:
+        aux.tunneling = []
+        for term in tunneling_terms:
+            barrier = term.barrier
+            face_current = device_face_current(barrier, term.source.face_flux, J - 1, e)
+            aux.tunneling.append(Struct(
+                barrier=barrier, generation=term.source.generation, nodes=term.nodes, face_current=face_current,
+                face_flux=device_face_flux(barrier, term.source.face_flux, J - 1),
+                J_A_cm2=barrier.charge * barrier.direction * term.source.J_net_A_cm2,
+                J_forward_A_cm2=barrier.charge * barrier.direction * term.source.J_forward_A_cm2,
+                from_metal_A_cm2=term.source.J_net_A_cm2, forward_from_metal_A_cm2=term.source.J_forward_A_cm2,
+                floor_eV=term.source.floor_eV))
+            aux.gross_current = aux.gross_current + np.abs(face_current)
+    if trap_terms:
+        aux.trap_tunneling = []
+        for term in trap_terms:
+            barrier = term.barrier
+            face_current = device_face_current(barrier, term.trap.face_flux, J - 1, e)
+            aux.trap_tunneling.append(Struct(
+                barrier=barrier, rate=term.trap.rate, nodes=term.nodes, face_current=face_current,
+                face_flux=device_face_flux(barrier, term.trap.face_flux, J - 1),
+                J_A_cm2=barrier.direction * term.trap.J_A_cm2, level_eV=term.trap.level_eV,
+                transmission=term.trap.transmission))
+            aux.gross_current = aux.gross_current + np.abs(face_current)
     if not need_jacobian:
         return F, None, aux
 
@@ -582,40 +597,84 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         cols.append(((1 + mt.m)[:, None] + offsets[None, :]).ravel())
         values.append((-vMt0 * dc_dw[mt.m, :] * volume[None, :]).ravel())
 
-    # tunneling: dense block of the electron rows and the nodes within the depth
-    # (b = Ec - E_F(metal) - kT phi, E_Fn = car_E - kT phi + sgn kT (ln c - ln N + delta))
-    if tunneling is not None:
-        nodes = np.arange(tunneling_nodes)
-        dEFn_dw = np.where(EFn_free[:tunneling_nodes],
-                           electron_sign * kT * (1 + ddelta[ie, :tunneling_nodes]) * dlnc_dw[ie, :tunneling_nodes], 0.0)
-        generation_dphi = -kT * (source.dgeneration_db + source.dgeneration_df)
-        generation_dw = source.dgeneration_df * dEFn_dw[None, :]
-        electron_rows = np.broadcast_to((1 + ie + nv * nodes)[:, None], (tunneling_nodes, tunneling_nodes))
-        rows.append(electron_rows.ravel())
-        cols.append(np.broadcast_to((nv * nodes)[None, :], (tunneling_nodes, tunneling_nodes)).ravel())
+    # tunneling: dense block of the carrier rows and the nodes within the depth
+    # (frame energies b = s (E_band - E_F(metal) - kT phi), f = s (E_F,carrier -
+    # E_F(metal)), E_F,carrier = car_E - kT phi + sgn kT (ln c - ln N + delta);
+    # at the right contact E_F(metal) moves with kT vR)
+    vR_rows, vR_values = [], []
+    current_extra_cols, current_extra_values, current_vR = [], [], 0.0
+    for term in tunneling_terms:
+        barrier, source, nodes = term.barrier, term.source, term.nodes
+        carrier_species = barrier.species
+        count = nodes.size
+        dquasi_fermi_dw = np.where(term.free, barrier.sign * model.car_sgn[barrier.carrier_index] * kT
+                                   * (1 + ddelta[carrier_species, nodes]) * dlnc_dw[carrier_species, nodes], 0.0)
+        generation_dphi = -barrier.sign * kT * (source.dgeneration_db + source.dgeneration_df)
+        generation_dw = source.dgeneration_df * dquasi_fermi_dw[None, :]
+        carrier_rows = np.broadcast_to((1 + carrier_species + nv * nodes)[:, None], (count, count))
+        rows.append(carrier_rows.ravel())
+        cols.append(np.broadcast_to((nv * nodes)[None, :], (count, count)).ravel())
         values.append(-generation_dphi.ravel())
-        rows.append(electron_rows.ravel())
-        cols.append(np.broadcast_to((1 + ie + nv * nodes)[None, :], (tunneling_nodes, tunneling_nodes)).ravel())
+        rows.append(carrier_rows.ravel())
+        cols.append(np.broadcast_to((1 + carrier_species + nv * nodes)[None, :], (count, count)).ravel())
         values.append(-generation_dw.ravel())
-        flux_dphi = -kT * (source.dface_flux_db[0] + source.dface_flux_df[0])
-        flux_dw = source.dface_flux_df[0] * dEFn_dw
+        if barrier.side == 'right' and floating:
+            vR_rows.append(1 + carrier_species + nv * nodes)
+            vR_values.append(-generation_dphi.sum(axis=1))
+        first_face = 0 if barrier.side == 'left' else J - 2
+        if floating and first_face < source.face_flux.size:
+            factor = barrier.charge * barrier.direction * e
+            flux_dphi = -barrier.sign * kT * (source.dface_flux_db[first_face] + source.dface_flux_df[first_face])
+            flux_dw = source.dface_flux_df[first_face] * dquasi_fermi_dw
+            current_extra_cols.extend([nv * nodes, 1 + carrier_species + nv * nodes])
+            current_extra_values.extend([factor * flux_dphi, factor * flux_dw])
+            if barrier.side == 'right':
+                current_vR += float(np.sum(factor * flux_dphi))
 
     # trap-assisted tunneling: trap rows at the nodes within the depth
-    if trap_tunneling is not None:
-        trap_node_index = np.arange(trap_nodes)
+    for term in trap_terms:
+        trap_setup, trap, nodes, barrier = term.setup, term.trap, term.nodes, term.barrier
+        trap_nodes = nodes.size
         R_count = trap_setup.reactions.size
-        drate_dphi = -kT * trap.drate_db                                   # reactions x m x m
+        drate_dphi = -barrier.sign * kT * trap.drate_db                     # reactions x m x m
         for species, sign in ((trap_setup.trap, 1.0), (trap_setup.filled, -1.0)):
-            species_row = (1 + species)[:, None, None] + nv * trap_node_index[None, :, None]
-            phi_col = np.broadcast_to((nv * trap_node_index)[None, None, :], (R_count, trap_nodes, trap_nodes))
+            species_row = (1 + species)[:, None, None] + nv * nodes[None, :, None]
+            phi_col = np.broadcast_to((nv * nodes)[None, None, :], (R_count, trap_nodes, trap_nodes))
             rows.append(np.broadcast_to(species_row, (R_count, trap_nodes, trap_nodes)).ravel())
             cols.append(phi_col.ravel())
-            values.append((sign * drate_dphi * volume[None, :trap_nodes, None]).ravel())
+            values.append((sign * drate_dphi * volume[None, nodes, None]).ravel())
             for partner, drate_dc in ((trap_setup.trap, trap.drate_dtrap), (trap_setup.filled, trap.drate_dfilled)):
-                rows.append(((1 + species)[:, None] + nv * trap_node_index[None, :]).ravel())
-                cols.append(((1 + partner)[:, None] + nv * trap_node_index[None, :]).ravel())
-                values.append((sign * drate_dc * dc_dw[partner[:, None], trap_node_index[None, :]]
-                               * volume[None, :trap_nodes]).ravel())
+                rows.append(((1 + species)[:, None] + nv * nodes[None, :]).ravel())
+                cols.append(((1 + partner)[:, None] + nv * nodes[None, :]).ravel())
+                values.append((sign * drate_dc * dc_dw[partner[:, None], nodes[None, :]]
+                               * volume[None, nodes]).ravel())
+            if barrier.side == 'right' and floating:
+                vR_rows.append(((1 + species)[:, None] + nv * nodes[None, :]).ravel())
+                vR_values.append((sign * drate_dphi.sum(axis=2) * volume[None, nodes]).ravel())
+        first_face = 0 if barrier.side == 'left' else J - 2
+        if floating and first_face < trap.face_flux.size:
+            # d(face flux at the first face)/d: the frame nodes beyond that face
+            factor = barrier.charge * barrier.direction * e
+            beyond = np.arange(first_face + 1, trap_nodes)
+            beyond_nodes = nodes[beyond]
+            weights = volume[None, beyond_nodes]
+            flux_dphi = factor * (drate_dphi[:, beyond, :] * weights[:, :, None]).sum(axis=(0, 1))
+            current_extra_cols.append(nv * nodes)
+            current_extra_values.append(flux_dphi)
+            current_extra_cols.append(((1 + trap_setup.trap)[:, None] + nv * beyond_nodes[None, :]).ravel())
+            current_extra_values.append((factor * trap.drate_dtrap[:, beyond]
+                                         * dc_dw[trap_setup.trap[:, None], beyond_nodes[None, :]] * weights).ravel())
+            current_extra_cols.append(((1 + trap_setup.filled)[:, None] + nv * beyond_nodes[None, :]).ravel())
+            current_extra_values.append((factor * trap.drate_dfilled[:, beyond]
+                                         * dc_dw[trap_setup.filled[:, None], beyond_nodes[None, :]] * weights).ravel())
+            if barrier.side == 'right':
+                current_vR += float(np.sum(flux_dphi))
+    if vR_rows:
+        # right contact: E_F(metal) moves with kT vR, which shifts the frame
+        # energies as phi does at every node
+        rows.append(np.concatenate(vR_rows))
+        cols.append(np.full(sum(r.size for r in vR_rows), N - 1))
+        values.append(np.concatenate(vR_values))
 
     # floating row and column
     if floating:
@@ -630,22 +689,11 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         if site_exclusion is not None and site_exclusion.pair_i.size:
             current_cols.extend([1 + pair_k, 1 + pair_k + nv])
             current_values.extend([e * q[pair_i] * exclusion_left[:, 0], e * q[pair_i] * exclusion_right[:, 0]])
-        if tunneling is not None:
-            current_cols.extend([nv * nodes, 1 + ie + nv * nodes])
-            current_values.extend([-e * flux_dphi,
-                                   -e * flux_dw])
-        if trap_tunneling is not None and trap_nodes > 1:
-            # d(face_flux[0])/d: the nodes beyond the first face
-            beyond = np.arange(1, trap_nodes)
-            weights = volume[None, beyond]
-            current_cols.append(nv * trap_node_index)
-            current_values.append(-e * (drate_dphi[:, beyond, :] * weights[:, :, None]).sum(axis=(0, 1)))
-            current_cols.append(((1 + trap_setup.trap)[:, None] + nv * beyond[None, :]).ravel())
-            current_values.append((-e * trap.drate_dtrap[:, beyond] * dc_dw[trap_setup.trap[:, None], beyond[None, :]]
-                                   * weights).ravel())
-            current_cols.append(((1 + trap_setup.filled)[:, None] + nv * beyond[None, :]).ravel())
-            current_values.append((-e * trap.drate_dfilled[:, beyond]
-                                   * dc_dw[trap_setup.filled[:, None], beyond[None, :]] * weights).ravel())
+        current_cols.extend(current_extra_cols)
+        current_values.extend(current_extra_values)
+        if current_vR != 0.0:
+            current_cols.append(np.array([N - 1]))
+            current_values.append(np.array([current_vR]))
         current_cols = np.concatenate(current_cols)
         current_values = np.concatenate(current_values)
         if biased:
