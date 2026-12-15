@@ -58,7 +58,8 @@ SECTIONS = Struct(
                          'schottky_richardson_A_cm2K2', 'schottky_field_depth_nm',
                          'schottky_thermionic_emission_contact', 'schottky_tunneling_feedback',
                          'schottky_trap_tunneling_reactions', 'schottky_trap_tunneling_depth_nm',
-                         'schottky_trap_tunneling_coupling'],
+                         'schottky_trap_tunneling_coupling', 'schottky_barriers', 'schottky_tunneling_mass_hole',
+                         'schottky_richardson_hole_A_cm2K2'],
     initial_conditions=['init_mode', 'init_mu', 'ambient_init', 'T_init', 'fixed_element_names',
                         'fixed_element_concs', 'init_user_cbulk', 'init_user_C', 'precips_init_cells'],
     mesh=['thickness_um', 'device_area_cm2', 'mesh_h0_nm', 'mesh_ratio', 'mesh_hmax_um', 'symmetry_flag'],
@@ -73,7 +74,8 @@ SECTIONS = Struct(
 
 _SECTION_NAMES = ('material', 'kinetics', 'boundary_conditions', 'initial_conditions', 'mesh')
 _TEXT_LIST_FIELDS = ('carrier_names', 'carrier_kind', 'carrier_band_ref', 'fixed_element_names', 'kinetic_defect_list',
-                     'frozen_species_names', 'schottky_trap_tunneling_reactions', 'trap_field_enhancement_reactions')
+                     'frozen_species_names', 'schottky_trap_tunneling_reactions', 'trap_field_enhancement_reactions',
+                     'schottky_barriers')
 _INTEGER_SOLVER_FIELDS = ('bdf_order', 'newton_maxit', 'jac_reuse_maxit', 'newton_slow', 'verbose')
 _NOT_RUN_FIELDS = ('name', 'output_times_s', 'add_at_start')
 

@@ -52,7 +52,8 @@ dE the depth of the level from the carrier's band, dE = -kT ln(K_r/N) with
 K_r = kb/kf of the reaction and N the carrier's effective density of states,
 F the field at the node (central difference), m the tunneling mass
 trap_field_enhancement_mass_electron (default schottky_tunneling_mass) or
-trap_field_enhancement_mass_hole.  The integral is a composite Simpson rule
+trap_field_enhancement_mass_hole (default schottky_tunneling_mass_hole;
+d3rp.barrier.tunneling_mass).  The integral is a composite Simpson rule
 with FIELD_ENHANCEMENT_INTERVALS intervals in s, where u = (depth/kT) s^2.
 """
 
@@ -110,53 +111,83 @@ def _reaction_index(model, name, field):
     return labels.index(name)
 
 
-def trap_tunneling_setup(model, conditions, mesh):
+def trap_tunneling_setup(model, conditions, mesh, barrier=None):
     """The metal-trap exchange of conditions.schottky_trap_tunneling_reactions
-    (None when there are none)."""
+    at one barrier (pykroger.d3rp.barrier; default: the left electron barrier):
+    the reactions that capture the barrier's carrier (None when there are
+    none)."""
+    from .barrier import frame_positions_nm, make_barrier
     field = 'schottky_trap_tunneling_reactions'
     names = _names(conditions.get(field, None))
     if not names:
         return None
-    ie = int(model.ie)
-    reactions, traps, filled = [], [], []
+    if barrier is None:
+        barrier = make_barrier(model, conditions, 'left electron')
+    carrier_species = int(barrier.species)
+    reactions, traps, filled, kept = [], [], [], []
     for name in names:
         r = _reaction_index(model, name, field)
         parts = _capture_parts(model, r)
-        if parts is None or parts[0] != ie:
-            raise ValueError(f'conditions.{field}: reaction {name} is not an electron capture X + e -> X-')
+        if parts is None or parts[0] not in (int(model.ie), int(model.ih)):
+            raise ValueError(f'conditions.{field}: reaction {name} is not an electron capture X + e -> X- '
+                             'or a hole capture X + h -> X+')
+        if parts[0] != carrier_species:
+            continue
         reactions.append(r)
         traps.append(parts[1])
         filled.append(parts[2])
+        kept.append(name)
+    if not reactions:
+        return None
     reactions = np.array(reactions, dtype=int)
     depth_nm = _number(conditions, 'schottky_trap_tunneling_depth_nm', DEFAULT_DEPTH_NM)
-    x_nm = (mesh.x - mesh.x[0]) * 1e7
+    x_nm = frame_positions_nm(barrier, mesh.x)
     num_nodes = int(np.searchsorted(x_nm, depth_nm, side='right'))
     num_nodes = min(max(num_nodes, 2), x_nm.size)
     return Struct(reactions=reactions, trap=np.array(traps, dtype=int), filled=np.array(filled, dtype=int),
                   ln_kf=np.asarray(model.rx.lkf, dtype=float)[reactions],
                   ln_K=(np.asarray(model.rx.lkb, dtype=float) - np.asarray(model.rx.lkf, dtype=float))[reactions],
-                  ln_Nc=float(model.lnN[ie]), depth_nm=depth_nm, num_nodes=num_nodes,
+                  ln_N=float(model.lnN[carrier_species]), depth_nm=depth_nm, num_nodes=num_nodes,
                   coupling=_number(conditions, 'schottky_trap_tunneling_coupling', 1.0),
-                  sub_points=DEFAULT_SUB_POINTS, names=names)
+                  sub_points=DEFAULT_SUB_POINTS, names=kept, barrier=barrier)
+
+
+def trap_tunneling_setups(model, conditions, mesh):
+    """One trap_tunneling_setup for every barrier of conditions.schottky_barriers
+    that has reactions; an error for a reaction whose carrier has no barrier."""
+    from .barrier import schottky_barriers
+    names = _names(conditions.get('schottky_trap_tunneling_reactions', None))
+    if not names:
+        return []
+    barriers = schottky_barriers(model, conditions)
+    setups = [trap_tunneling_setup(model, conditions, mesh, barrier) for barrier in barriers]
+    setups = [setup for setup in setups if setup is not None]
+    covered = {name for setup in setups for name in setup.names}
+    missing = [name for name in names if name not in covered]
+    if missing:
+        raise ValueError('conditions.schottky_trap_tunneling_reactions: no barrier in conditions.schottky_barriers '
+                         f'(default left electron) has the carrier of reaction(s) {", ".join(missing)}')
+    return setups
 
 
 def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, conditions, need_derivatives):
-    """The metal-trap exchange at the nodes 0..m-1 within the depth (m =
-    setup.num_nodes).
+    """The metal-trap exchange at the frame nodes 0..m-1 within the depth (m =
+    setup.num_nodes), in the frame of setup.barrier (pykroger.d3rp.barrier).
 
-    x_nm: node positions from the metal (nm); barrier: E_c - E_F(metal) at the
-    nodes (eV); c_trap, c_filled: the trap
+    x_nm: node positions from the contact (nm); barrier: the barrier b = s
+    (E_band - E_F(metal)) at the nodes (eV); c_trap, c_filled: the trap
     species and their filled states (reactions x m, cm^-3); volume: control
     volumes of the nodes 0..m-1 (cm).  Returns a Struct:
       rate        R (reactions x m, cm^-3 s^-1, metal -> trap)
-      face_flux   electrons from the metal across the faces 0..m-2 (1/(cm2 s))
-      J_A_cm2     the net exchange current, -e sum R V (A/cm2)
-      level_eV    E_T - E_F(metal) (reactions x m)
+      face_flux   carriers from the metal across the frame faces 0..m-2 (1/(cm2 s))
+      J_A_cm2     the net exchange current, q e sum R V (A/cm2, q the
+                  carrier's charge: -1 electrons, +1 holes)
+      level_eV    s (E_T - E_F(metal)) (reactions x m)
       transmission P (reactions x m)
     and with need_derivatives: drate_db (reactions x m x m), drate_dtrap and
     drate_dfilled (reactions x m)."""
-    mass = float(conditions.schottky_tunneling_mass)
-    eps_r = float(conditions.schottky_ifl_eps_r)
+    mass = float(setup.barrier.constants.mass)
+    eps_r = float(setup.barrier.constants.eps_r)
     kB_eV = conditions.kB
     kT = kB_eV * T
     m = setup.num_nodes
@@ -171,9 +202,9 @@ def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, cond
     kappa_scale = np.sqrt(2.0 * mass * M0 * Q) / HBAR * 1e-9
     R_count = setup.reactions.size
     ln_K = setup.ln_K[:, None]
-    ln_activity = setup.ln_Nc - b[None, :] / kT
+    ln_activity = setup.ln_N - b[None, :] / kT
     occupancy = _sigmoid(ln_activity - ln_K)                       # f_m
-    level = b[None, :] + kT * (ln_K - setup.ln_Nc)                # E_T - E_F(metal)
+    level = b[None, :] + kT * (ln_K - setup.ln_N)                # E_T - E_F(metal)
     # sub-points between the metal and node j: those in cells < j
     before = cells[None, :] < np.arange(m)[:, None]                 # m x S
     excess = u_eff[None, None, :] - level[:, :, None]               # R x m x S
@@ -181,13 +212,13 @@ def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, cond
     root = np.sqrt(np.where(forbidden, excess, 0.0))
     exponent = 2.0 * kappa_scale * (root * lengths[None, None, :]).sum(axis=2)
     transmission = np.exp(-exponent)
-    prefactor = setup.coupling * np.exp(setup.ln_kf + setup.ln_Nc)[:, None]
+    prefactor = setup.coupling * np.exp(setup.ln_kf + setup.ln_N)[:, None]
     balance = c_trap * occupancy - c_filled * (1.0 - occupancy)
     rate = prefactor * transmission * balance
     per_area = rate * np.asarray(volume, dtype=float)[None, :m]
     node_flux = per_area.sum(axis=0)
     face_flux = np.cumsum(node_flux[::-1])[::-1][1:]               # face k: nodes j > k
-    out = Struct(rate=rate, face_flux=face_flux, J_A_cm2=float(-conditions.q * node_flux.sum()), level_eV=level,
+    out = Struct(rate=rate, face_flux=face_flux, J_A_cm2=float(setup.barrier.charge * conditions.q * node_flux.sum()), level_eV=level,
                  transmission=transmission, num_nodes=m)
     if not need_derivatives:
         return out
@@ -217,9 +248,9 @@ def field_enhancement_setup(model, conditions):
     ie = int(model.ie)
     ih = int(model.ih) if 'ih' in model else -1
     reactions, depth, mass = [], [], []
-    mass_electron = _number(conditions, 'trap_field_enhancement_mass_electron',
-                            _number(conditions, 'schottky_tunneling_mass', np.nan))
-    mass_hole = _number(conditions, 'trap_field_enhancement_mass_hole', np.nan)
+    from .barrier import tunneling_mass
+    mass_electron = tunneling_mass(conditions, 'electron', 'trap_field_enhancement_mass_electron')
+    mass_hole = tunneling_mass(conditions, 'hole', 'trap_field_enhancement_mass_hole')
     kT = conditions.kB * conditions.T_anneal
     for name in names:
         r = _reaction_index(model, name, field)

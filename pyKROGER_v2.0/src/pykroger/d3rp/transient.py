@@ -59,7 +59,8 @@ from ..struct import Struct
 from .assemble import assemble, node_matrix, tunneling_floor
 from .geometry import mesh_from_nodes, surface_concentrations
 from .light import pair_species
-from .trap_tunneling import field_enhancement_setup, trap_tunneling_setup
+from .barrier import contact_metal_fermi_level, schottky_barriers
+from .trap_tunneling import field_enhancement_setup, trap_tunneling_setups
 
 
 def _lu(matrix):
@@ -313,20 +314,26 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     Jh_hist = [np.nan]
     current_control = bool(sv.get('current_step_control', False))
     current_atol = float(sv.get('current_atol_A_cm2', 1e-12))
-    # tunneling feedback: the metal Fermi level of the left contact (E_ref of
-    # the bands' scale: the left contact is the potential reference)
+    # tunneling feedback: field emission through every Schottky barrier
+    # (d3rp.barrier: conditions.schottky_barriers, default the electrons at the
+    # left contact), each from the Fermi level of its contact's metal
     tunneling_feedback = floating and bool(conditions.get('schottky_tunneling_feedback', False))
-    # trap-assisted tunneling (d3rp.trap_tunneling): traps near the left
-    # contact exchange electrons with the metal; field enhancement of chosen
-    # capture reactions
-    trap_tunneling_on = floating and trap_tunneling_setup(model, conditions, mesh) is not None
-    if tunneling_feedback or trap_tunneling_on:
-        metal_EF_eV = bcL.EFs - kT * bcL.phi
+    barriers = schottky_barriers(model, conditions) if tunneling_feedback else []
+    # trap-assisted tunneling (d3rp.trap_tunneling): traps near a contact
+    # exchange carriers with its metal; field enhancement of chosen capture
+    # reactions
+    trap_setups = trap_tunneling_setups(model, conditions, mesh) if floating else []
+    trap_tunneling_on = len(trap_setups) > 0
     field_enhancement = field_enhancement_setup(model, conditions)
     step_trap_tunneling = []
     # currents: per accepted step at the outer faces; per face at the output times
     step_currents = []
     step_tunneling = []
+    # with conditions.schottky_barriers: the tunneling current of each barrier
+    # (magnitude of the carriers' flow from its metal, net and forward)
+    each_barrier = tunneling_feedback and 'schottky_barriers' in conditions
+    step_tunneling_each = []
+    right_barriers = any(b.side == 'right' for b in barriers) or any(s.barrier.side == 'right' for s in trap_setups)
     # particles carried through the first and last face, integrated with the
     # BDF formula of the steps (so that they balance the content changes exactly)
     transfer_hist = [np.zeros(2 * Ns)]
@@ -431,12 +438,18 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             ts.interface = interface
             ts.H_interface = H_interface
         if trap_tunneling_on:
-            ts.trap_tunneling = Struct(metal_EF_eV=metal_EF_eV, setup=trap_tunneling_setup(model, conditions, mesh))
+            ts.trap_tunneling = [Struct(setup=setup, metal_EF_eV=_metal_fermi_level(setup.barrier, bcL, bcR, kT))
+                                 for setup in trap_setups]
         if field_enhancement is not None:
             ts.field_enhancement = field_enhancement
         if tunneling_feedback:
-            ts.tunneling = Struct(metal_EF_eV=metal_EF_eV,
-                                  floor_eV=tunneling_floor(yh_hist[-1], model, conditions, mesh, metal_EF_eV))
+            ts.tunneling = []
+            for barrier in barriers:
+                metal_EF_eV = _metal_fermi_level(barrier, bcL, bcR, kT)
+                vR_last = yh_hist[-1][-1] if barrier.side == 'right' else 0.0
+                ts.tunneling.append(Struct(barrier=barrier, metal_EF_eV=metal_EF_eV,
+                                           floor_eV=tunneling_floor(yh_hist[-1], model, conditions, mesh, barrier,
+                                                                    metal_EF_eV, vR_last)))
         t_new = next_out if lands_on_stop else t + dt
         if bias is not None:
             ts.bias = Struct(V_over_kT=bias.voltage(t_new) / kT, R_over_kT=bias.series_resistance / kT)
@@ -593,10 +606,8 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             J_displacement = (aux_accepted.D_faces - Dfaces_hist[-1]) / dt
         J_species = e * q[:, None] * aux_accepted.Flux
         J_total = J_species.sum(axis=0) + J_displacement
-        if tunneling_feedback:
-            J_total = J_total + aux_accepted.tunneling.face_current
-        if trap_tunneling_on:
-            J_total = J_total + aux_accepted.trap_tunneling.face_current
+        for entry in aux_accepted.get('tunneling', []) + aux_accepted.get('trap_tunneling', []):
+            J_total = J_total + entry.face_current
         J_mean = np.mean(J_total)
 
         # local error estimate
@@ -620,12 +631,12 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
         J_scale = np.max(aux_accepted.gross_current + np.abs(J_displacement))
         vR_now = y_new[-1] if floating else 0.0
         face_flux = np.concatenate([aux_accepted.Flux[:, 0], aux_accepted.Flux[:, -1]])
-        if tunneling_feedback:
-            # the tunneled electrons that cross the first face
-            face_flux[model.ie] += aux_accepted.tunneling.first_face_flux
-        if trap_tunneling_on:
-            # the electrons from the metal into traps beyond the first face
-            face_flux[model.ie] += aux_accepted.trap_tunneling.first_face_flux
+        for entry in aux_accepted.get('tunneling', []) + aux_accepted.get('trap_tunneling', []):
+            # the carriers from the metals (tunneled into the band or into
+            # traps) that cross the first and the last face
+            species = entry.barrier.species
+            face_flux[species] += entry.face_flux[0]
+            face_flux[Ns + species] += entry.face_flux[-1]
         if use_BDF2:
             transfer_new = (dt * face_flux - a1 * transfer_hist[-1] - a2 * transfer_hist[-2]) / a0
         else:
@@ -635,10 +646,18 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
              np.max(np.abs(J_total - J_mean)) / max(J_scale, 1e-300), J_displacement[0], J_displacement[-1]],
             J_species[:, 0], J_species[:, -1], aux_accepted.Flux[:, 0], aux_accepted.Flux[:, -1], transfer_new]))
         if tunneling_feedback:
-            step_tunneling.append([-aux_accepted.tunneling.J_net_A_cm2, -aux_accepted.tunneling.J_forward_A_cm2,
-                                   aux_accepted.tunneling.face_current[0]])
+            entries = aux_accepted.tunneling
+            step_tunneling.append([_total([b.J_A_cm2 for b in entries]), _total([b.J_forward_A_cm2 for b in entries]),
+                                   _total([b.face_current[0] for b in entries]),
+                                   _total([b.face_current[-1] for b in entries])])
+            if each_barrier:
+                step_tunneling_each.append([b.from_metal_A_cm2 for b in entries]
+                                           + [b.forward_from_metal_A_cm2 for b in entries])
         if trap_tunneling_on:
-            step_trap_tunneling.append([aux_accepted.trap_tunneling.J_A_cm2, aux_accepted.trap_tunneling.face_current[0]])
+            entries = aux_accepted.trap_tunneling
+            step_trap_tunneling.append([_total([b.J_A_cm2 for b in entries]),
+                                        _total([b.face_current[0] for b in entries]),
+                                        _total([b.face_current[-1] for b in entries])])
 
         # accept the step
         consecutive_failures = 0
@@ -768,9 +787,9 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             else:
                 J_faces[i_out] = Struct(J_species=J_species, J_displacement=J_displacement, flux=aux_accepted.Flux.copy())
                 if tunneling_feedback:
-                    J_faces[i_out].J_tunneling = aux_accepted.tunneling.face_current.copy()
+                    J_faces[i_out].J_tunneling = _total([b.face_current for b in aux_accepted.tunneling]).copy()
                 if trap_tunneling_on:
-                    J_faces[i_out].J_trap_tunneling = aux_accepted.trap_tunneling.face_current.copy()
+                    J_faces[i_out].J_trap_tunneling = _total([b.face_current for b in aux_accepted.trap_tunneling]).copy()
             growth_out[:, i_out] = [G_res_L / n_eff_L, G_res_R / n_eff_R]
             EFs_out[i_out] = bcL.EFs
             G_res_out[:, i_out] = [G_res_L, G_res_R]
@@ -814,14 +833,23 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
                           flux_right=columns[:, 7 + 3 * Ns:7 + 4 * Ns], transferred_left=columns[:, 7 + 4 * Ns:7 + 5 * Ns],
                           transferred_right=columns[:, 7 + 5 * Ns:])
     if tunneling_feedback:
-        tunneling_columns = np.array(step_tunneling, dtype=float).reshape(-1, 3)
+        tunneling_columns = np.array(step_tunneling, dtype=float).reshape(-1, 4)
         sol.currents.J_tunneling = tunneling_columns[:, 0]
         sol.currents.J_tunneling_forward = tunneling_columns[:, 1]
         sol.currents.J_tunneling_left = tunneling_columns[:, 2]
+        if right_barriers:
+            sol.currents.J_tunneling_right = tunneling_columns[:, 3]
+        if each_barrier:
+            each = np.array(step_tunneling_each, dtype=float).reshape(-1, 2 * len(barriers))
+            sol.currents.tunneling_barriers = [b.name for b in barriers]
+            sol.currents.J_tunneling_from_metal = each[:, :len(barriers)]
+            sol.currents.J_tunneling_forward_from_metal = each[:, len(barriers):]
     if trap_tunneling_on:
-        trap_columns = np.array(step_trap_tunneling, dtype=float).reshape(-1, 2)
+        trap_columns = np.array(step_trap_tunneling, dtype=float).reshape(-1, 3)
         sol.currents.J_trap_tunneling = trap_columns[:, 0]
         sol.currents.J_trap_tunneling_left = trap_columns[:, 1]
+        if right_barriers:
+            sol.currents.J_trap_tunneling_right = trap_columns[:, 2]
     sol.J_faces = J_faces
     sol.interface = interface
     sol.surface_growth_cm = growth_out
@@ -839,3 +867,18 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     sol.step_stats = np.array(stats).reshape(-1, 5)
     sol.wall_time = time.time() - tic
     return sol
+
+
+def _metal_fermi_level(barrier, bcL, bcR, kT):
+    """Fermi level of the metal of a barrier's contact (eV, the bands' scale;
+    the right contact's moves with the device voltage vR, added by the frame)."""
+    return contact_metal_fermi_level(barrier, bcL if barrier.side == 'left' else bcR, kT)
+
+
+def _total(values):
+    """Sum of the barriers' values, starting from the first (so that a single
+    barrier gives its value unchanged)."""
+    total = values[0]
+    for value in values[1:]:
+        total = total + value
+    return total

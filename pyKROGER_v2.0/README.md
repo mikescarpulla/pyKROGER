@@ -152,7 +152,12 @@ contact or on layer boundaries (`conditions.interface_defects`, plots in
 that exchange electrons with the metal by tunneling
 (`schottky_trap_tunneling_reactions`) and field-enhanced trap emission and
 capture (`trap_field_enhancement_reactions`, Hurkx;
-`pykroger.d3rp.trap_tunneling`).  Inputs, method and limits: KROGER
+`pykroger.d3rp.trap_tunneling`).  All the barrier physics is one package
+(`pykroger.d3rp.barrier`) for band electrons or holes at either contact:
+`conditions.schottky_barriers` lists the barriers (`'left electron'`, the
+default, `'left hole'`, `'right electron'`, `'right hole'`), with the hole
+constants `schottky_tunneling_mass_hole` and
+`schottky_richardson_hole_A_cm2K2`.  Inputs, method and limits: KROGER
 `D3RP/README_D3RP.md`, the same in both codes.
 
 `conditions` and `defects` are `pykroger.Struct`s: dicts whose keys are also

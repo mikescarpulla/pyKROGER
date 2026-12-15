@@ -99,11 +99,11 @@ def test_no_exchange_in_equilibrium_with_the_metal():
     kT = conditions.kB * conditions.T_anneal
     x_nm = (mesh.x - mesh.x[0]) * 1e7
     barrier = 1.0 - 0.25 * x_nm[:m]
-    activity = np.exp(setup.ln_Nc - barrier / kT)
+    activity = np.exp(setup.ln_N - barrier / kT)
     trap = np.full((setup.reactions.size, m), 1e17)
     filled = trap * activity[None, :] / np.exp(setup.ln_K)[:, None]
     out = trap_tunneling_terms(setup, x_nm, barrier, trap, filled, mesh.V[:m], conditions.T_anneal, conditions, False)
-    one_way = np.exp(setup.ln_kf + setup.ln_Nc)[:, None] * out.transmission * (trap + filled)
+    one_way = np.exp(setup.ln_kf + setup.ln_N)[:, None] * out.transmission * (trap + filled)
     assert np.all(np.abs(out.rate) <= 1e-12 * one_way)
     assert np.all(out.transmission[:, 0] == 1.0)
     assert np.all(np.diff(out.transmission, axis=1) <= 0)
@@ -125,12 +125,12 @@ def test_jacobian_matches_finite_differences():
     w = np.log(10 ** rng.uniform(8, 17, (model.Ns, J)) + 1e3)
     y = np.concatenate([np.vstack([phi, w]).ravel(order='F'), [0.3]])
     ts = Struct(a0=1.5, dt=1e-6, H=-1.5 * np.exp(w), HD=0.0, noscale=True,
-                trap_tunneling=Struct(metal_EF_eV=bcL.EFs - kT * bcL.phi,
-                                      setup=trap_tunneling_setup(model, conditions, mesh)),
+                trap_tunneling=[Struct(metal_EF_eV=bcL.EFs - kT * bcL.phi,
+                                       setup=trap_tunneling_setup(model, conditions, mesh))],
                 field_enhancement=field_enhancement_setup(model, conditions))
     F, Jm, aux = assemble(y, model, conditions, mesh, bcL, bcR, ts, True)
     factors = field_enhancement_factors(ts.field_enhancement, phi, mesh.x, conditions)[0]
-    assert np.all(factors.max(axis=1) > 2) and np.max(np.abs(aux.trap_tunneling.rate)) > 0
+    assert np.all(factors.max(axis=1) > 2) and np.max(np.abs(aux.trap_tunneling[0].rate)) > 0
     analytic = Jm.toarray()
     numeric = np.zeros_like(analytic)
     for k in range(y.size):

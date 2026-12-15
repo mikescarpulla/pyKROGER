@@ -17,9 +17,11 @@ Electron. 9, 1035 (1966), https://doi.org/10.1016/0038-1101(66)90127-4):
            effective density of states at T (the solver's N, so that
            v * c_s = A* T^2 exp(-phi_B/kT), the thermionic current of the
            over-the-barrier term of the WKB leakage, d3rp.schottky);
-           A* = conditions.schottky_richardson_A_cm2K2 for band electrons when
-           given, else A0 * carrier_mstar_th (A0 = 4 pi q m0 kB^2 / h^3 =
-           120.17 A/cm2/K2) for every band carrier
+           A* = conditions.schottky_richardson_A_cm2K2 for band electrons and
+           schottky_richardson_hole_A_cm2K2 for band holes when given, else
+           A0 * carrier_mstar_th (A0 = 4 pi q m0 kB^2 / h^3 = 120.17
+           A/cm2/K2) (d3rp.barrier.richardson_constant, shared with the
+           tunneling through the barriers)
     c_s  = the density at the pinned surface Fermi level (no current at
            equilibrium, whatever the lowering)
     dphi = sqrt(q F / (4 pi eps_r eps0)): the image-force lowering of the
@@ -44,14 +46,9 @@ import numpy as np
 from ..carriers import carrier_list
 from ..struct import Struct
 
-FREE_ELECTRON_MASS_KG = 9.1093837015e-31
-PLANCK_J_S = 6.62607015e-34
-ELEMENTARY_CHARGE_C = 1.602176634e-19
-BOLTZMANN_J_K = 1.380649e-23
-VACUUM_PERMITTIVITY_F_M = 8.8541878128e-12
-# 4 pi q m0 kB^2 / h^3 in A/cm2/K2 (= 120.17)
-FREE_ELECTRON_RICHARDSON_A_CM2K2 = (4 * np.pi * ELEMENTARY_CHARGE_C * FREE_ELECTRON_MASS_KG * BOLTZMANN_J_K ** 2
-                                    / PLANCK_J_S ** 3) * 1e-4
+from ..constants import ELEMENTARY_CHARGE_C, FREE_ELECTRON_RICHARDSON_A_CM2K2  # noqa: F401 (re-exported)
+from .barrier import image_force_coefficient_eV as _image_force_coefficient_eV
+from .barrier import richardson_constant
 IMAGE_FORCE_FIELD_FLOOR_V_CM = 1.0      # smooth cut-off of the lowering field (V/cm)
 RICHARDSON_MISMATCH_WARNING = 0.1       # given A* vs A0*m* of the electrons
 SWITCH_FIELD = 'schottky_thermionic_emission_contact'
@@ -97,16 +94,16 @@ def _thermal_masses(conditions, num_carriers):
 
 def richardson_constants(conditions, carriers):
     """Richardson constant A* (A/cm2/K2) of every carrier of carriers (a
-    carrier_list Struct): the given schottky_richardson_A_cm2K2 for band
-    electrons when present, else A0 * carrier_mstar_th; NaN for localized
-    carriers."""
+    carrier_list Struct): d3rp.barrier.richardson_constant of the band
+    carriers (the given schottky_richardson_A_cm2K2 or
+    schottky_richardson_hole_A_cm2K2 when present, else A0 *
+    carrier_mstar_th); NaN for localized carriers."""
     masses = _thermal_masses(conditions, carriers.K)
-    constants = FREE_ELECTRON_RICHARDSON_A_CM2K2 * masses
-    if 'schottky_richardson_A_cm2K2' in conditions:
-        given = float(np.asarray(conditions.schottky_richardson_A_cm2K2, dtype=float).ravel()[0])
-        band_electrons = np.asarray(carriers.is_band, dtype=bool) & np.asarray(carriers.is_electron, dtype=bool)
-        constants[band_electrons] = given
-    constants[~np.asarray(carriers.is_band, dtype=bool)] = np.nan
+    constants = np.full(carriers.K, np.nan)
+    for k in range(carriers.K):
+        if bool(carriers.is_band[k]):
+            constants[k] = richardson_constant(conditions, 'electron' if bool(carriers.is_electron[k]) else 'hole',
+                                               masses[k])
     return constants
 
 
@@ -121,8 +118,7 @@ def thermionic_contact_velocity(conditions, carriers):
 def image_force_coefficient_eV(conditions):
     """sqrt(q * 100 / (4 pi eps_r eps0)): the image-force lowering (eV) is this
     times sqrt(F) with F in V/cm (eps_r = conditions.schottky_ifl_eps_r)."""
-    eps_r = float(np.asarray(conditions.schottky_ifl_eps_r, dtype=float).ravel()[0])
-    return np.sqrt(ELEMENTARY_CHARGE_C * 100.0 / (4 * np.pi * eps_r * VACUUM_PERMITTIVITY_F_M))
+    return _image_force_coefficient_eV(float(np.asarray(conditions.schottky_ifl_eps_r, dtype=float).ravel()[0]))
 
 
 def image_force_factor(bc, phi_surface, phi_inner, h_cm, kT):
@@ -212,12 +208,19 @@ def thermionic_contact_problems(conditions):
             errors.append('conditions.schottky_richardson_A_cm2K2 (the Richardson constant of the electrons) must '
                           'be one positive number')
             has_richardson = False
+    has_hole_richardson = 'schottky_richardson_hole_A_cm2K2' in conditions
+    if has_hole_richardson:
+        hole_richardson = np.asarray(conditions.schottky_richardson_hole_A_cm2K2, dtype=float).ravel()
+        if hole_richardson.size != 1 or not np.isfinite(hole_richardson[0]) or hole_richardson[0] <= 0:
+            errors.append('conditions.schottky_richardson_hole_A_cm2K2 (the Richardson constant of the holes) must '
+                          'be one positive number')
+            has_hole_richardson = False
     masses = _thermal_masses(conditions, carriers.K)
     is_electron = np.asarray(carriers.is_electron, dtype=bool)
     for k in range(carriers.K):
         if not is_band[k]:
             continue
-        uses_mass = not (is_electron[k] and has_richardson)
+        uses_mass = not (has_richardson if is_electron[k] else has_hole_richardson)
         if uses_mass and not (np.isfinite(masses[k]) and masses[k] > 0):
             errors.append(f'{SWITCH_FIELD} needs the thermal mass carrier_mstar_th of the band carrier {names[k]} '
                           '(one positive number) for its Richardson velocity')

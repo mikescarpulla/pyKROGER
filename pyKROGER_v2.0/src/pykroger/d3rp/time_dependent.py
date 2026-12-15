@@ -83,7 +83,7 @@ from .series_resistance import DEVICE_AREA_MISSING, device_area, series_resistan
 from .reduced_solver import transient_frozen_defects
 from .steady_state import steady_state
 
-ELECTRON_MASS_KG = 9.1093837015e-31
+from ..constants import ELECTRON_MASS_KG
 
 
 def _sine(t, conditions):
