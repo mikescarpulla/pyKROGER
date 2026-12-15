@@ -18,6 +18,12 @@ conditions.frozen_processes (off by default) holds any of
   reactions         names (rxns.rxn_names) of single reactions to freeze
   species           names of single species held in place (no transport),
                     added to conditions.frozen_species_names
+  reduced_solver    (default True) when no defect can move or react (every
+                    defect frozen in place and in every reaction), solve
+                    the electronic carriers and the potential only, with
+                    the defects as fixed charge (drift-diffusion-Poisson,
+                    DDP; d3rp.reduced_solver); False keeps every species in
+                    the solve (to compare)
 
 Every reaction has one kind (reaction_kind):
   'band'             only band carriers take part (radiative and Auger
@@ -35,6 +41,8 @@ from ..struct import Struct
 REACTION_KINDS = ('band', 'charge_exchange', 'defect_reaction')
 FROZEN_PROCESS_SWITCHES = ('defect_transport', 'charge_exchange', 'defect_reactions')
 FROZEN_PROCESS_LISTS = ('reactions', 'species')
+FROZEN_PROCESS_OPTIONS = ('reduced_solver',)
+FROZEN_PROCESS_FIELDS = FROZEN_PROCESS_SWITCHES + FROZEN_PROCESS_LISTS + FROZEN_PROCESS_OPTIONS
 # switch -> the reaction kind it freezes
 _FROZEN_KIND_OF_SWITCH = {'charge_exchange': 'charge_exchange', 'defect_reactions': 'defect_reaction'}
 
@@ -85,14 +93,13 @@ def frozen_process_problems(conditions):
                     "checker) is not built yet: name the processes to freeze"]
         return [f"conditions.frozen_processes must be a structure of switches, not '{settings}'"]
     if not hasattr(settings, 'keys'):
-        return ['conditions.frozen_processes must be a structure with the fields '
-                + ', '.join(FROZEN_PROCESS_SWITCHES + FROZEN_PROCESS_LISTS)]
+        return ['conditions.frozen_processes must be a structure with the fields ' + ', '.join(FROZEN_PROCESS_FIELDS)]
     problems = []
     for field in settings.keys():
-        if field not in FROZEN_PROCESS_SWITCHES + FROZEN_PROCESS_LISTS:
+        if field not in FROZEN_PROCESS_FIELDS:
             problems.append(f'conditions.frozen_processes.{field} is not a known field (known: '
-                            + ', '.join(FROZEN_PROCESS_SWITCHES + FROZEN_PROCESS_LISTS) + ')')
-    for field in FROZEN_PROCESS_SWITCHES:
+                            + ', '.join(FROZEN_PROCESS_FIELDS) + ')')
+    for field in FROZEN_PROCESS_SWITCHES + FROZEN_PROCESS_OPTIONS:
         if field in settings:
             value = settings[field]
             if not (isinstance(value, (bool, np.bool_)) or (np.ndim(value) == 0 and value in (0, 1))):
@@ -109,8 +116,9 @@ def frozen_process_problems(conditions):
 def frozen_process_settings(conditions):
     """The frozen processes of conditions.frozen_processes as a Struct:
     defect_transport, charge_exchange, defect_reactions (bool), reactions,
-    species (lists of names) and reaction_kinds (the frozen reaction kinds).
-    All off when the field is absent."""
+    species (lists of names), reaction_kinds (the frozen reaction kinds),
+    reduced_solver (bool, default True) and any (True when anything is
+    frozen).  All off when the field is absent."""
     problems = frozen_process_problems(conditions)
     if problems:
         raise ValueError(problems[0])
@@ -121,6 +129,9 @@ def frozen_process_settings(conditions):
     for field in FROZEN_PROCESS_LISTS:
         settings[field] = _names(given.get(field, None), field)
     settings.reaction_kinds = [kind for switch, kind in _FROZEN_KIND_OF_SWITCH.items() if settings[switch]]
+    settings.reduced_solver = bool(given.get('reduced_solver', True))
+    settings.any = any(settings[field] for field in FROZEN_PROCESS_SWITCHES) or bool(settings.reactions) or \
+        bool(settings.species)
     return settings
 
 

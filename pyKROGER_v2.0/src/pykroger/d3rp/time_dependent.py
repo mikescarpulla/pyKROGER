@@ -80,7 +80,7 @@ from .problem_check import check_conditions, decide
 from .protocols import PiecewiseProtocol
 from .run import build_model, finish_result
 from .series_resistance import DEVICE_AREA_MISSING, device_area, series_resistance_ohm_cm2
-from .transient import transient
+from .reduced_solver import transient_frozen_defects
 
 ELECTRON_MASS_KG = 9.1093837015e-31
 
@@ -230,7 +230,7 @@ def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None, accept_warnin
     run_warnings = [] if bias.device_area_given else [DEVICE_AREA_MISSING]
     for message in run_warnings:
         print(f'Warning: {message}')
-    sol = transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=bias, vR0=vR0, light=light,
+    sol = transient_frozen_defects(model, conditions, defects, mesh, bcL, bcR, Y0, bias=bias, vR0=vR0, light=light,
                     interface=interface, Z0=Z0)
     result = postprocess(sol, model, conditions, defects)
     if interface is not None:

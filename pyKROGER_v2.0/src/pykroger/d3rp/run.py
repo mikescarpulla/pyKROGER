@@ -18,7 +18,7 @@ from .problem_check import check_conditions, decide
 from .schottky import schottky_leakage_result
 from .site_exclusion import site_exclusion_setup
 from .solution_check import store_checks
-from .transient import transient
+from .reduced_solver import transient_frozen_defects
 
 
 def build_model(conditions, defects, rxns, precips=None):
@@ -212,7 +212,7 @@ def D3RP1D(conditions, defects, rxns, precips=None, accept_warnings=False, check
         if symmetric:
             raise ValueError('KROGER.D3RP1D: light enters through one face; use symmetry_flag Off or Auto')
         light = LightSource(conditions)
-    sol = transient(model, conditions, defects, mesh, bcL, bcR, Y0, light=light)
+    sol = transient_frozen_defects(model, conditions, defects, mesh, bcL, bcR, Y0, light=light)
     result = postprocess(sol, model, conditions, defects)
 
     return finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR)

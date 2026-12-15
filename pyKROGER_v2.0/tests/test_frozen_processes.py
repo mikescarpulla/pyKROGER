@@ -147,3 +147,83 @@ def test_settings_and_checks(ab):
     fine.frozen_processes = Struct(defect_transport=True)
     report = check_conditions(fine, defects, rxns, 'D3RP1D_TD')
     assert any('drift-diffusion-reaction-Poisson' in message for message in report.notes)
+
+
+def _frozen_defects(conditions, reduced_solver):
+    frozen = conditions.copy()
+    frozen.frozen_processes = Struct(defect_transport=True, charge_exchange=True, defect_reactions=True,
+                                     reduced_solver=reduced_solver)
+    return frozen
+
+
+def _same_within(first, second, rtol, compare_current=True):
+    assert first.currents.J_total.size == second.currents.J_total.size
+    if compare_current:
+        scale = np.max(np.abs(first.currents.J_total))
+        assert np.max(np.abs(first.currents.J_total - second.currents.J_total)) <= rtol * scale
+    for k in range(len(first.prof)):
+        C1 = first.prof[k].C
+        C2 = second.prof[k].C
+        assert np.max(np.abs(C1 - C2) / np.maximum(np.abs(C1), 1.0)) <= rtol
+        assert np.max(np.abs(first.prof[k].psi - second.prof[k].psi)) <= rtol
+
+
+def test_reduced_solver_equals_full_engine(ab):
+    """Every defect frozen: the drift-diffusion-Poisson solve of the carriers
+    and the potential (defects as fixed charge) equals the solve of every
+    species, with every per-species output in place."""
+    conditions, defects, rxns = ab
+    runs = {}
+    for reduced_solver in (False, True):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            runs[reduced_solver] = D3RP1D_TD(copy.deepcopy(_frozen_defects(conditions, reduced_solver)), defects, rxns,
+                                             accept_warnings=True)
+        assert ('Reduced drift-diffusion-Poisson solve:' in output.getvalue()) == reduced_solver
+    full = runs[False]
+    reduced = runs[True]
+    _same_within(full, reduced, 1e-8)
+    model = kinetic_network(defects, conditions, conditions.T_anneal, rxns)
+    is_defect = np.asarray(model.carrier) < 0
+    for field in ('J_species_left', 'J_species_right'):
+        assert reduced.currents[field].shape == full.currents[field].shape
+        assert np.all(reduced.currents[field][:, is_defect] == 0)
+    for k in range(1, len(reduced.prof)):
+        assert reduced.prof[k].J_species.shape == full.prof[k].J_species.shape
+        assert np.array_equal(reduced.prof[k].C[:, is_defect], reduced.prof[0].C[:, is_defect])
+
+
+def test_reduced_solver_anneal(ab):
+    """The same in a D3RP1D run (no bias)."""
+    from pykroger.d3rp.run import D3RP1D
+    conditions, defects, rxns = ab
+    anneal = conditions.copy()
+    anneal.t_out = [1e-8, 1e-6]
+    full = _quiet(D3RP1D, copy.deepcopy(_frozen_defects(anneal, False)), defects, rxns, accept_warnings=True)
+    reduced = _quiet(D3RP1D, copy.deepcopy(_frozen_defects(anneal, True)), defects, rxns, accept_warnings=True)
+    # the floating wafer's total current is zero up to round-off: compare the
+    # profiles and the open-circuit voltage
+    _same_within(full, reduced, 1e-8, compare_current=False)
+    assert np.max(np.abs(np.asarray(full.vR) - np.asarray(reduced.vR))) <= 1e-8
+
+
+def test_reduced_solver_reasons(ab):
+    from pykroger.d3rp.reduced_solver import reduced_solver_reason
+    from pykroger.d3rp.run import build_model
+    conditions, defects, rxns = ab
+    mesh = Struct(symmetric=False)
+    cases = [(None, 'not requested'),
+             (Struct(defect_transport=True), 'defects still react'),
+             (Struct(charge_exchange=True, defect_reactions=True), 'defects still move'),
+             (Struct(defect_transport=True, charge_exchange=True, defect_reactions=True), ''),
+             (Struct(defect_transport=True, charge_exchange=True, defect_reactions=True, reduced_solver=False),
+              'not requested')]
+    for frozen_processes, reason in cases:
+        case = conditions.copy()
+        if frozen_processes is not None:
+            case.frozen_processes = frozen_processes
+        model = _quiet(build_model, case, defects, rxns).model
+        assert reduced_solver_reason(model, case, mesh).startswith(reason)
+    bad = conditions.copy()
+    bad.frozen_processes = Struct(reduced_solver='yes')
+    assert 'must be true or false' in frozen_process_problems(bad)[0]

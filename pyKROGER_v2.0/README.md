@@ -128,6 +128,11 @@ or Frenkel pairs form or break up), and `reactions` and `species` by name.  Each
 reaction has a kind (`reaction_kind`: band, charge exchange or defect reaction;
 `model.rx.kind`), and a frozen run equals the run with those reactions frozen
 in the rxns database.
+When every defect is frozen (no transport, no reaction), the run solves only the
+electronic carriers and the potential, with the defects as fixed charge
+(drift-diffusion-Poisson, `pykroger.d3rp.reduced_solver`), and expands the
+result back to every species; `frozen_processes.reduced_solver = False` keeps
+every species in the solve.
 
 Every run is checked before it starts (`pykroger.d3rp.problem_check`: errors
 stop it, warnings ask whether to go on, unless `accept_warnings=True`) and
