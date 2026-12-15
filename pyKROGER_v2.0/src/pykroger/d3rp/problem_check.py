@@ -933,6 +933,7 @@ def check_stages(problem, conditions, defects, rxns, report=None):
             _check_additions(additions, conditions, defects, thickness, k, stage_report)
         if run_conditions is not None:
             _check_stage_bias(run_conditions, stage_report)
+            _check_stage_solver(problem.get('solver', 'D3RP1D_TD'), run_conditions, stage_report)
         for kind in found:
             for message in stage_report[kind]:
                 found[kind].setdefault(message, []).append(label)
@@ -947,6 +948,16 @@ def check_stages(problem, conditions, defects, rxns, report=None):
                 text = f'{", ".join(labels)}: {message}'
             report[kind].append(text)
     return report
+
+
+def _check_stage_solver(solver, conditions, report):
+    """With a solver name ('1D.TR' or '1D.TD', pykroger.solvers), whether the
+    stage's drive is constant or changes as the name says."""
+    if solver not in ('1D.TR', '1D.TD'):
+        return
+    from ..solvers import solver_problems
+    for problem in solver_problems(solver, conditions):
+        report[problem.level + 's'].append(problem.message)
 
 
 def _check_stage_bias(conditions, report):

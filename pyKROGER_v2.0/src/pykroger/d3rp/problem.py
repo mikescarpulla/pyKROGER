@@ -247,6 +247,12 @@ def _add_at_start(start, additions, conditions):
     return start
 
 
+# solver names of a problem file: every stage is a D3RP1D_TD run; '1D.TR' and
+# '1D.TD' (pykroger.solvers) also have the checker confirm that each stage's
+# drive is constant or changes; 'D3RP1D_TD' is the name of earlier files
+PROBLEM_SOLVERS = ('D3RP1D_TD', '1D.TR', '1D.TD')
+
+
 def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False):
     """Run a problem definition (a file name or a problem Struct): its stages one
     after the other with D3RP1D_TD, each from the last profile of the one
@@ -266,8 +272,8 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False):
     if isinstance(problem, str):
         problem, folder = load_problem(problem)
     folder = folder or os.getcwd()
-    if problem.get('solver', 'D3RP1D_TD') != 'D3RP1D_TD':
-        raise ValueError('run_problem: problem.solver must be D3RP1D_TD (the stages are runs of D3RP1D_TD)')
+    if problem.get('solver', 'D3RP1D_TD') not in PROBLEM_SOLVERS:
+        raise ValueError('run_problem: problem.solver must be 1D.TD, 1D.TR or D3RP1D_TD (the stages are runs of D3RP1D_TD)')
     decide(check_files(problem, folder), 'run_problem', accept_warnings)
     conditions, defects, rxns = problem_conditions(problem, folder)
     decide(check_stages(problem, conditions, defects, rxns), 'run_problem', accept_warnings)

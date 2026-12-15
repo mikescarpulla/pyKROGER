@@ -111,6 +111,14 @@ result = pykroger.D3RP1D_TD(conditions, defects, rxns, start=equilibrated)
 V, J = result.currents.V_applied, result.currents.J_total      # J-V curve (A/cm2)
 ```
 
+Solver names (`pykroger.solvers`): every problem is 0D or 1D, solved for
+equilibrium (EQ), steady state (SS), a transient under constant drive (TR) or a
+time-dependent drive (TD).  `pykroger.solve('auto', conditions, defects, rxns)`
+picks the name from the conditions (`solver_choice`) and runs its engine (EQ,
+qfl_steady_state, DK or SQ, D3RP1D, D3RP1D_TD) with results identical to calling
+it directly; `solver_problems` checks a given name.  1D.EQ and 1D.SS are not
+built yet.  A problem file may give `solver` as `1D.TD` or `1D.TR`.
+
 Every run is checked before it starts (`pykroger.d3rp.problem_check`: errors
 stop it, warnings ask whether to go on, unless `accept_warnings=True`) and
 after it ends (`result.checks`, a pass/fail table; `pykroger.d3rp.solution_check`
