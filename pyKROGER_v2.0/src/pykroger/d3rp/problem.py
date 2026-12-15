@@ -45,7 +45,7 @@ SECTIONS = Struct(
               'carrier_mu300', 'carrier_mu_Texp', 'carrier_hop_D0', 'carrier_hop_Em', 'carrier_vsat_cm_s',
               'carrier_vsat_beta', 'band_gap_fit_T_range_K', 'breakdown_field_V_cm'],
     kinetics=['kinetic_defect_list', 'mediated_diffusion_flag', 'mediated_diffusion_norm', 'diffusion_anisotropy_flag',
-              'depth_direction', 'frozen_species_names', 'trap_field_enhancement_reactions',
+              'depth_direction', 'frozen_species_names', 'frozen_processes', 'trap_field_enhancement_reactions',
               'trap_field_enhancement_mass_electron', 'trap_field_enhancement_mass_hole'],
     boundary_conditions=['EFs_ref', 'EFs_left_eV', 'EFs_right_eV', 'carrier_surface_velocity_left_cm_s',
                          'carrier_surface_velocity_right_cm_s', 'ambient_mu_function', 'ambient_left', 'ambient_right',

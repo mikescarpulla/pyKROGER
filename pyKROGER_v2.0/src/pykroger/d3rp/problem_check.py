@@ -82,6 +82,7 @@ import sys
 import numpy as np
 
 from ..kinetics.diffusion import kinetic_band_params
+from ..kinetics.frozen_processes import frozen_process_problems, frozen_process_settings, frozen_process_summary
 from ..kinetics.rxns import rxns_reserved
 from ..struct import Struct
 from .interface_states import KINDS as INTERFACE_KINDS
@@ -735,6 +736,31 @@ def _check_trap_tunneling(conditions, rxns, solver, report):
                           'must be one number >= 0')
 
 
+def _check_frozen_processes(conditions, defects, rxns, report):
+    """conditions.frozen_processes (kinetics.frozen_processes): the fields
+    and switches, the names it gives, and a note of what is frozen."""
+    if conditions.get('frozen_processes', None) is None:
+        return
+    problems = frozen_process_problems(conditions)
+    if problems:
+        report.errors.extend(problems)
+        return
+    settings = frozen_process_settings(conditions)
+    if rxns is not None:
+        for name in settings.reactions:
+            if name not in list(rxns.rxn_names):
+                report.errors.append(f'conditions.frozen_processes.reactions: {name} is not a reaction of the rxns database')
+    if defects is not None:
+        species = list(defects.cs_names) + _carrier_names(conditions)
+        for name in settings.species:
+            if name not in species:
+                report.errors.append(f'conditions.frozen_processes.species: {name} is not a species of the defect '
+                                     'database or a carrier')
+    summary = frozen_process_summary(settings)
+    if summary:
+        report.notes.append(f'Frozen processes (conditions.frozen_processes): {summary}')
+
+
 def _check_reaction_modes(rxns, report):
     if rxns is None or 'kb_mode' not in rxns:
         return
@@ -881,6 +907,7 @@ def check_conditions(conditions, defects=None, rxns=None, solver='D3RP1D', start
     _check_velocity_saturation(conditions, report)
     _check_interface_defects(conditions, solver, report)
     _check_trap_tunneling(conditions, rxns, solver, report)
+    _check_frozen_processes(conditions, defects, rxns, report)
     _check_reaction_modes(rxns, report)
     _check_warnings(conditions, start, report)
     return report

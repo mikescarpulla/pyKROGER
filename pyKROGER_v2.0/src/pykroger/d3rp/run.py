@@ -5,6 +5,7 @@ MATLAB: core/+KROGER/D3RP1D.m.
 
 import numpy as np
 
+from ..kinetics.frozen_processes import frozen_process_settings, frozen_process_summary
 from ..kinetics.network import kinetic_network
 from ..kinetics.precipitates import precips_at_T, precips_attach, precips_setup
 from ..struct import Struct
@@ -34,16 +35,26 @@ def build_model(conditions, defects, rxns, precips=None):
                          "crystallographic direction of the depth (e.g. '(001)', '(-201)' or '[010]')")
     model = kinetic_network(defects, conditions, T, rxns)
     # species frozen in place (e.g. the ions during a fast measurement)
+    frozen_processes = frozen_process_settings(conditions)
     frozen = list(conditions.get('frozen_species_names', []))
+    frozen += [name for name in frozen_processes.species if name not in frozen]
     for name in frozen:
         if name not in model.names:
             raise ValueError(f'conditions.frozen_species_names: {name} is not a simulated species')
         model.D_depth[list(model.names).index(name)] = 0.0
     if frozen:
         print(f'Frozen in place (no transport): {", ".join(frozen)}')
+    if frozen_processes.defect_transport:
+        # every species that is not an electronic carrier
+        model.D_depth[np.asarray(model.carrier) < 0] = 0.0
+    summary = frozen_process_summary(frozen_processes)
+    if summary:
+        print(f'Frozen processes: {summary}')
     counts = model.rxn_counts
     print(f'KROGER.D3RP1D model at {T:.1f} K: {model.Ns} species, {model.R} reactions (rxns database: {counts.closed} closed, '
           f'{counts.frozen} frozen, {counts.zero_rate} zero rate, {counts.not_simulated} with species not simulated)')
+    if counts.frozen_by_process:
+        print(f'  {counts.frozen_by_process} reactions frozen by conditions.frozen_processes')
     report_diffusion(model, defects, conditions, T)
     site_exclusion = site_exclusion_setup(model, conditions, defects)
     if site_exclusion is not None:

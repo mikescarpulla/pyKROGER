@@ -69,25 +69,14 @@ def qfl_steady_state(conditions, defects, rxns):
     nfam = len(model.fam_names)
     Cfam = np.array([np.sum(cb0[members]) for members in model.fam_members])
 
-    # classify reactions
+    # classify reactions (kinetics.frozen_processes.reaction_kind): capture
+    # and emission, self-trapping and polaron recombination are solved for,
+    # band-only reactions give the radiative rate, the rest stay frozen
     R = model.R
     rx = model.rx
-    is_electronic = np.zeros(R, dtype=bool)
-    is_band_only = np.zeros(R, dtype=bool)
-    for r in range(R):
-        reactants = rx.reac[r]
-        products = rx.prod[r]
-        everything = np.concatenate([reactants, products])
-        if np.all(is_band_species[everything]):
-            is_band_only[r] = True
-            continue
-        defect_reactants = reactants[~is_carrier[reactants]]
-        defect_products = products[~is_carrier[products]]
-        if defect_reactants.size == 0 and defect_products.size == 0:
-            is_electronic[r] = True
-            continue
-        if defect_reactants.size == 1 and defect_products.size == 1:
-            is_electronic[r] = model.fam[defect_reactants[0]] == model.fam[defect_products[0]]
+    kinds = np.array(rx.kind, dtype=object)
+    is_electronic = kinds == 'charge_exchange'
+    is_band_only = kinds == 'band'
     iE = np.flatnonzero(is_electronic)
     iB = np.flatnonzero(is_band_only)
     n_frozen = R - iE.size - iB.size

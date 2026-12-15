@@ -25,6 +25,7 @@ import scipy.sparse as sparse
 from ..carriers import carrier_concentrations
 from ..struct import Struct
 from .diffusion import diffusion_capture_coefficient
+from .frozen_processes import frozen_process_settings, reaction_kind
 from .species import kinetic_species
 
 E2_4PIEPS0 = 1.439964548e-7  # e^2/(4 pi eps0) in eV*cm
@@ -182,7 +183,8 @@ def kinetic_network(defects, conditions, T, rxns):
 
     Reactions come only from the rxns database (open, not frozen); a
     reaction with a species that is not simulated is left out with a
-    warning.  Returns the species Struct of :func:`kinetic_species` plus R,
+    warning, and so is a reaction frozen by conditions.frozen_processes
+    (its kind, kinetics.frozen_processes.reaction_kind, or its name).  Returns the species Struct of :func:`kinetic_species` plus R,
     rx (the network) and med (mediated diffusion).
     """
     kT = conditions.kB * T
@@ -197,8 +199,13 @@ def kinetic_network(defects, conditions, T, rxns):
     med = _mediators(defects, conditions, sp)
     reac, prod, lkf, lkb_override, dG_override, src, labels, categories = [], [], [], [], [], [], [], []
     diffpair, rcode, rc_list, coul, Ea_list, k0_list, jb, kbcode, kb_k0 = [], [], [], [], [], [], [], [], []
-    num_closed = num_frozen = num_zero = 0
+    num_closed = num_frozen = num_zero = num_frozen_by_process = 0
     dropped = []
+    frozen = frozen_process_settings(conditions)
+    unknown = [name for name in frozen.reactions if name not in list(rxns.rxn_names)]
+    if unknown:
+        raise ValueError(f'conditions.frozen_processes.reactions: {unknown[0]} is not a reaction of the rxns database')
+    kinds = []
     reactant_names = rxns.reactant_names
     product_names = rxns.product_names
     for r in range(int(rxns.num_rxns)):
@@ -212,6 +219,10 @@ def kinetic_network(defects, conditions, T, rxns):
         ip = _resolve(product_names[r], np.atleast_2d(rxns.p_stoich)[r], names)
         if ir is None or ip is None:
             dropped.append(rxns.rxn_names[r])
+            continue
+        kind = reaction_kind(ir, ip, sp)
+        if kind in frozen.reaction_kinds or rxns.rxn_names[r] in frozen.reactions:
+            num_frozen_by_process += 1
             continue
         Ea = rxns.E_activation[r]
         if np.isnan(Ea):
@@ -269,6 +280,7 @@ def kinetic_network(defects, conditions, T, rxns):
         src.append(r)
         labels.append(rxns.rxn_names[r])
         categories.append(rxns.rxn_category[r])
+        kinds.append(kind)
         diffpair.append(pair)
         rcode.append(code)
         rc_list.append(rc_value)
@@ -306,6 +318,7 @@ def kinetic_network(defects, conditions, T, rxns):
     rx.src = np.array(src, dtype=int)
     rx.label = labels
     rx.category = categories
+    rx.kind = kinds
     rx.diffpair = np.array(diffpair, dtype=int).reshape(-1, 2)
     rx.rcode = np.array(rcode, dtype=int)
     rx.rc = np.array(rc_list, dtype=float)
@@ -382,7 +395,8 @@ def kinetic_network(defects, conditions, T, rxns):
     model.R = R
     model.rx = rx
     model.med = med
-    model.rxn_counts = Struct(used=R, closed=num_closed, frozen=num_frozen, zero_rate=num_zero, not_simulated=len(dropped))
+    model.rxn_counts = Struct(used=R, closed=num_closed, frozen=num_frozen, zero_rate=num_zero, not_simulated=len(dropped),
+                              frozen_by_process=num_frozen_by_process)
     return model
 
 

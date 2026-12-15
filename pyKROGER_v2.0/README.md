@@ -119,6 +119,16 @@ qfl_steady_state, DK or SQ, D3RP1D, D3RP1D_TD) with results identical to calling
 it directly; `solver_problems` checks a given name.  1D.EQ and 1D.SS are not
 built yet.  A problem file may give `solver` as `1D.TD` or `1D.TR`.
 
+Frozen processes (`pykroger.kinetics.frozen_processes`, off by default):
+`conditions.frozen_processes` holds slow processes fixed so the solver can skip
+them: `defect_transport` (no defect moves: drift-diffusion-reaction-Poisson,
+DDRP), `charge_exchange` (no capture or emission at defects: fixed defect
+charge, as for a sweep faster than the traps), `defect_reactions` (no complexes
+or Frenkel pairs form or break up), and `reactions` and `species` by name.  Each
+reaction has a kind (`reaction_kind`: band, charge exchange or defect reaction;
+`model.rx.kind`), and a frozen run equals the run with those reactions frozen
+in the rxns database.
+
 Every run is checked before it starts (`pykroger.d3rp.problem_check`: errors
 stop it, warnings ask whether to go on, unless `accept_warnings=True`) and
 after it ends (`result.checks`, a pass/fail table; `pykroger.d3rp.solution_check`
