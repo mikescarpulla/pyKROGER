@@ -24,7 +24,7 @@ from pykroger.struct import Struct
 E_REF = 0.24
 # MATLAB (Octave 8.4) KROGER.D3RP1D_TD of the reverse-bias run below: the end
 # values of J_total, J_trap_tunneling and J_trap_tunneling_left (A/cm2)
-MATLAB_REVERSE_RUN = (-2.712628810345e+01, -1.098113475680e-07, -1.094379936425e-07)
+MATLAB_REVERSE_RUN = (-2.712628896173e+01, -1.098113504526e-07, -1.094379951211e-07)
 
 
 def _quiet(function, *args, **kwargs):
@@ -150,7 +150,7 @@ def test_hurkx_gamma_matches_the_integral(depth, field):
     kT = 0.025852
     mass = 0.3
     gamma, dgamma = hurkx_gamma(depth, [field, -field], mass, kT)
-    K = 4.0 / 3.0 * np.sqrt(2 * mass * 9.1093837e-31 * (kT * 1.602176634e-19) ** 3) / (
+    K = 4.0 / 3.0 * np.sqrt(2 * mass * 9.1093837015e-31 * (kT * 1.602176634e-19) ** 3) / (
         1.602176634e-19 * 1.054571817e-34 * field * 100)
     upper = depth / kT
     peak = min((2.0 / (3.0 * K)) ** 2, upper)

@@ -27,9 +27,9 @@ C0 = 1e3
 # MATLAB (Octave 8.4) KROGER.D3RP1D_TD of the two runs below: barrier (eV) at
 # the output times, charge of the states at the end (C/cm2) and the end
 # current (A/cm2)
-MATLAB_LAYER_RUN = ([1.0, 9.976695708283e-01, 7.116296971162e-01, 2.750282329534e-01], [-2.645902165399e-08],
-                    -8.914893535396e+02)
-MATLAB_TWO_LAYER_RUN = ([1.0, 1.0, 1.0, 1.0], [-1.026785518341e-22, 1.602176564891e-08], 7.081583797009e-06)
+MATLAB_LAYER_RUN = ([1.0, 9.976695707057e-01, 7.116296856730e-01, 2.750282496722e-01], [-2.645903532935e-08],
+                    -8.914896544873e+02)
+MATLAB_TWO_LAYER_RUN = ([1.0, 1.0, 1.0, 1.0], [-9.289964613647e-23, 1.602176633891e-08], 6.657106557438e-06)
 
 
 def _quiet(function, *args, **kwargs):
@@ -341,7 +341,9 @@ def test_matlab_equals_python(biased):
     barrier, charge, current = MATLAB_TWO_LAYER_RUN
     states = result.interface_states
     assert np.allclose(states.barrier_eV, barrier, rtol=1e-12)
-    assert np.allclose(np.asarray(states.charge_C_cm2)[:, -1], charge, rtol=1e-8, atol=1e-25)
+    # the contact states stay neutral: their charge (~1e-22 C/cm2, under one
+    # electron per 1000 cm2) is round-off, so it is compared at 1e-20 C/cm2
+    assert np.allclose(np.asarray(states.charge_C_cm2)[:, -1], charge, rtol=1e-8, atol=1e-20)
     # the end current is small: compared at the scale of the largest current of the run
     largest = float(np.max(np.abs(np.ravel(result.currents.J_total))))
     assert abs(float(np.ravel(result.currents.J_total)[-1]) - current) < 1e-7 * largest
