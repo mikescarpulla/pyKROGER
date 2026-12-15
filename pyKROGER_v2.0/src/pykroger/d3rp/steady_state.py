@@ -47,7 +47,8 @@ from ..struct import Struct
 from .assemble import assemble, node_matrix, tunneling_floor
 from .light import LightSource, pair_species
 from .transient import _index_sets, _lu, transient
-from .trap_tunneling import field_enhancement_setup, trap_tunneling_setup
+from .barrier import contact_metal_fermi_level, schottky_barriers
+from .trap_tunneling import field_enhancement_setup, trap_tunneling_setups
 
 STEADY_STATE_DEFAULTS = Struct(steady_state_newton_maxit=60, steady_state_tol=1e-10, steady_state_lambda0=0.02,
                                steady_state_lambda_min=1e-6, steady_state_easy_iterations=8,
@@ -189,11 +190,15 @@ class _SteadyProblem:
         self.c0 = self.sv.c_shift
         floating = not mesh.symmetric
         self.tunneling_feedback = floating and bool(conditions.get('schottky_tunneling_feedback', False))
-        self.trap_setup = trap_tunneling_setup(model, conditions, mesh) if floating else None
+        # the barriers of the tunneling feedback and of the metal-trap exchange
+        # (pykroger.d3rp.barrier), each with the Fermi level of its contact's metal
+        kT = conditions.kB * conditions.T_anneal
+        self.barriers = schottky_barriers(model, conditions) if self.tunneling_feedback else []
+        self.trap_setups = trap_tunneling_setups(model, conditions, mesh) if floating else []
         self.field_enhancement = field_enhancement_setup(model, conditions)
-        if self.tunneling_feedback or self.trap_setup is not None:
-            kT = conditions.kB * conditions.T_anneal
-            self.metal_EF_eV = bcL.EFs - kT * bcL.phi
+        self.barrier_EF_eV = [contact_metal_fermi_level(b, bcL if b.side == 'left' else bcR, kT) for b in self.barriers]
+        self.trap_EF_eV = [contact_metal_fermi_level(s.barrier, bcL if s.barrier.side == 'left' else bcR, kT)
+                           for s in self.trap_setups]
         self.floor_eV = None
         is_u, is_phi, _, N = _index_sets(model, mesh, bcL, bcR)
         self.is_u = is_u
@@ -217,17 +222,21 @@ class _SteadyProblem:
 
     def set_floor(self, y):
         if self.tunneling_feedback:
-            self.floor_eV = tunneling_floor(y, self.model, self.conditions, self.mesh, self.metal_EF_eV)
+            # one floor per barrier (a right barrier's frame moves with vR, the last unknown)
+            self.floor_eV = np.array([tunneling_floor(y, self.model, self.conditions, self.mesh, b, EF,
+                                                      y[-1] if b.side == 'right' else 0.0)
+                                      for b, EF in zip(self.barriers, self.barrier_EF_eV)])
 
     def time_step(self, lam):
         model = self.model
         ts = Struct(a0=0.0, dt=1.0, H=np.zeros((model.Ns, self.mesh.J)), HD=0.0)
-        if self.trap_setup is not None:
-            ts.trap_tunneling = Struct(metal_EF_eV=self.metal_EF_eV, setup=self.trap_setup)
+        if self.trap_setups:
+            ts.trap_tunneling = [Struct(setup=s, metal_EF_eV=EF) for s, EF in zip(self.trap_setups, self.trap_EF_eV)]
         if self.field_enhancement is not None:
             ts.field_enhancement = self.field_enhancement
         if self.tunneling_feedback:
-            ts.tunneling = Struct(metal_EF_eV=self.metal_EF_eV, floor_eV=self.floor_eV)
+            ts.tunneling = [Struct(barrier=b, metal_EF_eV=EF, floor_eV=float(f))
+                            for b, EF, f in zip(self.barriers, self.barrier_EF_eV, self.floor_eV)]
         return self.drive.apply(ts, lam)
 
     def residual(self, y, lam, need_jacobian):
@@ -342,7 +351,7 @@ class _SteadyProblem:
             if not self.tunneling_feedback:
                 return y, True, iterations
             self.set_floor(y)
-            if floor_before is not None and abs(self.floor_eV - floor_before) < 1e-12:
+            if floor_before is not None and np.max(np.abs(self.floor_eV - floor_before), initial=0.0) < 1e-12:
                 return y, True, iterations
         return y, True, iterations
 

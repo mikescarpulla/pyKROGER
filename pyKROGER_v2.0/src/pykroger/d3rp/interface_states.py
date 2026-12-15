@@ -75,6 +75,7 @@ exp(-q (phi_0 - phi_start))).
 import numpy as np
 
 from ..struct import Struct
+from .interface_reactions import build_faces, dipole_step, face_terms, interface_list
 from .layers import layers
 
 KINDS = ('amphoteric', 'donor', 'acceptor')
@@ -160,8 +161,11 @@ def entry_node(entry, conditions, mesh):
     return int(np.argmin(np.abs(np.asarray(mesh.x) - mesh.x[0] - x_boundary)))
 
 
-def build_interface(conditions, model, mesh, bcL):
+def build_interface(conditions, model, mesh, bcL, bcR=None, element_names=None):
     """The interface states of a run (Struct), or None when off.
+
+    With conditions.interfaces (d3rp.interface_reactions) the sheet species
+    follow the states' unknowns, in interface.faces.
 
     Unknown u (0-based, after the nv*J node unknowns): node, charge, entry,
     bin density.  Transition t: upper/lower unknowns (charge q and q-1),
@@ -169,7 +173,8 @@ def build_interface(conditions, model, mesh, bcL):
     species, coefficient (cm^3/s), sign (-1 electron-like, +1 hole-like).
     """
     entries = interface_entries(conditions)
-    if not entries:
+    face_entries = interface_list(conditions)
+    if not entries and not face_entries:
         return None
     kT = conditions.kB * conditions.T_anneal
     barrier = float(model.bands.Ec - bcL.EFs)
@@ -231,6 +236,34 @@ def build_interface(conditions, model, mesh, bcL):
             if layer is not None and (layer.thickness_cm != delta or layer.eps_r != eps_i):
                 raise ValueError('interface defects: the left contact entries give different interfacial layers')
             layer = this
+    # interfaces at the faces (d3rp.interface_reactions): one unknown per sheet species
+    metal_EF_eV = float(bcL.EFs - kT * bcL.phi)
+    faces = None
+    if face_entries:
+        if element_names is None:
+            raise ValueError('conditions.interfaces: build_interface needs the element names of the defect database')
+        faces = build_faces(conditions, model, mesh, bcL, bcR, element_names, len(u_node), metal_EF_eV)
+        first_entry = len(entry_info)
+        for k, face in enumerate(faces.entries):
+            first = len(u_node)
+            for u in face.sheet:
+                u_node.append(int(faces.s_node[u]))
+                u_charge.append(float(faces.s_charge[u]))
+                u_entry.append(first_entry + k)
+                u_bin.append(0)
+                u_density.append(float(faces.site_density[faces.s_site[u]]))
+            labels.append(face.name)
+            entry_info.append(Struct(name=face.name, kind='interface', node=face.node, charges=face.sheet_charges,
+                                     depths_eV=np.zeros((0, 0)), bin_density_cm2=np.zeros(0),
+                                     unknowns=np.arange(first, len(u_node)), sheet=True))
+        for entry in face_entries:
+            if str(_field(entry, 'location', '')).strip().lower() == LEFT and has_interfacial_layer(entry):
+                delta = _number(entry, 'interfacial_layer_nm') * 1e-7
+                eps_i = _number(entry, 'interfacial_layer_eps_r')
+                this = Struct(thickness_cm=delta, eps_r=eps_i, K=eps_i * conditions.eps0 * kT / delta)
+                if layer is not None and (layer.thickness_cm != delta or layer.eps_r != eps_i):
+                    raise ValueError('interfaces: the left contact entries give different interfacial layers')
+                layer = this
     interface = Struct()
     interface.names = labels
     interface.entries = entry_info
@@ -251,7 +284,8 @@ def build_interface(conditions, model, mesh, bcL):
     interface.m_coefficient = np.array(m_coefficient, dtype=float)
     interface.m_sign = np.array(m_sign, dtype=float)
     # metal Fermi level of the left contact (eV, on the bands' scale)
-    interface.metal_EF_eV = float(bcL.EFs - kT * bcL.phi)
+    interface.metal_EF_eV = metal_EF_eV
+    interface.faces = faces
     interface.Ec = float(model.bands.Ec)
     interface.layer = layer
     interface.phi_metal = np.nan
@@ -278,6 +312,8 @@ def equilibrium_densities(interface, phi, E_ref, kT):
     dn = np.zeros(interface.n_unknowns)
     Ec = interface.Ec
     for info in interface.entries:
+        if info.get('sheet', False):
+            continue
         charges = info.charges
         S = charges.size
         for b in range(info.depths_eV.shape[0]):
@@ -290,6 +326,9 @@ def equilibrium_densities(interface, phi, E_ref, kT):
             electrons = np.arange(S)   # electrons added relative to the first state
             n[index] = info.bin_density_cm2[b] * share
             dn[index] = n[index] * (electrons - np.sum(share * electrons))
+    faces = interface.get('faces', None)
+    if faces is not None:
+        n[faces.first_unknown:faces.first_unknown + faces.n_sheet] = faces.s_initial
     return n, dn
 
 
@@ -370,6 +409,26 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
         np.add.at(gross, a[t_m], rate * (A[t_m] * share + B[t_m] * (1 - share)))
         np.add.at(gross, b[t_m], rate * (A[t_m] * share + B[t_m] * (1 - share)))
 
+    # interfaces at the faces (d3rp.interface_reactions): interface reactions
+    # of the sheet species, the bulk species at the face nodes and the
+    # reservoirs, and the potential step of the dipole sheet species
+    faces = interface.get('faces', None)
+    face = None
+    species_gross = np.zeros((Ns, J))
+    step = 0.0
+    dstep_dz = np.zeros(0)
+    if faces is not None:
+        f0 = faces.first_unknown
+        sheet = slice(f0, f0 + faces.n_sheet)
+        lnc = np.log(np.maximum(c, 1e-300))
+        face = face_terms(faces, n[sheet], dn_dz[sheet], phi, c, dc_dw, lnc, dlnc_dw, delta, ddelta, kT, Ns, J, nv,
+                          need_jacobian)
+        production[sheet] += face.production
+        gross[sheet] += face.gross
+        carrier_loss += face.species_loss
+        species_gross = face.species_gross
+        step, dstep_dz = dipole_step(faces, n[sheet], dn_dz[sheet])
+
     H = ts.get('H_interface', None)
     if H is None:
         H = -n
@@ -378,7 +437,12 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     F = (a0 * n + H) / dt - production
     scale = 1 / (a0 * dn_dz / dt + gross + 1e-300)
     out = Struct(n=n, F=F, scale=scale, carrier_loss=carrier_loss, charge=node_charge(interface, n, J),
-                 rows=None, cols=None, values=None)
+                 rows=None, cols=None, values=None, species_gross=species_gross,
+                 face_rate=face.rate if face is not None else np.zeros(0),
+                 dipole_step=step, dipole_columns=np.zeros(0, dtype=np.int64), dipole_values=np.zeros(0))
+    if faces is not None and faces.has_dipole:
+        out.dipole_columns = nv * J + faces.first_unknown + np.arange(faces.n_sheet)
+        out.dipole_values = dstep_dz
     if not need_jacobian:
         return out
 
@@ -419,6 +483,15 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
                 rows.append(row)
                 cols.append(col)
                 values.append(-sign_u * derivative)
+    # interface reactions
+    if face is not None and face.jac:
+        jac = face.jac
+        f0 = faces.first_unknown
+        rows.append(np.array([nv * J + f0 + ra if rk == 'sheet' else nv * ra + rb for rk, ra, rb, _, _, _, _ in jac],
+                             dtype=np.int64))
+        cols.append(np.array([nv * J + f0 + ca if ck == 'sheet' else nv * ca + cb for _, _, _, ck, ca, cb, _ in jac],
+                             dtype=np.int64))
+        values.append(np.array([v for *_, v in jac], dtype=float))
     # Poisson rows: -e * sum q n at the node
     rows.append(nv * interface.u_node)
     cols.append(col_z)
@@ -487,4 +560,17 @@ def interface_outputs(interface, Yc, Xc, nv, conditions, model):
             members = interface.u_entry == e_index
             out.charge_C_cm2[e_index, k] = conditions.q * np.sum(interface.u_charge[members] * n[members])
         out.barrier_eV[k] = interface.Ec - interface.metal_EF_eV - kT * Yc[k][0]
+    # sheet species of conditions.interfaces (d3rp.interface_reactions): their
+    # densities, the atoms they hold (cm^-2, per element) and the potential
+    # step of the dipole species at the left contact (V)
+    faces = interface.get('faces', None)
+    if faces is not None:
+        sheet = slice(faces.first_unknown, faces.first_unknown + faces.n_sheet)
+        out.sheet_species_names = list(faces.sheet_names)
+        out.sheet_species_density_cm2 = out.density_cm2[sheet, :].copy()
+        elements = np.vstack([face.sheet_elements for face in faces.entries]) if faces.n_sheet else \
+            np.zeros((0, 0))
+        out.sheet_element_totals_cm2 = (elements.T @ out.sheet_species_density_cm2) if faces.n_sheet else \
+            np.zeros((0, nt))
+        out.dipole_step_V = kT * (faces.s_dipole @ out.sheet_species_density_cm2) if faces.n_sheet else np.zeros(nt)
     return out

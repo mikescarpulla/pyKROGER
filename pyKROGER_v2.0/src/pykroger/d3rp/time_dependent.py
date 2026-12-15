@@ -73,7 +73,8 @@ import numpy as np
 from ..struct import Struct
 from .geometry import d3rp_mesh, mesh_from_nodes, surface_bc
 from .initial import initial_profile
-from .interface_states import build_interface, equilibrium_densities, interface_outputs, set_metal_potential
+from .interface_states import (build_interface, equilibrium_densities, interface_entries, interface_outputs,
+                               set_metal_potential)
 from .light import LightSource, has_light
 from .postprocess import postprocess
 from .problem_check import check_conditions, decide
@@ -197,7 +198,7 @@ def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None, accept_warnin
         mesh = d3rp_mesh(conditions, False)
         bcL = surface_bc(model, conditions, defects, 'left', E_ref, EF_left)
         bcR = surface_bc(model, conditions, defects, 'right', E_ref, EF_right)
-        interface = build_interface(conditions, model, mesh, bcL)
+        interface = build_interface(conditions, model, mesh, bcL, bcR, defects.element_names)
         Y0, info0 = initial_profile(model, conditions, mesh, setup.cbulk, E_ref, bcL, bcR, setup.layer_bulk, interface)
         if setup.has_precips:
             Y0[1 + model.precips_index, :] = np.log(setup.z0 + conditions.solver.c_shift)[:, None]
@@ -209,16 +210,22 @@ def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None, accept_warnin
     # the starting state satisfy Gauss's law across the layer
     kT = conditions.kB * conditions.T_anneal
     if start is not None:
-        interface = build_interface(conditions, model, mesh, bcL)
+        interface = build_interface(conditions, model, mesh, bcL, bcR, defects.element_names)
     Z0 = None
     if interface is not None:
-        if start is None:
+        previous = start.get('interface_states', None) if start is not None else None
+        # a start result without interface states (e.g. a stage before the
+        # interfaces of conditions.interfaces are added): the states start in
+        # equilibrium with E_ref at the start profile, the sheet species at
+        # their initial densities
+        new_states = start is None or (previous is None and not interface_entries(conditions))
+        if new_states:
             states = equilibrium_densities(interface, Y0[0], E_ref, kT)[0]
             set_metal_potential(interface, model, conditions, mesh, Y0[0], np.exp(Y0[1:]), states)
         else:
-            previous = start.get('interface_states', None)
             if previous is None or np.asarray(previous.density_cm2).shape[0] != interface.n_unknowns:
-                raise ValueError('D3RP1D_TD: conditions.interface_defects differ from those of the start result')
+                raise ValueError('D3RP1D_TD: conditions.interface_defects or conditions.interfaces differ from those '
+                                 'of the start result')
             states = np.asarray(previous.density_cm2, dtype=float)[:, -1]
             interface.phi_metal = float(previous.phi_metal)
         Z0 = np.log(states + conditions.solver.c_shift)

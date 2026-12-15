@@ -122,6 +122,18 @@ def finish_result(result, sol, conditions, defects, setup, symmetric, bcL, bcR):
     if conditions.get('growth_element', ''):
         print(f'Front surface advanced {result.growth_L_nm[-1]:.3f} nm ({conditions.growth_element} conservation)')
     element_names = list(defects.element_names)
+    # atoms held by sheet species (conditions.interfaces, d3rp.interface_reactions)
+    # count in the element totals
+    interface = sol.get('interface', None)
+    faces = interface.get('faces', None) if interface is not None else None
+    if faces is not None and faces.n_sheet:
+        nv = setup.model.Ns + 1
+        elements = np.vstack([face.sheet_elements for face in faces.entries])
+        for k, y in enumerate(sol.Yc):
+            J = sol.Xc[k].size
+            z = np.asarray(y[nv * J + faces.first_unknown:nv * J + faces.first_unknown + faces.n_sheet], dtype=float)
+            n = np.maximum(np.exp(z) - conditions.solver.c_shift, 0)
+            result.element_totals[:, k] = result.element_totals[:, k] + elements.T @ n
     for name in conditions.get('fixed_element_names', []):
         totals = result.element_totals[element_names.index(name)]
         if abs(totals[0]) < 1:   # (cm^-2) none at the start but round-off

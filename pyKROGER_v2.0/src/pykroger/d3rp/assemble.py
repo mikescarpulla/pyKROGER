@@ -132,6 +132,9 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     nU = interface.n_unknowns if interface is not None else 0
     N += nU
     interfacial = interface is not None and interface.layer is not None
+    # dipole sheet species at the left contact (d3rp.interface_reactions): the
+    # contact potential steps with their densities
+    dipolar = interface is not None and interface.get('faces', None) is not None and interface.faces.has_dipole
     floating = not mesh.symmetric
     if floating:
         N += 1
@@ -168,9 +171,9 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         dphi_fd = 1e-6
         surface_c_shifted = surface_concentrations(model, conditions, bcL, EFs_now + kT * dphi_fd)
         dlnc_surface_dphi = (np.log(surface_c_shifted + c0) - np.log(surface_c_left + c0)) / dphi_fd
-    elif interfacial:
+    elif interfacial or dipolar:
         # interfacial layer at the left contact: phi_0 is solved and the
-        # surface densities follow it
+        # surface densities follow it (also when dipoles step the contact potential)
         surface_c_left, dc_surface_dphi = interfacial_surface_values(interface, bcL.c, q, phi[0])
         dlnc_surface_dphi = dc_surface_dphi / (surface_c_left + c0)
     else:
@@ -326,7 +329,7 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     velocity_left, dln_velocity_left_inner, dln_velocity_left_surface, image_left = _robin_velocity(
         bcL, phi[0], phi[1], h[0], kT)
     # (behind an interfacial layer the surface densities follow phi_0)
-    robin_surface_left = surface_c_left if interfacial else bcL.c
+    robin_surface_left = surface_c_left if (interfacial or dipolar) else bcL.c
     robin_flux_left = velocity_left * (c[:, 0] - robin_surface_left)
     Fs[robin_left, 0] += robin_flux_left[robin_left]
     dirichlet_left = bcL.type == 1
@@ -354,12 +357,14 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         Fp -= e * states.charge
         if interfacial:
             # Gauss's law across the interfacial layer (metal at phi_metal)
-            Fp[0] += interface.layer.K * (phi[0] - interface.phi_metal)
+            Fp[0] += interface.layer.K * (phi[0] - interface.phi_metal - states.dipole_step)
 
     # row scaling (does not change the Newton step; improves conditioning)
     turnover_out = np.hstack([Dh * Bp, zero_column]) * dc_dw + np.hstack([zero_column, Dh * Bm]) * dc_dw
     turnover_in = np.hstack([zero_column, Dh * Bp * cL]) + np.hstack([Dh * Bm * cR, zero_column])
     scale_species = volume * (a0 * dc_dw / dt + gross) + turnover_out + turnover_in + TINY
+    if interface is not None:
+        scale_species += states.species_gross
     if generation is not None:
         scale_species[list(ts.generation_species)] += generation[None, :]
     for term in tunneling_terms:
@@ -380,7 +385,7 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     Fs[dirichlet_left, 0] = w[dirichlet_left, 0] - np.log(surface_c_left[dirichlet_left] + c0)
     scale_species[dirichlet_left, 0] = 1
     if not (EF_free or interfacial):
-        Fp[0] = phi[0] - bcL.phi
+        Fp[0] = phi[0] - bcL.phi - (states.dipole_step if dipolar else 0.0)
         scale_poisson[0] = 1
     vR = y[-1] if floating else 0.0
     if has_right:
@@ -539,7 +544,7 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     rows.append(1 + robin_index)
     cols.append(1 + robin_index)
     values.append(velocity_left[robin_index] * dc_dw[robin_index, 0])
-    if interfacial:
+    if interfacial or dipolar:
         # the surface densities follow phi_0
         rows.append(1 + robin_index)
         cols.append(np.zeros(robin_index.size, dtype=np.int64))
@@ -723,7 +728,13 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     row_index = np.concatenate([row_index[keep], dirichlet_index])
     column_index = np.concatenate([column_index[keep], dirichlet_index])
     entry_values = np.concatenate([entry_values[keep], np.ones(dirichlet_index.size)])
-    if EF_free or interfacial:
+    if dipolar:
+        # the contact potential steps with the dipole densities
+        dipole_factor = interface.layer.K if interfacial else 1.0
+        row_index = np.concatenate([row_index, np.zeros(states.dipole_columns.size, dtype=np.int64)])
+        column_index = np.concatenate([column_index, states.dipole_columns])
+        entry_values = np.concatenate([entry_values, -dipole_factor * states.dipole_values])
+    if EF_free or interfacial or dipolar:
         # the Dirichlet values depend on the surface Fermi level (phi_0)
         surface_species = np.flatnonzero(dirichlet_left)
         row_index = np.concatenate([row_index, 1 + surface_species])

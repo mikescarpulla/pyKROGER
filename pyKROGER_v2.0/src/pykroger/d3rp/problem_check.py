@@ -940,6 +940,240 @@ def _check_warnings(conditions, start, report):
                             f'({T_range[0]:g} .. {T_range[1]:g} K)')
 
 
+INTERFACES_FIELDS = ('name', 'location', 'reservoir', 'sites', 'sheet_species', 'reactions', 'metal_mu_eV',
+                     'interfacial_layer_nm', 'interfacial_layer_eps_r')
+SHEET_SPECIES_FIELDS = ('name', 'charge', 'site', 'elements', 'standard_energy_eV', 'initial_cm2',
+                        'dipole_separation_nm', 'dipole_charge_e', 'dipole_eps_r')
+INTERFACE_REACTION_FIELDS = ('name', 'reactant_names', 'product_names', 'reactant_stoichiometry',
+                             'product_stoichiometry', 'rate_type', 'k0', 'E_activation', 'kb_mode')
+
+
+def _fields_of(entry):
+    if isinstance(entry, dict):
+        return list(entry.keys())
+    return list(entry.__dict__.keys()) if hasattr(entry, '__dict__') else []
+
+
+def _mapping_items(mapping):
+    if mapping is None:
+        return []
+    if isinstance(mapping, dict):
+        return list(mapping.items())
+    return list(vars(mapping).items()) if hasattr(mapping, '__dict__') else []
+
+
+def _check_interfaces(conditions, defects, solver, report):
+    """conditions.interfaces (d3rp.interface_reactions): the faces' sheet
+    species and interface reactions, with the balance of elements, charge
+    and interface sites of every reaction."""
+    from .interface_reactions import (CARRIER_NAMES_ELECTRON, CARRIER_NAMES_HOLE, KB_MODES, PLACES, RATE_TYPES,
+                                      RESERVOIRS, interface_list)
+    entries = interface_list(conditions)
+    if not entries:
+        return
+    errors = report.errors
+    warnings = report.warnings
+    if solver != 'D3RP1D_TD':
+        errors.append('conditions.interfaces needs D3RP1D_TD (a problem file or a run with a bias)')
+    if str(conditions.get('surface_growth_flag', 'Off')) == 'On':
+        errors.append('conditions.interfaces cannot be used with surface growth (surface_growth_flag On)')
+    if _reference(conditions, 'left') == 'equilibrium':
+        errors.append("conditions.interfaces cannot be used with a free surface Fermi level (EFs_ref 'equilibrium')")
+    carriers = _carrier_names(conditions)
+    carrier_q = conditions.get('carrier_q', None)
+    if carrier_q is None:
+        carrier_q = [-1, 1] + [np.nan] * max(len(carriers) - 2, 0)
+    carrier_q = list(np.atleast_1d(np.asarray(carrier_q, dtype=float)).ravel())
+    element_names = list(defects.element_names) if defects is not None else None
+    species = {}
+    if element_names is not None:
+        for k, name in enumerate(carriers):
+            species[name] = (float(carrier_q[k]) if k < len(carrier_q) else np.nan, np.zeros(len(element_names)))
+        cs_dm = np.atleast_2d(np.asarray(defects.cs_dm, dtype=float))
+        cs_q = np.asarray(defects.cs_q, dtype=float).ravel()
+        selection = conditions.get('kinetic_defect_list', None)
+        defect_names = list(defects.defect_names)
+        for d, defect in enumerate(defect_names):
+            if selection is not None and len(selection) > 0 and defect not in selection:
+                continue
+            for k in range(int(np.ravel(defects.cs_indices_lo)[d]), int(np.ravel(defects.cs_indices_hi)[d]) + 1):
+                species[list(defects.cs_names)[k]] = (float(cs_q[k]), cs_dm[k].copy())
+    all_sheet = set()
+    for e_index, entry in enumerate(entries):
+        label = f"interfaces({e_index + 1})"
+        for field in _fields_of(entry):
+            if field not in INTERFACES_FIELDS:
+                warnings.append(f'{label}.{field} is not a field of an interfaces entry (ignored); the fields are '
+                                f"{', '.join(INTERFACES_FIELDS)}")
+        location = str(_entry_value(entry, 'location') or '').strip().lower()
+        if location not in ('left', 'right'):
+            errors.append(f"{label}: location must be 'left' or 'right' (internal interfaces are not built yet)")
+        reservoir = str(_entry_value(entry, 'reservoir') or 'none').strip().lower()
+        if reservoir not in RESERVOIRS:
+            errors.append(f'{label}: reservoir must be one of {", ".join(RESERVOIRS)}')
+        layer_nm = _entry_number(entry, 'interfacial_layer_nm')
+        if np.isfinite(layer_nm):
+            if location != 'left':
+                errors.append(f'{label}: an interfacial layer is built at the left contact only')
+            if not (layer_nm > 0) or not (_entry_number(entry, 'interfacial_layer_eps_r') > 0):
+                errors.append(f'{label}: an interfacial layer needs a positive interfacial_layer_nm and '
+                              f'interfacial_layer_eps_r')
+        sites = _entry_value(entry, 'sites') or []
+        sites = [sites] if isinstance(sites, (dict, Struct)) else list(sites)
+        site_names = []
+        for site in sites:
+            name = str(_entry_value(site, 'name'))
+            if name in site_names:
+                errors.append(f'{label}: the site {name} is given twice')
+            site_names.append(name)
+            if not (_entry_number(site, 'density_cm2') > 0):
+                errors.append(f'{label}: the site {name} needs a positive density_cm2')
+        sheet = _entry_value(entry, 'sheet_species') or []
+        sheet = [sheet] if isinstance(sheet, (dict, Struct)) else list(sheet)
+        sheet_info = {}
+        for sp in sheet:
+            name = str(_entry_value(sp, 'name'))
+            for field in _fields_of(sp):
+                if field not in SHEET_SPECIES_FIELDS:
+                    warnings.append(f'{label} sheet species {name}: {field} is not a field (ignored); the fields are '
+                                    f"{', '.join(SHEET_SPECIES_FIELDS)}")
+            if name in sheet_info or name in all_sheet or name in species:
+                errors.append(f'{label}: the sheet species name {name} is used twice')
+            all_sheet.add(name)
+            site = str(_entry_value(sp, 'site'))
+            if site not in site_names:
+                errors.append(f'{label}: sheet species {name} needs one of the sites of the interface ({site_names})')
+            charge = _entry_number(sp, 'charge')
+            if not np.isfinite(charge):
+                charge = 0.0
+            elements = np.zeros(len(element_names)) if element_names is not None else None
+            for element, count in _mapping_items(_entry_value(sp, 'elements')):
+                if element_names is not None:
+                    if element not in element_names:
+                        errors.append(f'{label} sheet species {name}: unknown element {element}')
+                    else:
+                        elements[element_names.index(element)] = float(count)
+            d_nm = _entry_number(sp, 'dipole_separation_nm')
+            if np.isfinite(d_nm) and d_nm != 0:
+                if location != 'left':
+                    errors.append(f'{label} sheet species {name}: dipole sheet species are built at the left contact '
+                                  f'only')
+                eps = _entry_number(sp, 'dipole_eps_r')
+                if np.isfinite(eps) and not eps > 0:
+                    errors.append(f'{label} sheet species {name}: dipole_eps_r must be positive')
+            sheet_info[name] = (charge, elements, site)
+        metal_mu = dict(_mapping_items(_entry_value(entry, 'metal_mu_eV')))
+        reactions = _entry_value(entry, 'reactions') or []
+        reactions = [reactions] if isinstance(reactions, (dict, Struct)) else list(reactions)
+        for r_index, reaction in enumerate(reactions):
+            rname = str(_entry_value(reaction, 'name') or f'{r_index + 1}')
+            rlabel = f'{label} reaction {rname}'
+            for field in _fields_of(reaction):
+                if field not in INTERFACE_REACTION_FIELDS:
+                    warnings.append(f'{rlabel}: {field} is not a field (ignored); the fields are '
+                                    f"{', '.join(INTERFACE_REACTION_FIELDS)}")
+            rate_type = str(_entry_value(reaction, 'rate_type') or 'arrhenius')
+            if rate_type not in RATE_TYPES:
+                errors.append(f'{rlabel}: rate_type must be one of {", ".join(RATE_TYPES)}')
+            kb_mode = str(_entry_value(reaction, 'kb_mode') or 'DetailedBalance')
+            if kb_mode not in KB_MODES:
+                errors.append(f'{rlabel}: kb_mode must be DetailedBalance or irreversible')
+            elif kb_mode == 'irreversible':
+                warnings.append(f'{rlabel} is irreversible (a pure sink): it has no reverse rate, so the interface '
+                                f'cannot reach equilibrium with the bulk')
+            if not (_entry_number(reaction, 'k0') > 0):
+                errors.append(f'{rlabel}: k0 must be positive')
+            balance_ok = element_names is not None
+            net_elements = np.zeros(len(element_names)) if element_names is not None else None
+            net_charge = 0.0
+            net_sites = {name: 0.0 for name in site_names}
+            bulk_reactants = 0
+            band_reactants = 0
+            for field, stoich_field, sign in (('reactant_names', 'reactant_stoichiometry', -1),
+                                              ('product_names', 'product_stoichiometry', 1)):
+                names = _entry_value(reaction, field) or []
+                names = [names] if isinstance(names, str) else [n for n in list(names) if str(n).strip()]
+                nu = _entry_value(reaction, stoich_field)
+                nu = np.ones(len(names)) if nu is None else np.atleast_1d(np.asarray(nu, dtype=float)).ravel()
+                if nu.size != len(names):
+                    errors.append(f'{rlabel}: {stoich_field} needs one number per name')
+                    balance_ok = False
+                    continue
+                for text, count in zip(names, nu):
+                    text = str(text).strip()
+                    if '@' not in text:
+                        errors.append(f'{rlabel}: the name {text} has no place tag (@face, @sheet, @metal, @ambient)')
+                        balance_ok = False
+                        continue
+                    name, place = text.rsplit('@', 1)
+                    place = place.strip().lower()
+                    if place not in PLACES:
+                        errors.append(f'{rlabel}: unknown place tag @{place}')
+                        balance_ok = False
+                        continue
+                    if place == 'face':
+                        if sign < 0:
+                            bulk_reactants += count
+                            if name in carriers:
+                                band_reactants += 1
+                        if element_names is not None:
+                            if name not in species:
+                                errors.append(f'{rlabel}: {name} is not a species of the run')
+                                balance_ok = False
+                                continue
+                            charge, elements = species[name]
+                            net_charge += sign * count * charge
+                            net_elements += sign * count * elements
+                    elif place == 'sheet':
+                        if name in sheet_info:
+                            charge, elements, site = sheet_info[name]
+                            net_charge += sign * count * charge
+                            if elements is not None:
+                                net_elements += sign * count * elements
+                            if site in net_sites:
+                                net_sites[site] += sign * count
+                        elif name in site_names:
+                            net_sites[name] += sign * count
+                        else:
+                            errors.append(f'{rlabel}: {name}@sheet is neither a sheet species nor a site of this '
+                                          f'interface')
+                            balance_ok = False
+                    elif place == 'metal' and (name in CARRIER_NAMES_ELECTRON or name in CARRIER_NAMES_HOLE):
+                        if reservoir != 'metal':
+                            errors.append(f'{rlabel}: {text} needs reservoir metal')
+                        if location != 'left':
+                            errors.append(f'{rlabel}: carriers at the metal are built at the left contact only')
+                        net_charge += sign * count * (1.0 if name in CARRIER_NAMES_HOLE else -1.0)
+                    else:
+                        if element_names is None:
+                            continue
+                        if name not in element_names:
+                            errors.append(f'{rlabel}: {name}@{place} is not an element (or a carrier at the metal)')
+                            balance_ok = False
+                            continue
+                        if place != reservoir:
+                            errors.append(f'{rlabel}: {text} but the reservoir of the interface is {reservoir}')
+                        if place == 'metal' and name not in metal_mu and kb_mode == 'DetailedBalance':
+                            errors.append(f'{rlabel}: {name}@metal needs metal_mu_eV.{name}')
+                        net_elements[element_names.index(name)] += sign * count
+            if rate_type == 'velocity' and bulk_reactants != 1:
+                errors.append(f'{rlabel}: rate_type velocity needs exactly one bulk reactant (@face)')
+            if rate_type == 'SRH' and band_reactants != 1:
+                errors.append(f'{rlabel}: rate_type SRH needs one band carrier reactant (@face)')
+            if not balance_ok:
+                continue
+            if abs(net_charge) > 1e-9:
+                errors.append(f'{rlabel}: the charge does not balance (products minus reactants {net_charge:+g} e, '
+                              f'counting carriers at the face and the metal)')
+            for k in np.flatnonzero(np.abs(net_elements) > 1e-9):
+                errors.append(f'{rlabel}: the element {element_names[k]} does not balance (products minus reactants '
+                              f'{net_elements[k]:+g} atoms, counting the reservoirs)')
+            for site, change in net_sites.items():
+                if abs(change) > 1e-9:
+                    errors.append(f'{rlabel}: the interface site {site} does not balance (products minus reactants '
+                                  f'{change:+g}; name its empty sites as {site}@sheet)')
+
+
 def check_conditions(conditions, defects=None, rxns=None, solver='D3RP1D', start=None, report=None):
     """Check the conditions of one run of D3RP1D or D3RP1D_TD (solver) before it
     starts.  defects and rxns (optional) are the databases; start (optional)
@@ -962,6 +1196,7 @@ def check_conditions(conditions, defects=None, rxns=None, solver='D3RP1D', start
             report.errors.append(problem)
     _check_velocity_saturation(conditions, report)
     _check_interface_defects(conditions, solver, report)
+    _check_interfaces(conditions, defects, solver, report)
     _check_trap_tunneling(conditions, rxns, solver, report)
     _check_frozen_processes(conditions, defects, rxns, report)
     _check_reaction_modes(rxns, report)

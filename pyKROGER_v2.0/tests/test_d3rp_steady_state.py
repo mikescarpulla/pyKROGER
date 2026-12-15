@@ -118,3 +118,22 @@ def test_rref():
     R, pivots = rref(A)
     assert list(pivots) == [0, 2]
     np.testing.assert_allclose(R, [[1, 2, 0], [0, 0, 1], [0, 0, 0]], atol=1e-14)
+
+
+def test_steady_state_with_tunneling_feedback():
+    """The steady state solver with conditions.schottky_tunneling_feedback and
+    trap-assisted tunneling on (one tunneling floor per Schottky barrier, the
+    AB wafer with a 1 eV barrier of test_d3rp_trap_tunneling) gives a finite
+    state, the state a long transient at the same bias reaches."""
+    from test_d3rp_trap_tunneling import _ab
+    conditions, defects, rxns, _ = _ab()
+    conditions.schottky_tunneling_feedback = True
+    conditions.bias_series_resistance_ohm = 10.0
+    conditions.device_area_cm2 = 1.0
+    conditions.frozen_processes = {'defect_transport': True}
+    steady = _steady(conditions, defects, rxns)
+    assert steady.steady_state.converged
+    assert np.all(np.isfinite(steady.prof[0].C))
+    transient = _long_transient(conditions, defects, rxns, 1e5)
+    assert _relative_difference(steady.prof[0], transient.prof[-1]) < 1e-5
+    assert steady.vR[0] == pytest.approx(transient.vR[-1], rel=1e-6)
