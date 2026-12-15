@@ -983,6 +983,8 @@ def _check_stage_solver(solver, conditions, report):
     if solver not in ('1D.TR', '1D.TD'):
         return
     from ..solvers import solver_problems
+    if conditions.get('steady_state', False):
+        solver = '1D.SS'
     for problem in solver_problems(solver, conditions):
         report[problem.level + 's'].append(problem.message)
 

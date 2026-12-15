@@ -81,6 +81,7 @@ from .protocols import PiecewiseProtocol
 from .run import build_model, finish_result
 from .series_resistance import DEVICE_AREA_MISSING, device_area, series_resistance_ohm_cm2
 from .reduced_solver import transient_frozen_defects
+from .steady_state import steady_state
 
 ELECTRON_MASS_KG = 9.1093837015e-31
 
@@ -230,9 +231,16 @@ def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None, accept_warnin
     run_warnings = [] if bias.device_area_given else [DEVICE_AREA_MISSING]
     for message in run_warnings:
         print(f'Warning: {message}')
+    steady_info = None
+    if conditions.get('steady_state', False):
+        # 1D.SS: start from the steady state at the drive of t = 0 (d3rp.steady_state)
+        Y0, vR0, Z0, steady_info = steady_state(model, conditions, defects, mesh, bcL, bcR, Y0, bias=bias, vR0=vR0,
+                                                light=light, interface=interface, Z0=Z0)
     sol = transient_frozen_defects(model, conditions, defects, mesh, bcL, bcR, Y0, bias=bias, vR0=vR0, light=light,
                     interface=interface, Z0=Z0)
     result = postprocess(sol, model, conditions, defects)
+    if steady_info is not None:
+        result.steady_state = steady_info
     if interface is not None:
         result.interface_states = interface_outputs(interface, sol.Yc, sol.Xc, model.Ns + 1, conditions, model)
         # sheet charge of states inside the wafer (the left contact's is part of sigma_L)

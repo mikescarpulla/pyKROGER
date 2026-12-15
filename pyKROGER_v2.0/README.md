@@ -116,8 +116,11 @@ equilibrium (EQ), steady state (SS), a transient under constant drive (TR) or a
 time-dependent drive (TD).  `pykroger.solve('auto', conditions, defects, rxns)`
 picks the name from the conditions (`solver_choice`) and runs its engine (EQ,
 qfl_steady_state, DK or SQ, D3RP1D, D3RP1D_TD) with results identical to calling
-it directly; `solver_problems` checks a given name.  1D.EQ and 1D.SS are not
-built yet.  A problem file may give `solver` as `1D.TD` or `1D.TR`.
+it directly; `solver_problems` checks a given name.  1D.SS
+(`conditions.steady_state = True`, `pykroger.d3rp.steady_state`, off by default)
+starts D3RP1D_TD from the steady state at the drive of t = 0 (bias and light): the conserved combinations of species (left null space of the stoichiometry, in reduced row echelon form: one law per node for immobile species, one law over the wafer for mobile species with no exchange at the surfaces) are held at their start values; it tries Newton at the full drive, then continuation in the drive, then time integration (a pseudo-transient with a 1 s bias ramp, out to 1e12 s) and a Newton polish (`solver.steady_state_method` 'auto', 'continuation' or 'pseudo-transient'); the run's transient then starts from it; `result.steady_state` says how it was found (tests/test_d3rp_steady_state.py).
+A problem stage may set `steady_state`.  1D.EQ is not built yet.  A problem
+file may give `solver` as `1D.TD` or `1D.TR`.
 
 Frozen processes (`pykroger.kinetics.frozen_processes`, off by default):
 `conditions.frozen_processes` holds slow processes fixed so the solver can skip

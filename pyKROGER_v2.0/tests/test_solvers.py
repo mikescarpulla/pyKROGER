@@ -44,6 +44,7 @@ def _device(voltages):
     (_device([-2.0]), '1D.TR', 'D3RP1D_TD'),
     (_device([-2.0, -2.0]), '1D.TR', 'D3RP1D_TD'),
     (_device([0.0, -2.0]), '1D.TD', 'D3RP1D_TD'),
+    (Struct(_device([-2.0]), steady_state=True), '1D.SS', 'D3RP1D_TD'),
     (Struct(T_anneal=300.0, t_out=[1.0], bias_function='sine', bias_series_resistance_ohm=0.0), '1D.TD', 'D3RP1D_TD'),
 ])
 def test_choice_from_the_conditions(conditions, name, engine):
@@ -56,9 +57,14 @@ def test_choice_from_the_conditions(conditions, name, engine):
 def test_given_names_are_checked():
     device = _device([0.0, -2.0])
     assert 'not one of' in solver_problems('1D.XX', device)[0].message
-    for name in ('1D.EQ', '1D.SS'):
-        problem = solver_problems(name, device)[0]
-        assert problem.level == 'error' and 'not built yet' in problem.message
+    problem = solver_problems('1D.EQ', device)[0]
+    assert problem.level == 'error' and 'not built yet' in problem.message
+    # 1D.SS: the steady state of the drive at t = 0 (a warning when the drive then changes)
+    assert solver_problems('1D.SS', _device([-2.0])) == []
+    problem = solver_problems('1D.SS', device)[0]
+    assert problem.level == 'warning' and 'bias_voltages_V changes' in problem.message
+    problem = solver_problems('1D.TD', Struct(_device([-2.0]), steady_state=True))[0]
+    assert problem.level == 'error' and "which is '1D.SS'" in problem.message
     problem = solver_problems('0D.TD', device)[0]
     assert problem.level == 'error' and "which is '1D.TD'" in problem.message
     problem = solver_problems('1D.TR', device)[0]
@@ -68,7 +74,7 @@ def test_given_names_are_checked():
     problem = solver_problems('0D.SS', Struct(T_equilibrium=[1000.0]))[0]
     assert problem.level == 'error' and "which is '0D.EQ'" in problem.message
     with pytest.raises(ValueError, match='not built yet'):
-        _quiet(solve, '1D.SS', device, None)
+        _quiet(solve, '1D.EQ', device, None)
 
 
 def test_run_by_name_equals_the_engine():

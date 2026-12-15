@@ -70,15 +70,12 @@ class LightSource:
 
 
 def pair_species(model, conditions):
-    """Species indices of the band electron and the band hole."""
-    bands = list(conditions.carrier_band_ref)
-    electron = hole = None
-    for i in np.flatnonzero(model.carrier >= 0):
-        band = bands[model.carrier[i]]
-        if band == 'CB' and model.q[i] < 0:
-            electron = int(i)
-        elif band == 'VB' and model.q[i] > 0:
-            hole = int(i)
-    if electron is None or hole is None:
+    """Species indices of the band electron and the band hole (model.ie,
+    model.ih, as KROGER's D3RP_transient.m).  A self-trapped hole is a VB
+    carrier too, but the light makes band holes: they self-trap by their
+    own reaction."""
+    electron = getattr(model, 'ie', None)
+    hole = getattr(model, 'ih', None)
+    if electron is None or hole is None or electron < 0 or hole < 0:
         raise ValueError('light: the model needs a CB electron and a VB hole carrier')
-    return electron, hole
+    return int(electron), int(hole)

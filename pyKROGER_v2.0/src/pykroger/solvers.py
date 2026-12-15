@@ -12,7 +12,9 @@ engine called directly:
     0D.TD   DK (or SQ)         0D kinetics with a temperature history, timed
                                generation or light (SQ for SQ_time cooling)
     1D.EQ   (not built yet)    the wafer in equilibrium
-    1D.SS   (not built yet)    the wafer in steady state under constant drive
+    1D.SS   D3RP1D_TD with conditions.steady_state: the wafer starts from its
+                               steady state under the drive at t = 0
+                               (d3rp.steady_state), then runs to t_out
     1D.TR   D3RP1D, or D3RP1D_TD with constant bias and light
     1D.TD   D3RP1D_TD          bias, light or generation that change in time
 
@@ -28,7 +30,7 @@ import numpy as np
 from .struct import Struct
 
 SOLVER_NAMES = ('0D.EQ', '0D.SS', '0D.TR', '0D.TD', '1D.EQ', '1D.SS', '1D.TR', '1D.TD')
-NOT_BUILT = ('1D.EQ', '1D.SS')
+NOT_BUILT = ('1D.EQ',)
 # fields that only a D3RP1D_TD run reads (d3rp.time_dependent.BiasProtocol, d3rp.light)
 DEVICE_FIELDS = ('bias_times_s', 'bias_voltages_V', 'bias_function', 'bias_series_resistance_ohm',
                  'light_photon_flux_cm2_s', 'generation_function')
@@ -94,6 +96,9 @@ def solver_choice(conditions):
     T_equilibrium (EQ).
     """
     device = [field for field in DEVICE_FIELDS if _has(conditions, field)]
+    if device and conditions.get('steady_state', False):
+        return Struct(name='1D.SS', engine='D3RP1D_TD',
+                      reason='a wafer started from its steady state under the drive at t = 0 (steady_state)')
     if device:
         changes = _device_drive_changes(conditions)
         if changes:
@@ -129,6 +134,17 @@ def solver_problems(name, conditions):
                                                        "to long times meanwhile"))
         return problems
     choice = solver_choice(conditions)
+    if name == '1D.SS' and choice.name in ('1D.SS', '1D.TR', '1D.TD'):
+        # the steady state is found for the drive at t = 0; the run after it follows the drive
+        changes = _device_drive_changes(conditions)
+        if changes:
+            problems.append(Struct(level='warning', message=f"solver '1D.SS' finds the steady state of the drive at t = 0, "
+                                                             f"but the drive then changes ({', '.join(changes)})"))
+        return problems
+    if choice.name == '1D.SS' and name in ('1D.TR', '1D.TD'):
+        problems.append(Struct(level='error', message=f"solver '{name}' does not fit these conditions: steady_state is set, "
+                                                       "which is '1D.SS'"))
+        return problems
     if name[:2] != choice.name[:2]:
         problems.append(Struct(level='error', message=f"solver '{name}' does not fit these conditions: they describe "
                                                        f"{choice.reason}, which is '{choice.name}'"))
@@ -161,6 +177,11 @@ def solve(name, conditions, defects, rxns=None, start=None, precips=None, dbt_pa
         report[problem.level + 's'].append(problem.message)
     decide(report, 'solve', accept_warnings)
     engine = choice.engine
+    if name == '1D.SS':
+        import copy
+        conditions = copy.copy(conditions)
+        conditions.steady_state = True
+        engine = 'D3RP1D_TD'
     if engine == 'EQ':
         from .equilibrium import EQ
         return EQ(conditions, defects)
