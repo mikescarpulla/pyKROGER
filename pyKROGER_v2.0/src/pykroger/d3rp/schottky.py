@@ -72,8 +72,11 @@ def image_force_lowering_eV(field_V_cm, eps_r):
 def schottky_leakage_closed_form(field_V_cm, barrier_eV, T, conditions, constants=None):
     """Closed-form unified TE-TFE reverse current (A/cm2) of Li, Jena and Xing
     (2022), Eqs. 1-9: a triangular barrier of height barrier_eV (without image
-    force lowering) and surface field field_V_cm.  Returns (J_TE, J_TFE)."""
+    force lowering) and surface field field_V_cm.  Returns (J_TE, J_TFE), NaN
+    when the barrier is gone (barrier_eV <= 0)."""
     mass, eps_r, richardson = _constants(conditions, constants)
+    if not float(barrier_eV) > 0.0:
+        return np.full(np.shape(field_V_cm), np.nan), np.full(np.shape(field_V_cm), np.nan)
     kT = KB_EV * T
     field = np.abs(np.asarray(field_V_cm, dtype=float)) * 100.0       # V/m
     phi = float(barrier_eV)
@@ -97,8 +100,11 @@ def schottky_leakage_closed_form(field_V_cm, barrier_eV, T, conditions, constant
 
 
 def closed_form_field_limit_V_cm(barrier_eV, T, conditions, constants=None):
-    """Upper field limit of the closed form, E0*sqrt(e phi / kT) (Eq. 15; slightly high)."""
+    """Upper field limit of the closed form, E0*sqrt(e phi / kT) (Eq. 15; slightly high);
+    NaN when the barrier is gone (barrier_eV <= 0)."""
     mass, _eps_r, _richardson = _constants(conditions, constants)
+    if not float(barrier_eV) > 0.0:
+        return np.nan
     field_scale = 2.0 * np.sqrt(2.0 * mass * M0) * (KB_EV * T * Q) ** 1.5 / (Q * HBAR) / 100.0
     return field_scale * np.sqrt(barrier_eV / (KB_EV * T))
 
@@ -116,8 +122,12 @@ def schottky_field_emission_closed_form(field_V_cm, barrier_eV, T, conditions, m
     (energies in J; with A* = 4 pi q m kB^2 / h^3 this is the Fowler-Nordheim
     q^3 F^2 / (8 pi h phi t^2) exp(-b v)).  Valid while c kT < 1 (the field is
     above the TE-TFE closed form's limit, where c kT = 1); NaN where
-    c kT > max_ckT, or where the image force removes the barrier (f >= 1)."""
+    c kT > max_ckT, where the image force removes the barrier (f >= 1), and
+    everywhere when the barrier is gone (barrier_eV <= 0, e.g. lowered below
+    zero by interface dipoles)."""
     mass, eps_r, richardson = _constants(conditions, constants)
+    if not float(barrier_eV) > 0.0:
+        return np.full(np.shape(field_V_cm), np.nan)
     field = np.abs(np.asarray(field_V_cm, dtype=float)) * 100.0        # V/m
     phi = float(barrier_eV) * Q                                         # J
     kT = KB_EV * T * Q                                                  # J
@@ -270,7 +280,12 @@ def _leakage_of_frames(result, frames, conditions, constants, coupled_label):
             x_um, barrier, T, conditions, constants=constants)
         drop = barrier[0] - np.interp(field_depth_nm, np.asarray(x_um) * 1e3, barrier)
         leak.field_V_cm[k] = drop / (field_depth_nm * 1e-7)
-        # TE + TFE closed form up to its field limit (Eq. 15), Murphy-Good FE above it
+        # TE + TFE closed form up to its field limit (Eq. 15), Murphy-Good FE above
+        # it; NaN when the barrier is gone (barrier[0] <= 0: no closed form)
+        if not barrier[0] > 0.0:
+            leak.J_closed_form[k] = np.nan
+            leak.J_closed_form_FE[k] = np.nan
+            continue
         leak.J_closed_form_FE[k] = float(schottky_field_emission_closed_form(
             leak.field_V_cm[k], barrier[0], T, conditions, constants=constants))
         if leak.field_V_cm[k] <= closed_form_field_limit_V_cm(barrier[0], T, conditions, constants=constants):
