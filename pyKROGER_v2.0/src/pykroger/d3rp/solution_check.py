@@ -23,20 +23,32 @@ charge balance         |Q_total| (Q_bulk + both surface charges) / the
                        and in the Poisson residual of its node
 element conservation   the change of each element in the interior nodes
                        against the particles carried through the first and
-                       last face (sources, reactions and contacts included);
-                       relative to the content
+                       last face (sources, reactions and contacts included)
+                       and those made inside by conditions.defect_generation
+                       (currents.generated); relative to the content
+                       (its gross content: every species with |dm|, so
+                       that a Frenkel pair's cancelling interstitial and
+                       vacancy do not make the scale near zero)
 charge conservation    the same with the charges q_i (it holds with
                        generation, reactions and recombination; the tunneled
                        electrons count as carried through the first face;
                        the charge of interface states inside the wafer is
-                       part of the content)
+                       part of the content); relative to the larger of the
+                       charge content and the one-way charge carried through
+                       the two faces so far (currents.gross_current_left/
+                       right), since the net transfers are known only to
+                       round-off of that
 current continuity     largest spread of the total current between the faces
                        of every accepted step, relative to the largest
                        one-way current
 face current gap       info: |J_total(first face) - J_total(last face)| at
                        the end (A/cm2), the smallest current the run resolves
 external circuit       source voltage = device voltage + J*R_s*area at every
-                       step (R_s in ohm, area in cm2; d3rp.series_resistance)
+                       step (R_s in ohm, area in cm2; d3rp.series_resistance),
+                       with J the total current through the first face (the
+                       current of the solver's circuit row); relative to the
+                       larger of max(|V_applied|, kBT/q) and R_s*area times
+                       the one-way current at the first face
 device area            info: the device area (cm2); says so when the problem
                        gives none and 1 cm2 is used
 tunneling: coupled vs post-processed
@@ -48,7 +60,10 @@ tunneling: coupled vs post-processed
 contact conditions     Dirichlet species at their surface values and psi
                        pinned at the faces (ln c and kBT units); with an
                        interfacial layer at the left contact psi_0 is free
-                       and the surface values follow it
+                       and the surface values follow it; with dipole sheet
+                       species (conditions.interfaces) psi_0 is the contact
+                       value plus their potential step and the surface
+                       values follow it
 concentrations         every concentration and potential finite, >= 0
 site occupancy         the fraction of each site type that is occupied <= 1
 detailed balance       largest |forward - backward| / (forward + backward)
@@ -175,7 +190,29 @@ def _transfer_at(currents, t):
     k = int(np.argmin(np.abs(times - t)))
     if abs(times[k] - t) > 1e-9 * max(abs(t), 1e-30):
         return None
+    if 'generated' in currents:
+        # the defects made inside (d3rp.defect_generation) count as carried in
+        return (np.asarray(currents.transferred_left)[k] + np.asarray(currents.generated)[k],
+                np.asarray(currents.transferred_right)[k])
     return np.asarray(currents.transferred_left)[k], np.asarray(currents.transferred_right)[k]
+
+
+def _gross_transfer(currents, e):
+    """Function of t: the one-way charge (in units of e, cm^-2) carried
+    through the first and last face up to t, integrated step by step from
+    currents.gross_current_left/right; 0 when the run has no such record."""
+    if 'gross_current_left' not in currents:
+        return lambda t: 0.0
+    times = np.asarray(currents.t, dtype=float).ravel()
+    gross = (np.abs(np.asarray(currents.gross_current_left, dtype=float).ravel())
+             + np.abs(np.asarray(currents.gross_current_right, dtype=float).ravel())) / e
+    steps = np.diff(np.concatenate([[0.0], times]))
+    total = np.cumsum(steps * gross)
+
+    def at(t):
+        k = int(np.argmin(np.abs(times - t)))
+        return float(total[k])
+    return at
 
 
 def _check_conservation(result, model, conditions, defects, tolerances):
@@ -196,6 +233,10 @@ def _check_conservation(result, model, conditions, defects, tolerances):
     dm = np.asarray(model.dm, dtype=float)
     q = np.asarray(model.q, dtype=float)
     content0 = (dm.T @ c0[:, interior]) @ volume0[interior]
+    # the gross content: every species counted with |dm| (an element whose
+    # species cancel, as a Frenkel pair's interstitial and vacancy, has a
+    # net content near zero, so the error is judged against this)
+    gross0 = (np.abs(dm).T @ c0[:, interior]) @ volume0[interior]
     e = conditions.q
     charge0 = q @ c0[:, interior] @ volume0[interior] + np.sum(_interface_sheet(result, k0, x0.size, e)[interior])
     charge_scale = np.abs(q) @ c0[:, interior] @ volume0[interior]
@@ -203,6 +244,7 @@ def _check_conservation(result, model, conditions, defects, tolerances):
     worst_element = ''
     charge_error = 0.0
     checked = 0
+    gross_charge = _gross_transfer(currents, e)
     for k, P, x in profiles[1:]:
         transfer = _transfer_at(currents, float(np.ravel(result.t)[k]))
         if transfer is None or x.size != x0.size:
@@ -212,7 +254,9 @@ def _check_conservation(result, model, conditions, defects, tolerances):
         c = np.asarray(P.C, dtype=float).T
         net_in = transfer[0] - transfer[1]
         content = (dm.T @ c[:, interior]) @ volume[interior]
-        largest = np.maximum(np.maximum(np.abs(content0), np.abs(content)), np.abs(dm.T @ net_in))
+        gross = (np.abs(dm).T @ c[:, interior]) @ volume[interior]
+        largest = np.maximum(np.maximum(np.maximum(gross0, gross), np.abs(content0)), np.abs(dm.T @ net_in))
+        largest = np.maximum(largest, np.abs(content))
         relative = np.abs(content - content0 - dm.T @ net_in) / np.maximum(largest, 1e-300)
         relative[largest < tolerances.conservation_floor_cm2] = 0
         if relative.size and np.max(relative) > element_error:
@@ -220,7 +264,10 @@ def _check_conservation(result, model, conditions, defects, tolerances):
             worst_element = str(list(defects.element_names)[int(np.argmax(relative))])
         charge = q @ c[:, interior] @ volume[interior] + np.sum(_interface_sheet(result, k, x.size, e)[interior])
         charge_scale = max(charge_scale, np.abs(q) @ c[:, interior] @ volume[interior])
-        charge_error = max(charge_error, abs(charge - charge0 - q @ net_in) / max(charge_scale, 1e-300))
+        # the one-way charge carried through the faces so far: the net
+        # transfers are known only to round-off of it
+        roundoff_scale = gross_charge(float(np.ravel(result.t)[k]))
+        charge_error = max(charge_error, abs(charge - charge0 - q @ net_in) / max(charge_scale, roundoff_scale, 1e-300))
     if checked == 0:
         return [_row(name, 'not checked', detail='no step at the output times') for name in names]
     detail = f'worst: {worst_element}' if worst_element else 'interior nodes'
@@ -258,14 +305,34 @@ def _check_currents(result, conditions, tolerances):
     resistance = checked_series_resistance_ohm_cm2(conditions)
     known = np.isfinite(V)
     device = np.asarray(currents.V_device, dtype=float).ravel()[known]
-    current = np.asarray(currents.J_total, dtype=float).ravel()[known]
+    # the current of the circuit row: the total current through the first
+    # face (the mean over the faces carries the round-off of the large
+    # one-way currents at a heavily doped contact)
+    current = _first_face_current(currents)[known]
     residual = np.abs(V[known] - device - resistance * current)
-    scale = max(float(np.max(np.abs(V[known]))), kT_q)
-    rows.append(_judge('external circuit', float(np.max(residual)) / scale, tolerances.external_circuit,
-                       'V_applied = V_device + J*R_s*area'))
+    scale = np.maximum(max(float(np.max(np.abs(V[known]))), kT_q), resistance * _gross_left(currents)[known])
+    rows.append(_judge('external circuit', float(np.max(residual / scale)), tolerances.external_circuit,
+                       'V_applied = V_device + J*R_s*area, J through the first face'))
     area, given = device_area(conditions)
     rows.append(_row('device area', 'info', area, np.nan, 'cm2, from the problem' if given else DEVICE_AREA_MISSING))
     return rows
+
+
+def _first_face_current(currents):
+    """Total current through the first face at every step (A/cm2)."""
+    J = np.sum(np.asarray(currents.J_species_left, dtype=float), axis=1) + \
+        np.asarray(currents.J_displacement_left, dtype=float).ravel()
+    for field in ('J_tunneling_left', 'J_trap_tunneling_left'):
+        if field in currents:
+            J = J + np.asarray(currents[field], dtype=float).ravel()
+    return J
+
+
+def _gross_left(currents):
+    """One-way current scale at the first face per step (A/cm2), 0 without a record."""
+    if 'gross_current_left' not in currents:
+        return np.zeros(np.asarray(currents.t).size)
+    return np.abs(np.asarray(currents.gross_current_left, dtype=float).ravel())
 
 
 def _check_tunneling(result, tolerances):
@@ -329,6 +396,10 @@ def _check_contacts(result, model, conditions, bcL, bcR, tolerances):
     # psi there is solved and the surface densities follow it
     states = result.get('interface_states', None)
     interfacial = states is not None and bool(states.get('has_interfacial_layer', False))
+    # dipole sheet species (conditions.interfaces): psi at the first node
+    # steps by their potential and the surface densities follow psi
+    dipole = np.asarray(states.get('dipole_step_V', []), dtype=float).ravel() if states is not None else np.zeros(0)
+    dipolar = (not interfacial) and dipole.size > 0 and bool(np.any(dipole != 0))
     vR = np.asarray(result.get('vR', np.zeros(len(result.prof))), dtype=float).ravel()
     for k, P, x in _profiles(result):
         c = np.asarray(P.C, dtype=float).T
@@ -339,12 +410,14 @@ def _check_contacts(result, model, conditions, bcL, bcR, tolerances):
         for bc, node, offset in faces:
             dirichlet = np.asarray(bc.type) == 1
             surface = np.asarray(bc.c, dtype=float)
-            if interfacial and node == 0:
+            if (interfacial or dipolar) and node == 0:
                 surface = surface * np.exp(-np.asarray(model.q, dtype=float) * (psi[0] / kT - bc.phi))
             if np.any(dirichlet):
                 difference = np.log(c[dirichlet, node] + c_shift) - np.log(surface[dirichlet] + c_shift)
                 worst = max(worst, float(np.max(np.abs(difference))))
             is_free = (EF_free or interfacial) and node == 0
+            if dipolar and node == 0:
+                offset = -dipole[k] / kT if k < dipole.size else 0.0
             if not is_free:
                 worst = max(worst, abs(psi[node] / kT - (bc.phi - offset)))
     return [_judge('contact conditions', worst, tolerances.contact_conditions,

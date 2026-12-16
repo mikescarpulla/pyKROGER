@@ -239,20 +239,29 @@ def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, cond
 
 
 def field_enhancement_setup(model, conditions):
-    """The Hurkx field enhancement of conditions.trap_field_enhancement_reactions
-    (None when there are none)."""
-    field = 'trap_field_enhancement_reactions'
-    names = _names(conditions.get(field, None))
-    if not names:
+    """The field dependence of the rates of chosen capture reactions: the
+    Hurkx enhancement of conditions.trap_field_enhancement_reactions and the
+    Poole-Frenkel lowering of conditions.trap_poole_frenkel_reactions (None
+    when there are none).  A reaction may be in both lists."""
+    hurkx_field = 'trap_field_enhancement_reactions'
+    pf_field = 'trap_poole_frenkel_reactions'
+    hurkx_names = _names(conditions.get(hurkx_field, None))
+    pf_names = _names(conditions.get(pf_field, None))
+    if not hurkx_names and not pf_names:
         return None
+    names = list(hurkx_names) + [name for name in pf_names if name not in hurkx_names]
     ie = int(model.ie)
     ih = int(model.ih) if 'ih' in model else -1
     reactions, depth, mass = [], [], []
     from .barrier import tunneling_mass
-    mass_electron = tunneling_mass(conditions, 'electron', 'trap_field_enhancement_mass_electron')
-    mass_hole = tunneling_mass(conditions, 'hole', 'trap_field_enhancement_mass_hole')
     kT = conditions.kB * conditions.T_anneal
-    for name in names:
+    hurkx = np.array([name in hurkx_names for name in names], dtype=bool)
+    poole_frenkel = np.array([name in pf_names for name in names], dtype=bool)
+    mass_electron = tunneling_mass(conditions, 'electron', 'trap_field_enhancement_mass_electron') if np.any(hurkx) \
+        else np.nan
+    mass_hole = tunneling_mass(conditions, 'hole', 'trap_field_enhancement_mass_hole') if np.any(hurkx) else np.nan
+    for k, name in enumerate(names):
+        field = hurkx_field if hurkx[k] else pf_field
         r = _reaction_index(model, name, field)
         parts = _capture_parts(model, r)
         if parts is None or parts[0] not in (ie, ih):
@@ -262,11 +271,18 @@ def field_enhancement_setup(model, conditions):
         reactions.append(r)
         depth.append(-kT * (ln_K - float(model.lnN[carrier])))
         mass.append(mass_electron if carrier == ie else mass_hole)
-    mass = np.array(mass)
-    if np.any(~(mass > 0)):
-        raise ValueError(f'conditions.{field}: the tunneling mass of a carrier is missing '
+    mass = np.array(mass, dtype=float)
+    if np.any(~(mass[hurkx] > 0)):
+        raise ValueError(f'conditions.{hurkx_field}: the tunneling mass of a carrier is missing '
                          '(trap_field_enhancement_mass_electron / _hole)')
-    return Struct(reactions=np.array(reactions, dtype=int), depth_eV=np.array(depth), mass=mass, names=names)
+    eps_r = float(conditions.get('trap_poole_frenkel_eps_r', None) or conditions.eps_r)
+    if np.any(poole_frenkel) and not eps_r > 0:
+        raise ValueError('conditions.trap_poole_frenkel_eps_r: the relative permittivity must be positive')
+    # Poole-Frenkel lowering dE = sqrt(q F/(pi eps0 eps_r)) (eV, F in V/m):
+    # dE = beta sqrt(F) with F in V/cm
+    beta = float(np.sqrt(Q * 100.0 / (np.pi * EPS0 * eps_r)))
+    return Struct(reactions=np.array(reactions, dtype=int), depth_eV=np.array(depth), mass=mass, names=names,
+                  hurkx=hurkx, poole_frenkel=poole_frenkel, poole_frenkel_beta=beta)
 
 
 def _simpson_weights(n):
@@ -279,25 +295,36 @@ def _simpson_weights(n):
 def hurkx_gamma(depth_eV, field_V_cm, mass, kT):
     """Gamma and dGamma/dF (per V/cm) of Hurkx et al. for one level depth
     (eV), the fields at the nodes (V/cm), the tunneling mass / m0 and kT (eV)."""
-    field = np.abs(np.asarray(field_V_cm, dtype=float))
+    gamma, dgamma, _ = hurkx_gamma_with_depth(depth_eV, field_V_cm, mass, kT)
+    return gamma, dgamma
+
+
+def hurkx_gamma_with_depth(depth_eV, field_V_cm, mass, kT):
+    """Gamma, dGamma/dF (per V/cm) and dGamma/d depth (per eV) of Hurkx et al.
+    for the level depth (eV; one value or one per node), the fields at the
+    nodes (V/cm), the tunneling mass / m0 and kT (eV)."""
+    field = np.abs(np.atleast_1d(np.asarray(field_V_cm, dtype=float)))
+    depth = np.broadcast_to(np.asarray(depth_eV, dtype=float), field.shape)
     gamma = np.zeros(field.size)
     dgamma = np.zeros(field.size)
-    upper = depth_eV / kT
-    if not upper > 0:
-        return gamma, dgamma
+    dgamma_ddepth = np.zeros(field.size)
+    on = (field > SMALLEST_FIELD_V_CM) & (depth > 0)
+    if not np.any(on):
+        return gamma, dgamma, dgamma_ddepth
+    upper = depth[on] / kT
     # u = upper s^2 puts the Simpson points close together near u = 0, where
     # the integrand peaks at low field
     n = FIELD_ENHANCEMENT_INTERVALS
     s = np.arange(n + 1) / n
-    u = upper * s ** 2
-    weights = 2.0 * upper * s * _simpson_weights(n)
-    on = field > SMALLEST_FIELD_V_CM
+    u = upper[:, None] * s[None, :] ** 2
+    weights = 2.0 * upper[:, None] * s[None, :] * _simpson_weights(n)[None, :]
     kT_J = kT * Q
     K = 4.0 / 3.0 * np.sqrt(2.0 * mass * M0 * kT_J ** 3) / (Q * HBAR * field[on] * 100.0)
-    integrand = np.exp(u[None, :] - K[:, None] * u[None, :] ** 1.5)
-    gamma[on] = integrand @ weights
-    dgamma[on] = (K / field[on]) * ((integrand * u[None, :] ** 1.5) @ weights)
-    return gamma, dgamma
+    integrand = np.exp(u - K[:, None] * u ** 1.5)
+    gamma[on] = np.sum(integrand * weights, axis=1)
+    dgamma[on] = (K / field[on]) * np.sum(integrand * u ** 1.5 * weights, axis=1)
+    dgamma_ddepth[on] = integrand[:, -1] / kT
+    return gamma, dgamma, dgamma_ddepth
 
 
 def node_field(phi, x_cm, kT):
@@ -317,18 +344,44 @@ def node_field(phi, x_cm, kT):
 
 
 def field_enhancement_factors(setup, phi, x_cm, conditions):
-    """1 + Gamma (reactions x J) and d(1+Gamma)/d phi at the left and right
-    neighbour of each node, with the neighbour indices."""
+    """The factors of the forward (capture) and backward (emission) rates of
+    the reactions of setup (reactions x J) and their derivatives with
+    respect to phi at the left and right neighbour of each node:
+    (forward, dforward_dleft, dforward_dright, left, right, backward,
+    dbackward_dleft, dbackward_dright).  Hurkx: both times 1 + Gamma(F);
+    Poole-Frenkel: the emission also times exp(dE/kT), dE = beta sqrt(|F|)
+    (at most the depth), and Gamma at the lowered depth."""
     kT = conditions.kB * conditions.T_anneal
     field, left, right, dfield_dleft, dfield_dright = node_field(phi, x_cm, kT)
     R_count = setup.reactions.size
-    factor = np.ones((R_count, field.size))
-    dfactor_dleft = np.zeros((R_count, field.size))
-    dfactor_dright = np.zeros((R_count, field.size))
+    J = field.size
+    forward = np.ones((R_count, J))
+    dforward = np.zeros((R_count, J))
+    backward = np.ones((R_count, J))
+    dbackward = np.zeros((R_count, J))
+    magnitude = np.abs(field)
     sign = np.sign(field)
+    hurkx = setup.get('hurkx', np.ones(R_count, dtype=bool))
+    poole_frenkel = setup.get('poole_frenkel', np.zeros(R_count, dtype=bool))
     for k in range(R_count):
-        gamma, dgamma = hurkx_gamma(setup.depth_eV[k], field, setup.mass[k], kT)
-        factor[k] = 1.0 + gamma
-        dfactor_dleft[k] = dgamma * sign * dfield_dleft
-        dfactor_dright[k] = dgamma * sign * dfield_dright
-    return factor, dfactor_dleft, dfactor_dright, left, right
+        lowering = np.zeros(J)
+        dlowering = np.zeros(J)
+        if poole_frenkel[k]:
+            root = np.sqrt(magnitude)
+            lowering = setup.poole_frenkel_beta * root
+            below = (lowering < setup.depth_eV[k]) & (magnitude > SMALLEST_FIELD_V_CM)
+            dlowering[below] = setup.poole_frenkel_beta / (2.0 * root[below])
+            lowering = np.minimum(lowering, max(setup.depth_eV[k], 0.0))
+        if hurkx[k]:
+            gamma, dgamma, dgamma_ddepth = hurkx_gamma_with_depth(setup.depth_eV[k] - lowering, magnitude,
+                                                                  setup.mass[k], kT)
+            forward[k] = 1.0 + gamma
+            dforward[k] = dgamma - dgamma_ddepth * dlowering
+        emission = np.exp(lowering / kT)
+        backward[k] = forward[k] * emission
+        dbackward[k] = dforward[k] * emission + backward[k] * dlowering / kT
+    dforward_dleft = dforward * sign * dfield_dleft
+    dforward_dright = dforward * sign * dfield_dright
+    dbackward_dleft = dbackward * sign * dfield_dleft
+    dbackward_dright = dbackward * sign * dfield_dright
+    return forward, dforward_dleft, dforward_dright, left, right, backward, dbackward_dleft, dbackward_dright

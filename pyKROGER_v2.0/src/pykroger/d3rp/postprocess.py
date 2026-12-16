@@ -67,7 +67,12 @@ def postprocess(sol, model, conditions, defects):
     record of neutral species) at the first and last face,
     transferred_left/right (cm^-2, steps x Ns): the particles carried
     through those faces since t = 0, integrated with the BDF formula of the
-    steps (they balance the content changes to round-off); prof[k].flux
+    steps (they balance the content changes to round-off),
+    gross_current_left/right (A/cm2): the one-way drift-diffusion charge
+    current plus the size of the displacement and tunneled currents at the
+    first and last face, the scale of the round-off of the currents there
+    (with fine meshes at a heavily doped contact it can be many orders above
+    the net current); prof[k].flux
     (faces x Ns): the particle fluxes at the faces.
     """
     kT = conditions.kB * conditions.T_anneal

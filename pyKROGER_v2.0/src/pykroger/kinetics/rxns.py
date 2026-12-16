@@ -50,21 +50,66 @@ def rxns_find(rxns, pattern, field='rxn_names'):
     return [i for i, text in enumerate(rxns[field]) if re.search(pattern, text)]
 
 
-def rxns_default_sigma(q):
-    """Default SRH capture cross sections (cm^2) by Coulomb character (placeholders).
+CAPTURE_SIGMA_FIELDS = ('capture_sigma_attractive_cm2', 'capture_sigma_neutral_cm2', 'capture_sigma_repulsive_cm2')
 
-    sigma_n: attractive (q > 0) 1e-14, neutral 1e-15, repulsive 1e-17*100^-(|q|-1);
-    sigma_p the mirror image.  Returns (sigma_n, sigma_p) for scalar or array q.
+
+def _capture_sigma_values(gen):
+    """The three cross sections of gen (attractive, neutral, repulsive), or None when gen gives none."""
+    if gen is None:
+        return None
+    present = [field in gen for field in CAPTURE_SIGMA_FIELDS]
+    if not any(present):
+        return None
+    if not all(present):
+        given = ', '.join(f for f, p in zip(CAPTURE_SIGMA_FIELDS, present) if p)
+        missing = ', '.join(f for f, p in zip(CAPTURE_SIGMA_FIELDS, present) if not p)
+        raise ValueError(f'rxns_default_sigma: gen gives {given} but not {missing}; '
+                         'give all three capture cross sections or none')
+    values = []
+    for field in CAPTURE_SIGMA_FIELDS:
+        value = gen[field]
+        good = isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, bool) \
+            and np.isfinite(value) and value >= 0
+        if not good:
+            raise ValueError(f'rxns_default_sigma: gen.{field} must be one number >= 0 (cm2)')
+        values.append(float(value))
+    return values
+
+
+def rxns_default_sigma(q, gen=None):
+    """SRH capture cross sections (cm^2) by Coulomb character.
+
+    sigma_n(q): electron capture by a center in charge state q (q -> q-1);
+    sigma_p(q): hole capture (q -> q+1).  A center is attractive to an
+    electron for q > 0, neutral for q = 0 and repulsive for q < 0 (the
+    mirror image for a hole).
+
+    Without gen, or when gen gives none of capture_sigma_attractive_cm2,
+    capture_sigma_neutral_cm2 and capture_sigma_repulsive_cm2: the
+    placeholders attractive 1e-14, neutral 1e-15, repulsive
+    1e-17*100^-(|q|-1).  When gen (the parameters of rxns_generate) gives
+    all three: those values, one each whatever |q|.  Returns
+    (sigma_n, sigma_p) for scalar or array q.  MATLAB rxns_default_sigma.m.
     """
     q_array = np.atleast_1d(np.asarray(q, dtype=float))
-    sigma_n = np.full(q_array.shape, 1e-15)
-    sigma_p = np.full(q_array.shape, 1e-15)
     pos = q_array > 0
     neg = q_array < 0
-    sigma_n[pos] = 1e-14
-    sigma_n[neg] = 1e-17 * 100.0 ** (-(np.abs(q_array[neg]) - 1))
-    sigma_p[neg] = 1e-14
-    sigma_p[pos] = 1e-17 * 100.0 ** (-(np.abs(q_array[pos]) - 1))
+    values = _capture_sigma_values(gen)
+    if values is None:
+        sigma_n = np.full(q_array.shape, 1e-15)
+        sigma_p = np.full(q_array.shape, 1e-15)
+        sigma_n[pos] = 1e-14
+        sigma_n[neg] = 1e-17 * 100.0 ** (-(np.abs(q_array[neg]) - 1))
+        sigma_p[neg] = 1e-14
+        sigma_p[pos] = 1e-17 * 100.0 ** (-(np.abs(q_array[pos]) - 1))
+    else:
+        attractive, neutral, repulsive = values
+        sigma_n = np.full(q_array.shape, neutral)
+        sigma_p = np.full(q_array.shape, neutral)
+        sigma_n[pos] = attractive
+        sigma_n[neg] = repulsive
+        sigma_p[neg] = attractive
+        sigma_p[pos] = repulsive
     if np.ndim(q) == 0:
         return float(sigma_n[0]), float(sigma_p[0])
     return sigma_n, sigma_p
@@ -372,7 +417,12 @@ def rxns_generate(defects, conditions, gen):
     formation from defect_constituents, Frenkel pairs and Frenkel
     annihilation inside complexes.  gen: nu0_attempt, r_capture_cm,
     coulomb_flag, complex_dissociation_flag, frenkel_flag, B_rad,
-    interband_k0, relax_Ea, polaron_nu0, polaron_E_trap (K), polaron_sigma (K).
+    interband_k0, relax_Ea, polaron_nu0, polaron_E_trap (K), polaron_sigma (K),
+    and optionally (all three or none) capture_sigma_attractive_cm2,
+    capture_sigma_neutral_cm2, capture_sigma_repulsive_cm2: the SRH capture
+    cross section of a band carrier by a center that attracts it, is neutral
+    or repels it, whatever the charge magnitude (rxns_default_sigma; the
+    placeholders without them).
     """
     gen = Struct(gen)
     sp = kinetic_species(defects, conditions, conditions.T_anneal, True)
@@ -405,8 +455,8 @@ def rxns_generate(defects, conditions, gen):
                 warnings.warn(f'rxns_generate: chargestates {names[ia]} and {names[ib]} are not adjacent (negative-U center?) - '
                               'no SRH link created; insert the intermediate with defects_db_insert_intermediates')
                 continue
-            sn, _ = rxns_default_sigma(q[ia])
-            _, sh = rxns_default_sigma(q[ib])
+            sn, _ = rxns_default_sigma(q[ia], gen)
+            _, sh = rxns_default_sigma(q[ib], gen)
             for ke in bandE:
                 if sn > 0:
                     rxns_add(rl, [names[ia], names[ke]], [names[ib]], 'SRH', {'sigma': sn},

@@ -148,13 +148,17 @@ def _start_state(start, model, conditions):
     return Y0, mesh, start.vR[-1] / kT
 
 
-def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None, accept_warnings=False, check_problem=True):
+def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None, accept_warnings=False, check_problem=True,
+              keep_start_reference=True):
     """pyKROGER.D3RP1D-TD: time-dependent D3RP1D with a voltage source across the
     wafer (and optional light).
 
     start (optional): a previous result of D3RP1D or D3RP1D_TD (same database,
     both faces simulated); the run starts from its last profile, mesh and
-    terminal voltage, at t = 0.  Without start the initial state is that of
+    terminal voltage, at t = 0, and the reference Fermi level E_ref of the
+    ohmic faces of start (keep_start_reference=False: the bulk Fermi level of
+    this run's conditions instead, for a start at another temperature,
+    d3rp.temperature_ramp).  Without start the initial state is that of
     D3RP1D (initial bulk, quasi-equilibrium band bending, V = 0).  The source
     follows the protocol of the conditions (module help); output profiles at
     conditions.t_out.
@@ -185,8 +189,9 @@ def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None, accept_warnin
     has_layers = setup.layer_bulk is not None
     if start is not None:
         Y0, mesh, vR0 = _start_state(start, model, conditions)
-        E_ref = start.E_ref
-        setup.E_ref = E_ref
+        if keep_start_reference:
+            E_ref = start.E_ref
+            setup.E_ref = E_ref
         EF_left = setup.layer_bulk.EF[0] if has_layers else E_ref
         EF_right = setup.layer_bulk.EF[-1] if has_layers else E_ref
         print(f'Start: last profile of the previous run ({mesh.J} nodes), V = {vR0 * conditions.kB * conditions.T_anneal:+.4f} V')

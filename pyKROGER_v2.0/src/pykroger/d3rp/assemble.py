@@ -53,7 +53,10 @@ current, and the Jacobian holds the dense block of the trap rows and the phi
 of the nodes within the depth.  Field enhancement (ts.field_enhancement,
 conditions.trap_field_enhancement_reactions): the forward and backward rates
 of the chosen reactions times 1 + Gamma(F) at each node (Hurkx), with the
-derivatives through the field at the node.
+derivatives through the field at the node.  Poole-Frenkel lowering
+(conditions.trap_poole_frenkel_reactions): the emission (backward) rate also
+times exp(dE/kT), dE = sqrt(q|F|/(pi eps0 eps_r)), and Gamma at the lowered
+depth when the reaction has both.
 """
 
 import numpy as np
@@ -66,7 +69,7 @@ from ..struct import Struct
 from .barrier import device_face_current, device_face_flux, frame_energies, frame_nodes, frame_positions_nm
 from .geometry import surface_concentrations
 from .interface_states import interface_terms, interfacial_surface_values
-from .schottky_tunneling import tunneling_floor_eV, tunneling_source
+from .schottky_tunneling import floor_to_hold, tunneling_floor_eV, tunneling_source
 from .site_exclusion import site_exclusion_coupling, site_exclusion_excess
 from .thermionic_contact import image_force_factor
 from .trap_tunneling import field_enhancement_factors, trap_tunneling_terms
@@ -95,11 +98,12 @@ def _robin_velocity(bc, phi_surface, phi_inner, h, kT):
     return velocity * factor, dln_inner, dln_surface, np.asarray(charge) != 0
 
 
-def tunneling_floor(y, model, conditions, mesh, barrier, metal_EF_eV, vR=0.0):
+def tunneling_floor(y, model, conditions, mesh, barrier, metal_EF_eV, vR=0.0, held_eV=None):
     """Energy floor of the tunneling source of one barrier (pykroger.d3rp.barrier)
     for one time step, from the accepted state y at its start (the floor_eV of
     its ts.tunneling entry); vR: the right contact's offset in y (right
-    barriers)."""
+    barriers).  held_eV (solver.tunneling_floor_hold): the floor of the step
+    before, kept while it is still good (schottky_tunneling.floor_to_hold)."""
     nv = model.Ns + 1
     Y = node_matrix(y, nv, mesh.J)
     phi = Y[0]
@@ -111,8 +115,11 @@ def tunneling_floor(y, model, conditions, mesh, barrier, metal_EF_eV, vR=0.0):
     kT = conditions.kB * conditions.T_anneal
     # the carriers are the first species, so delta_carriers is indexed by species too
     band, quasi_fermi = frame_energies(barrier, model, phi, metal_EF_eV, kT, vR, lnc, delta_carriers)
-    return tunneling_floor_eV(frame_positions_nm(barrier, mesh.x), band, quasi_fermi, conditions.T_anneal,
-                              conditions, constants=barrier.constants)
+    positions = frame_positions_nm(barrier, mesh.x)
+    fresh = tunneling_floor_eV(positions, band, quasi_fermi, conditions.T_anneal, conditions,
+                               constants=barrier.constants)
+    return floor_to_hold(positions, band, conditions.T_anneal, conditions, held_eV, fresh,
+                         constants=barrier.constants)
 
 
 def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
@@ -219,18 +226,20 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     # reactions (mass action, shared with the 0D kinetic codes)
     rx = model.rx
     Ef, Eb, rate, Rp, gross, sR = kinetic_reaction_rates(rx, c, lnc, delta[icar])
-    # field enhancement of chosen capture reactions (Hurkx): both directions
-    # times 1 + Gamma(F) at the node
+    # field dependence of chosen capture reactions: Hurkx (both directions
+    # times 1 + Gamma(F) at the node) and Poole-Frenkel (the emission also
+    # times exp(dE_PF/kT))
     enhancement = ts.get('field_enhancement', None)
     if enhancement is not None:
-        enhancement_factor, denhancement_dleft, denhancement_dright, field_left, field_right = \
-            field_enhancement_factors(enhancement, phi, mesh.x, conditions)
+        (forward_factor, dforward_dleft, dforward_dright, field_left, field_right, backward_factor,
+         dbackward_dleft, dbackward_dright) = field_enhancement_factors(enhancement, phi, mesh.x, conditions)
         enhanced = enhancement.reactions
-        enhanced_rate = rate[enhanced].copy()          # the rates without the factor
+        forward_plain = Ef[enhanced].copy()            # the rates without the factors
+        backward_plain = Eb[enhanced].copy()
         Ef = Ef.copy()
         Eb = Eb.copy()
-        Ef[enhanced] *= enhancement_factor
-        Eb[enhanced] *= enhancement_factor
+        Ef[enhanced] *= forward_factor
+        Eb[enhanced] *= backward_factor
         rate = Ef - Eb
         Rp = rx.S @ rate
         gross = rx.Sabs @ (Ef + Eb)
@@ -276,6 +285,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     generation = ts.get('generation', None)
     if generation is not None:
         Fs[list(ts.generation_species)] -= generation[None, :]
+    # defects made during the stage (d3rp.defect_generation), per control volume
+    defect_source = ts.get('defect_source', None)
+    if defect_source is not None:
+        Fs -= defect_source
     # tunneling through Schottky barriers (pykroger.d3rp.barrier): the carriers
     # that tunnel are generated at their exit points (ts.tunneling: one entry
     # per barrier with its metal Fermi level and the step's energy floor)
@@ -367,6 +380,8 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         scale_species += states.species_gross
     if generation is not None:
         scale_species[list(ts.generation_species)] += generation[None, :]
+    if defect_source is not None:
+        scale_species += defect_source
     for term in tunneling_terms:
         scale_species[term.barrier.species, term.nodes] += np.abs(term.source.generation)
     for term in trap_terms:
@@ -491,10 +506,12 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     cols.append(((1 + tri.k)[:, None] + offsets[None, :]).ravel())
     values.append((-vRR * volume[None, :] * dlnc_dw[tri.k, :]).ravel())
     if enhancement is not None:
-        # d Rp_i/d phi through 1 + Gamma(F): S_ir * rate_r(without factor) * dfactor/dphi
+        # d Rp_i/d phi through the field factors:
+        # S_ir * (Ef_r dforward/dphi - Eb_r dbackward/dphi), Ef, Eb without the factors
         S_enhanced = rx.S[:, enhanced].toarray() if sparse.issparse(rx.S) else np.asarray(rx.S)[:, enhanced]
-        for neighbour, dfactor in ((field_left, denhancement_dleft), (field_right, denhancement_dright)):
-            drate = enhanced_rate * dfactor                  # reactions x J
+        for neighbour, dforward, dbackward in ((field_left, dforward_dleft, dbackward_dleft),
+                                               (field_right, dforward_dright, dbackward_dright)):
+            drate = forward_plain * dforward - backward_plain * dbackward     # reactions x J
             dRp = S_enhanced @ drate                         # species x J
             rows.append(species_rows.ravel())
             cols.append(np.broadcast_to((nv * neighbour)[None, :], (Ns, J)).ravel())

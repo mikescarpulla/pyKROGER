@@ -37,7 +37,9 @@ with no Schottky contact, is a warning.  Without the switch, hand-given band
 velocities at a Schottky contact are a note.
 Current step control (solver.current_step_control): a value other than true
 or false, or a current_atol_A_cm2 that is not one positive number, is an
-error.
+error.  Held tunneling floor (solver.tunneling_floor_hold): a value other than
+true or false is an error; the switch on without schottky_tunneling_feedback
+is a note (it does nothing).
 Tunneling feedback (schottky_tunneling_feedback, d3rp.schottky_tunneling): a
 value other than true or false, or the switch on without
 schottky_tunneling_mass, schottky_ifl_eps_r and schottky_richardson_A_cm2K2
@@ -58,7 +60,11 @@ trap_field_enhancement_reactions that is not a reaction, or not the capture
 of a band carrier (two reactants, one of them e^{-} or h^{+}, one product),
 or an electron reaction without trap_field_enhancement_mass_electron or
 schottky_tunneling_mass, or a hole reaction without
-trap_field_enhancement_mass_hole (positive), is an error.
+trap_field_enhancement_mass_hole (positive), is an error.  The same holds for
+trap_poole_frenkel_reactions (no mass needed); trap_poole_frenkel_eps_r that
+is not one positive number is an error, and a reaction whose empty trap does
+not attract the carrier (charge <= 0 for an electron, >= 0 for a hole) is a
+warning.
 Interface defects (conditions.interface_defects, d3rp.interface_states): an
 entry with a location other than 'left' or a layer boundary 1..n-1, a kind
 other than amphoteric, donor or acceptor, not exactly one of
@@ -380,11 +386,16 @@ def _check_current_step_control(conditions, report):
     solver = conditions.get('solver', None)
     if solver is None:
         return
-    switch = solver.get('current_step_control', None)
-    if switch is not None:
-        value = np.asarray(switch).ravel()
-        if value.size != 1 or not (isinstance(value[0], (bool, np.bool_)) or value[0] in (0, 1)):
-            report.errors.append('conditions.solver.current_step_control must be true or false')
+    for field in ('current_step_control', 'tunneling_floor_hold'):
+        switch = solver.get(field, None)
+        if switch is not None:
+            value = np.asarray(switch).ravel()
+            if value.size != 1 or not (isinstance(value[0], (bool, np.bool_)) or value[0] in (0, 1)):
+                report.errors.append(f'conditions.solver.{field} must be true or false')
+            elif field == 'tunneling_floor_hold' and bool(value[0]) \
+                    and not bool(conditions.get('schottky_tunneling_feedback', False)):
+                report.notes.append('conditions.solver.tunneling_floor_hold is on without '
+                                    'schottky_tunneling_feedback: it does nothing')
     tolerance = solver.get('current_atol_A_cm2', None)
     if tolerance is not None:
         try:
@@ -711,6 +722,84 @@ def _reaction_sides(rxns, name):
     return side(rxns.reactant_names[r]), side(rxns.product_names[r])
 
 
+def _name_charge(name):
+    """The charge in a species name ending in ^{+2}, ^{0}, ^{-}, ...; None when it has none."""
+    import re
+    match = re.search(r'\^\{([+-]?)(\d*)\}$', str(name))
+    if match is None:
+        return None
+    sign, digits = match.groups()
+    if not digits:
+        return {'+': 1, '-': -1}.get(sign, None)
+    return -int(digits) if sign == '-' else int(digits)
+
+
+def _check_defect_generation(conditions, defects, report):
+    """conditions.defect_generation (d3rp.defect_generation): known species,
+    rates, profiles and time tables; not in steady-state stages; a warning
+    when an entry makes net charge."""
+    from .defect_generation import _entries, _text_list
+    entries = _entries(conditions)
+    if not entries:
+        return
+    errors = report.errors
+    warnings = report.warnings
+    if conditions.get('steady_state', False):
+        errors.append('conditions.defect_generation cannot be used in a steady-state stage (steady_state true): '
+                      'the element totals of a steady state are conserved')
+    if 'defect_generation_dfactor_max' in conditions and \
+            not _positive_number(conditions, 'defect_generation_dfactor_max'):
+        errors.append('conditions.defect_generation_dfactor_max must be one positive number')
+    carriers = _carrier_names(conditions)
+    carrier_q = conditions.get('carrier_q', None)
+    if carrier_q is None:
+        carrier_q = [-1, 1] + [np.nan] * max(len(carriers) - 2, 0)
+    carrier_q = list(np.atleast_1d(np.asarray(carrier_q, dtype=float)).ravel())
+    charges = {name: (float(carrier_q[k]) if k < len(carrier_q) else np.nan) for k, name in enumerate(carriers)}
+    if defects is not None:
+        cs_q = np.asarray(defects.cs_q, dtype=float).ravel()
+        for k, name in enumerate(defects.cs_names):
+            charges[name] = float(cs_q[k])
+    for k, entry in enumerate(entries):
+        label = f'conditions.defect_generation[{k}]'
+        names = _text_list(entry.get('species', None))
+        if not names:
+            errors.append(f'{label}.species: name the species made')
+            continue
+        if defects is not None:
+            unknown = [name for name in names if name not in charges]
+            if unknown:
+                errors.append(f'{label}.species: not a species of the defect database or a carrier: '
+                              + ', '.join(unknown))
+                continue
+        rate = np.atleast_1d(np.asarray(entry.get('rate_cm3_s', np.nan), dtype=float)).ravel()
+        if rate.size == 1:
+            rate = np.full(len(names), rate[0])
+        if rate.size != len(names) or np.any(~np.isfinite(rate)) or np.any(rate < 0):
+            errors.append(f'{label}.rate_cm3_s: one rate >= 0 (cm^-3 s^-1), or one per species')
+            continue
+        if 'profile_x_um' in entry:
+            x_table = np.asarray(entry.profile_x_um, dtype=float).ravel()
+            values = np.asarray(entry.get('profile_values', np.nan), dtype=float).ravel()
+            if x_table.size < 2 or values.size != x_table.size or np.any(np.diff(x_table) <= 0) or \
+                    np.any(~np.isfinite(values)) or np.any(values < 0):
+                errors.append(f'{label}.profile_x_um, profile_values: two or more increasing positions (um) '
+                              'and as many values >= 0')
+        elif not float(entry.get('x_to_um', np.inf)) > float(entry.get('x_from_um', -np.inf)):
+            errors.append(f'{label}.x_from_um, x_to_um: x_to_um must be above x_from_um')
+        if 'times_s' in entry:
+            times = np.asarray(entry.times_s, dtype=float).ravel()
+            factors = np.asarray(entry.get('factors', np.nan), dtype=float).ravel()
+            if times.size < 1 or factors.size != times.size or np.any(np.diff(times) < 0) or \
+                    np.any(~np.isfinite(factors)) or np.any(factors < 0):
+                errors.append(f'{label}.times_s, factors: nondecreasing times (s) and as many factors >= 0')
+        net = sum(rate[i] * charges.get(name, 0.0) for i, name in enumerate(names) if np.isfinite(charges.get(name, 0.0)))
+        scale = max(float(np.max(rate)), 1e-300)
+        if abs(net) > 1e-12 * scale:
+            warnings.append(f'{label} makes net charge ({net:.3g} e cm^-3 s^-1 at the peak): add the carriers '
+                            'that balance it unless the charge is meant to come from outside')
+
+
 def _check_trap_tunneling(conditions, rxns, solver, report):
     """schottky_trap_tunneling_* and trap_field_enhancement_* (d3rp.trap_tunneling)."""
     from .trap_tunneling import _names
@@ -719,11 +808,17 @@ def _check_trap_tunneling(conditions, rxns, solver, report):
     hole = 'h^{+}'
     trap_names = _names(conditions.get('schottky_trap_tunneling_reactions', None))
     enhanced_names = _names(conditions.get('trap_field_enhancement_reactions', None))
+    pf_names = _names(conditions.get('trap_poole_frenkel_reactions', None))
+    if pf_names and 'trap_poole_frenkel_eps_r' in conditions and not _positive_number(conditions,
+                                                                                      'trap_poole_frenkel_eps_r'):
+        errors.append('conditions.trap_poole_frenkel_eps_r: the relative permittivity of the Poole-Frenkel '
+                      'lowering must be one positive number')
     named_barriers = 'schottky_barriers' in conditions
     trap_carriers = (electron, hole) if named_barriers else (electron,)
     used_carriers = set()
     for field, names, carriers in (('schottky_trap_tunneling_reactions', trap_names, trap_carriers),
-                                   ('trap_field_enhancement_reactions', enhanced_names, (electron, hole))):
+                                   ('trap_field_enhancement_reactions', enhanced_names, (electron, hole)),
+                                   ('trap_poole_frenkel_reactions', pf_names, (electron, hole))):
         for name in names:
             if rxns is None:
                 continue
@@ -744,6 +839,17 @@ def _check_trap_tunneling(conditions, rxns, solver, report):
                 continue
             if field.startswith('schottky'):
                 used_carriers.add('electron' if band[0] == electron else 'hole')
+            if field == 'trap_poole_frenkel_reactions':
+                # the lowering needs a Coulomb well: the trap without the
+                # carrier attracts it (charged + for an electron, - for a hole)
+                other = [k for k in reactants if k != band[0]][0]
+                charge = _name_charge(other)
+                attractive = charge is not None and ((band[0] == electron and charge > 0) or
+                                                     (band[0] == hole and charge < 0))
+                if charge is not None and not attractive:
+                    report.warnings.append(f'conditions.{field}: in {name} the trap {other} has charge {charge:+d}, '
+                                           f'so it does not attract the emitted carrier; Poole-Frenkel lowering '
+                                           f'applies to a Coulomb well (a charged trap that attracts it)')
             if field.startswith('trap_field'):
                 if band[0] == electron and not (_positive_number(conditions, 'trap_field_enhancement_mass_electron')
                                                 or _positive_number(conditions, 'schottky_tunneling_mass')):
@@ -1198,6 +1304,7 @@ def check_conditions(conditions, defects=None, rxns=None, solver='D3RP1D', start
     _check_interface_defects(conditions, solver, report)
     _check_interfaces(conditions, defects, solver, report)
     _check_trap_tunneling(conditions, rxns, solver, report)
+    _check_defect_generation(conditions, defects, report)
     _check_frozen_processes(conditions, defects, rxns, report)
     _check_reaction_modes(rxns, report)
     _check_warnings(conditions, start, report)
@@ -1235,6 +1342,7 @@ def check_stages(problem, conditions, defects, rxns, report=None):
     stages = problem.stages if isinstance(problem.stages, list) else [problem.stages]
     thickness = _thickness_um(conditions)
     found = {'errors': {}, 'warnings': {}, 'notes': {}}
+    T_previous = None
     for k, stage in enumerate(stages):
         label = f'stage {k + 1}' + (f' ({stage.name})' if stage.get('name') else '')
         stage_report = new_report()
@@ -1252,6 +1360,7 @@ def check_stages(problem, conditions, defects, rxns, report=None):
         if run_conditions is not None:
             _check_stage_bias(run_conditions, stage_report)
             _check_stage_solver(problem.get('solver', 'D3RP1D_TD'), run_conditions, stage_report)
+        T_previous = _check_stage_temperature(stage, conditions, k, T_previous, stage_report)
         for kind in found:
             for message in stage_report[kind]:
                 found[kind].setdefault(message, []).append(label)
@@ -1266,6 +1375,30 @@ def check_stages(problem, conditions, defects, rxns, report=None):
                 text = f'{", ".join(labels)}: {message}'
             report[kind].append(text)
     return report
+
+
+def _check_stage_temperature(stage, conditions, k, T_previous, report):
+    """The temperature table of a stage (d3rp.temperature_ramp): errors for
+    bad fields; a warning when the stage starts at another temperature than
+    the one the stage before ended at (a step of the temperature).  Returns
+    the temperature at the end of the stage."""
+    from .temperature_ramp import has_temperature_ramp, temperature_problems
+    T_material = float(conditions.get('T_anneal', np.nan))
+    if not has_temperature_ramp(stage):
+        T_start = T_end = T_material
+    else:
+        problems = temperature_problems(stage)
+        report.errors.extend(problems)
+        if problems:
+            return None
+        from .protocols import PiecewiseProtocol
+        table = PiecewiseProtocol(Struct(), times=stage.temperature_times_s, values=stage.temperature_K)
+        duration = float(np.max(np.atleast_1d(stage.output_times_s)))
+        T_start, T_end = table.value_after(0.0), table.value(duration)
+    if T_previous is not None and np.isfinite(T_start) and abs(T_start - T_previous) > 1e-6:
+        report.warnings.append(f'the stage starts at {T_start:.2f} K and the stage before ended at {T_previous:.2f} K '
+                               '(a step of the temperature; a stage without temperature_times_s runs at T_anneal)')
+    return T_end
 
 
 def _check_stage_solver(solver, conditions, report):
@@ -1308,20 +1441,25 @@ def _check_additions(additions, conditions, defects, thickness, k, report):
         report.errors.append('add_at_start needs one concentration per species')
     if np.any(amounts < 0):
         report.errors.append('add_at_start.concentrations_cm3 must be zero or positive')
+    known = None
     if defects is not None:
         known = list(defects.cs_names) + _carrier_names(conditions)
         for name in species:
             if name not in known:
                 report.errors.append(f'add_at_start species {name} is not a species of the defect database or a carrier')
-    x_from = float(additions.get('x_from_um', np.nan))
-    x_to = float(additions.get('x_to_um', np.nan))
-    inside = 0 <= x_from <= x_to <= thickness * (1 + 1e-9) if np.isfinite(thickness) else x_from <= x_to
-    if not inside:
-        report.errors.append(f'add_at_start x_from_um .. x_to_um ({x_from:g} .. {x_to:g} um) is not inside the device '
-                             f'(0 .. {thickness:g} um) or is reversed')
+    # the range, the depth profile, the averaging and the Poisson solve (d3rp.start_changes)
+    from .start_changes import additions_problems, has_profile
+    for text in additions_problems(Struct(additions), known if known is not None else [], thickness):
+        if known is None and 'average species' in text and 'is not a species' in text:
+            continue
+        report.errors.append(text)
     sites = _values(conditions.get('num_sites', None))
     sites = sites[np.isfinite(sites) & (sites > 0)]
-    if sites.size and np.any(amounts > SITE_DENSITY_FRACTION * float(np.min(sites))):
+    peak = 1.0
+    if has_profile(Struct(additions)):
+        table = _values(additions.get('profile_values', None))
+        peak = float(np.max(table)) if table.size and np.all(np.isfinite(table)) else 1.0
+    if sites.size and np.any(amounts * peak > SITE_DENSITY_FRACTION * float(np.min(sites))):
         report.warnings.append(f'add_at_start adds a concentration within 10 % of a site density '
                                f'({float(np.min(sites)):.3g} cm^-3)')
 

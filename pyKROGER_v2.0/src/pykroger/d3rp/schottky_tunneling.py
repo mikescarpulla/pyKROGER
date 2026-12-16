@@ -36,6 +36,11 @@ DEFAULT_NUM_ENERGIES = 200
 DEFAULT_SUB_POINTS = 8
 DEFAULT_FLOOR_TOLERANCE = 1e-9
 DEFAULT_DEEPEST_EV = -20.0
+# solver.tunneling_floor_hold: the held floor is kept while the integrand there
+# stays below this share of its peak and the energy range above it is at most
+# this many times the range above the floor found afresh
+FLOOR_HOLD_TOLERANCE = 1e-6
+FLOOR_HOLD_RANGE_RATIO = 1.25
 
 
 def _sub_points(x_nm, depth_nm, sub_points):
@@ -233,6 +238,49 @@ def tunneling_floor_eV(x_nm, barrier, EFn, T, conditions, depth_nm=DEFAULT_DEPTH
                            np.asarray(EFn, dtype=float), T, conditions, depth_nm, num_energies, sub_points,
                            None, floor_tolerance, deepest_eV, False, constants)
     return float(core.floor_eV)
+
+
+def floor_to_hold(x_nm, barrier, T, conditions, held_eV, fresh_eV, depth_nm=DEFAULT_DEPTH_NM,
+                  sub_points=DEFAULT_SUB_POINTS, deepest_eV=DEFAULT_DEEPEST_EV, constants=None):
+    """The energy floor of a time step with solver.tunneling_floor_hold: the
+    floor of the step before (held_eV) while it is still good, otherwise the
+    floor found afresh from the step's start (fresh_eV, tunneling_floor_eV).
+
+    A floor taken afresh every step moves every energy bin of the source a
+    little between steps, so the source, and with it the electrons and the
+    potential near a contact that carries a large gross current, jumps at the
+    start of every step by an amount that no smaller step removes; at a tight
+    rtol the steps then stay small.  The held floor is still good while it
+    lies within the barrier (between its lowest value in the depth and its
+    top), the metal-to-semiconductor integrand there is at most
+    FLOOR_HOLD_TOLERANCE (1e-6) of its peak (no real current is cut off) and
+    the energy range from it to the top is at most FLOOR_HOLD_RANGE_RATIO
+    (1.25) times the range from the fresh floor (the bins stay fine).
+    x_nm, barrier: as in tunneling_source; held_eV None gives fresh_eV.
+    MATLAB twin: D3RP/D3RP_schottky_tunneling_floor_hold.m"""
+    if held_eV is None:
+        return float(fresh_eV)
+    x_nm = np.asarray(x_nm, dtype=float).ravel()
+    barrier = np.asarray(barrier, dtype=float).ravel()
+    mass, eps_r, _ = _constants(conditions, constants)
+    kT = KB_EV * T
+    positions, lengths, cells, right_weight = _sub_points(x_nm, depth_nm, sub_points)
+    u = (1.0 - right_weight) * barrier[cells] + right_weight * barrier[cells + 1]
+    u_eff = u - Q / (16.0 * np.pi * eps_r * EPS0 * positions * 1e-9)
+    top = float(u_eff.max())
+    lowest = float(u_eff.min())
+    if not (lowest <= held_eV <= top):
+        return float(fresh_eV)
+    if top - held_eV > FLOOR_HOLD_RANGE_RATIO * (top - fresh_eV):
+        return float(fresh_eV)
+    kappa_scale = np.sqrt(2.0 * mass * M0 * Q) / HBAR * 1e-9
+    energies = np.append(np.linspace(max(deepest_eV, lowest), top, 200), held_eV)
+    excess = np.clip(u_eff[None, :] - energies[:, None], 0.0, None)
+    values = np.exp(-2.0 * kappa_scale * (np.sqrt(excess) * lengths[None, :]).sum(axis=1)) \
+        * _log_one_plus_exp(-energies / kT)
+    if values[-1] > FLOOR_HOLD_TOLERANCE * values[:-1].max():
+        return float(fresh_eV)
+    return float(held_eV)
 
 
 def tunneling_source(x_nm, barrier, EFn, T, conditions, floor_eV, need_derivatives, depth_nm=DEFAULT_DEPTH_NM,

@@ -145,7 +145,10 @@ re-checks a saved result).  D3RP1D-TD runs need `bias_series_resistance_ohm`
 by default: velocity saturation (`carrier_vsat_cm_s`, `carrier_vsat_beta`), a
 thermionic Schottky contact (`schottky_thermionic_emission_contact`), the
 tunneling current through the Schottky barrier fed back into the solver
-(`schottky_tunneling_feedback`), the total current in the step control
+(`schottky_tunneling_feedback`), with its energy floor held from step to step
+while it is still good (`conditions.solver.tunneling_floor_hold`, for runs at a
+tight `rtol` whose steps the floor's small jumps would otherwise keep small),
+the total current in the step control
 (`conditions.solver.current_step_control`) and defect states on the left
 contact or on layer boundaries (`conditions.interface_defects`, plots in
 `pykroger.d3rp.plots.plot_interface_states`), chemical species on a face made

@@ -32,6 +32,7 @@ import numpy as np
 
 from ..kinetics.frozen_processes import frozen_process_settings
 from ..struct import Struct
+from .defect_generation import has_defect_generation
 from .trap_tunneling import field_enhancement_setup, trap_tunneling_setup
 from .transient import transient
 
@@ -76,6 +77,8 @@ def reduced_solver_reason(model, conditions, mesh, interface=None):
         return 'field-enhanced reactions'
     if conditions.get('surface_growth_flag', 'Off') == 'On':
         return 'surface growth'
+    if has_defect_generation(conditions):
+        return 'defect generation'
     return ''
 
 
