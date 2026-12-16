@@ -1,5 +1,5 @@
 """Temperature that changes during a stage of a problem
-(temperature_times_s, temperature_K, temperature_dT_max_K;
+(T_anneal_times_s, T_anneal, T_anneal_dT_max_K, or the old temperature_ names;
 pykroger.d3rp.temperature_ramp, MATLAB D3RP_temperature_ramp_*.m): the
 pieces and their temperatures, the drive tables cut to each piece, the
 checks, and a run of the AB wafer whose pieces equal runs chained by hand."""
@@ -155,3 +155,37 @@ def test_a_step_between_stages_warns(ab_problem):
     assert any('stage 2' in text and 'a step of the temperature' in text for text in report.warnings)
     report = _quiet(check_stages, problem, conditions, defects, rxns)
     assert not any('step of the temperature' in text for text in report.warnings)
+
+
+def test_T_anneal_names_match_the_old_names():
+    # T_anneal, T_anneal_times_s and T_anneal_dT_max_K (shared with the 0D kinetics)
+    new = _stage(T_anneal_times_s=[0.0, 1e-6], T_anneal=[310.0, 300.0], T_anneal_dT_max_K=2.5)
+    old = _stage(temperature_times_s=[0.0, 1e-6], temperature_K=[310.0, 300.0], temperature_dT_max_K=2.5)
+    with pytest.warns(FutureWarning, match='T_anneal_times_s'):
+        old_pieces = temperature_pieces(old)
+    assert has_temperature_ramp(new) and temperature_problems(new) == []
+    assert temperature_pieces(new) == old_pieces
+    window = window_stage(new, temperature_pieces(new)[1], False, 'second')
+    assert not any(field in window for field in ('T_anneal', 'T_anneal_times_s', 'T_anneal_dT_max_K'))
+    # one T_anneal with no times: the stage runs at that temperature
+    pieces = temperature_pieces(_stage(T_anneal=320.0))
+    assert [(p.t_from, p.t_to, p.T_K) for p in pieces] == [(0.0, 1e-6, 320.0)]
+    # both names, or times without temperatures: errors
+    assert any('once' in text for text in temperature_problems(_stage(T_anneal=300.0, temperature_K=[300.0],
+                                                                       temperature_times_s=[0.0])))
+    assert any('T_anneal_times_s, T_anneal' in text for text in temperature_problems(_stage(T_anneal_times_s=[0, 1])))
+
+
+def test_a_stage_T_anneal_equals_the_old_table(ab_problem, monkeypatch):
+    conditions, defects, rxns, problem, T0 = ab_problem
+    old = _run(ab_problem, monkeypatch, [_stage(name='held', temperature_times_s=[0.0], temperature_K=[T0 + 5.0])])[0]
+    new = _run(ab_problem, monkeypatch, [_stage(name='held', T_anneal=T0 + 5.0)])[0]
+    assert len(new) == 1
+    assert np.array_equal(np.asarray(new[0].prof[-1].C), np.asarray(old[0].prof[-1].C))
+
+
+def test_a_run_takes_one_T_anneal(ab_problem):
+    from pykroger.d3rp.problem_check import check_conditions
+    conditions, defects, rxns, problem, T0 = ab_problem
+    report = _quiet(check_conditions, Struct(conditions, T_anneal=[T0, T0 + 1.0]), defects, rxns, 'D3RP1D_TD')
+    assert any('T_anneal_times_s' in text for text in report.errors)

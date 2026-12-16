@@ -90,12 +90,20 @@ def _defect_generation_changes(conditions):
 
 
 def _dk_drive_changes(conditions):
-    """Reasons why the temperature, generation or light of a DK run change in time."""
+    """Reasons why the temperature, generation or light of a DK run change in
+    time: the shared fields (T_anneal, light_times_s and light_factors,
+    defect_generation) or the old names."""
     reasons = []
-    if _changes(conditions, 'DK_T'):
-        reasons.append('DK_T changes')
+    if _has(conditions, 'DK_T'):
+        if _changes(conditions, 'DK_T'):
+            reasons.append('DK_T changes')
+    elif _changes(conditions, 'T_anneal'):
+        reasons.append('T_anneal changes')
+    if _has(conditions, 'light_times_s') and _changes(conditions, 'light_factors'):
+        reasons.append('light_factors changes')
     if _has(conditions, 'DK_light_time'):
         reasons.append('DK_light_time is given')
+    reasons += _defect_generation_changes(conditions)
     sources = conditions.get('DK_generation', None)
     if sources is not None:
         for source in (sources if isinstance(sources, (list, tuple)) else [sources]):

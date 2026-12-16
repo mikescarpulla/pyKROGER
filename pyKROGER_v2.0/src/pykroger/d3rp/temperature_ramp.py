@@ -1,13 +1,18 @@
 """Temperature that changes during a stage of a D3RP problem (off by
-default): the stage fields temperature_times_s and temperature_K, a
-piecewise-linear table of the temperature against the time from the start
-of the stage (held at its end values outside the table; a time listed twice
-is a step, left-continuous), and temperature_dT_max_K (default 1 K).
+default): the stage fields T_anneal_times_s and T_anneal, a piecewise-linear
+table of the temperature against the time from the start of the stage (held
+at its end values outside the table; a time listed twice is a step,
+left-continuous), and T_anneal_dT_max_K (default 1 K).  A stage T_anneal
+with no times runs the stage at that one temperature.  T_anneal is the same
+name as the material's temperature (the default of every stage) and as the
+temperature history of the 0D kinetics (KROGER.DK).  The old stage names
+temperature_times_s, temperature_K and temperature_dT_max_K still work, with
+a note that points to the new ones; giving both is an error.
 
 run_problem splits such a stage into consecutive pieces, each a D3RP1D_TD
 run at one temperature: the mean of the table over the piece, with the
 pieces cut at the table's times and short enough that the temperature
-changes by at most temperature_dT_max_K over each.  Every quantity that
+changes by at most T_anneal_dT_max_K over each.  Every quantity that
 depends on the temperature (bands, effective densities of states, rate
 constants, diffusivities, contact and tunneling terms) is then evaluated at
 that piece's temperature, and each piece starts from the last profile of the
@@ -20,49 +25,89 @@ one run.  Each piece's outputs are the stage's output times inside it and
 its end.  A drive given as a function (bias_function, generation_function)
 cannot be cut and is refused, as is a steady-state stage.
 
-A stage without the table runs at conditions.T_anneal, the temperature of
-the material section.
+A stage without its own T_anneal runs at conditions.T_anneal, the
+temperature of the material section.
 
 MATLAB: D3RP/D3RP_temperature_ramp_pieces.m, D3RP_temperature_ramp_window.m.
 """
 
 import math
+import warnings
 
 import numpy as np
 
 from ..struct import Struct
 from .protocols import PiecewiseProtocol
 
-FIELDS = ('temperature_times_s', 'temperature_K', 'temperature_dT_max_K')
+FIELDS = ('T_anneal', 'T_anneal_times_s', 'T_anneal_dT_max_K', 'temperature_times_s', 'temperature_K',
+          'temperature_dT_max_K')
+# (old name, new name) of the stage fields
+_OLD_NAMES = (('temperature_times_s', 'T_anneal_times_s'), ('temperature_K', 'T_anneal'),
+              ('temperature_dT_max_K', 'T_anneal_dT_max_K'))
 
 # drive tables of a stage that are cut to each piece: (times, values)
 _TABLES = (('bias_times_s', 'bias_voltages_V'), ('light_times_s', 'light_factors'))
 
 
+def _given(stage, field):
+    return stage.get(field, None) is not None
+
+
 def has_temperature_ramp(stage):
-    return stage.get('temperature_times_s', None) is not None or stage.get('temperature_K', None) is not None
+    return any(_given(stage, field) for field in ('T_anneal', 'T_anneal_times_s', 'temperature_times_s',
+                                                  'temperature_K'))
+
+
+def _old_names(stage):
+    return any(_given(stage, old) for old, _ in _OLD_NAMES)
+
+
+def _new_names(stage):
+    return any(_given(stage, new) for _, new in _OLD_NAMES)
+
+
+def stage_temperature_table(stage):
+    """The stage's temperature table: Struct(times, T, dT_max, names), from
+    T_anneal_times_s, T_anneal and T_anneal_dT_max_K (a T_anneal with no
+    times: one temperature from t = 0) or the old temperature_ names; names
+    is the (times, temperatures, step) field names used."""
+    old = _old_names(stage) and not _new_names(stage)
+    names = tuple(old_name if old else new_name for old_name, new_name in _OLD_NAMES)
+    times_name, values_name, step_name = names
+    values = np.atleast_1d(np.asarray(stage.get(values_name, np.nan), dtype=float)).ravel()
+    if _given(stage, times_name):
+        times = np.atleast_1d(np.asarray(stage[times_name], dtype=float)).ravel()
+    elif not old and values.size == 1:
+        times = np.zeros(1)
+    else:
+        times = np.full(1, np.nan)
+    return Struct(times=times, T=values, dT_max=stage.get(step_name, None), names=names)
 
 
 def temperature_problems(stage):
     """Errors of the temperature fields of one stage (empty when none)."""
     if not has_temperature_ramp(stage):
         return []
+    if _old_names(stage) and _new_names(stage):
+        return ['give the stage temperature once, as T_anneal, T_anneal_times_s and T_anneal_dT_max_K '
+                '(temperature_K, temperature_times_s and temperature_dT_max_K are the old names)']
     errors = []
-    times = np.atleast_1d(np.asarray(stage.get('temperature_times_s', np.nan), dtype=float)).ravel()
-    values = np.atleast_1d(np.asarray(stage.get('temperature_K', np.nan), dtype=float)).ravel()
+    table = stage_temperature_table(stage)
+    times_name, values_name, step_name = table.names
+    times, values = table.times, table.T
     if times.size == 0 or values.size != times.size or np.any(~np.isfinite(times)) or np.any(np.diff(times) < 0) \
             or np.any(~np.isfinite(values)) or np.any(values <= 0):
-        errors.append('temperature_times_s, temperature_K: nondecreasing times (s) and as many temperatures > 0 (K)')
-    if 'temperature_dT_max_K' in stage:
-        step = np.atleast_1d(np.asarray(stage.temperature_dT_max_K, dtype=float)).ravel()
+        errors.append(f'{times_name}, {values_name}: nondecreasing times (s) and as many temperatures > 0 (K)')
+    if table.dT_max is not None:
+        step = np.atleast_1d(np.asarray(table.dT_max, dtype=float)).ravel()
         if step.size != 1 or not np.isfinite(step[0]) or step[0] <= 0:
-            errors.append('temperature_dT_max_K must be one positive number (K)')
+            errors.append(f'{step_name} must be one positive number (K)')
     for field in ('bias_function', 'generation_function'):
         if stage.get(field, None) is not None:
-            errors.append(f'temperature_times_s cannot be used with {field}: a function of time cannot be cut into '
+            errors.append(f'{times_name} cannot be used with {field}: a function of time cannot be cut into '
                           'the pieces of the temperature table (give a table instead)')
     if stage.get('steady_state', False):
-        errors.append('temperature_times_s cannot be used in a steady-state stage (steady_state true)')
+        errors.append(f'{times_name} cannot be used in a steady-state stage (steady_state true)')
     return errors
 
 
@@ -71,9 +116,14 @@ def temperature_pieces(stage):
     t_from, t_to (s from the start of the stage) and T_K (the mean of the
     table over the piece)."""
     duration = float(np.max(np.atleast_1d(stage.output_times_s)))
-    table = PiecewiseProtocol(Struct(), times=stage.temperature_times_s, values=stage.temperature_K,
-                              name='temperature_times_s, temperature_K')
-    step = float(stage.get('temperature_dT_max_K', 1.0))
+    temperature = stage_temperature_table(stage)
+    if temperature.names[0] == 'temperature_times_s':
+        warnings.warn('d3rp: the stage fields temperature_times_s, temperature_K and temperature_dT_max_K still work, '
+                      'but the shared names are T_anneal_times_s, T_anneal and T_anneal_dT_max_K (the names the 0D '
+                      'kinetics read too)', FutureWarning, stacklevel=2)
+    table = PiecewiseProtocol(Struct(), times=temperature.times, values=temperature.T,
+                              name=', '.join(temperature.names[:2]))
+    step = float(temperature.dT_max if temperature.dT_max is not None else 1.0)
     cuts = [0.0] + [float(t) for t in table.breakpoints if 0 < t < duration * (1 - 1e-12)] + [duration]
     pieces = []
     for a, b in zip(cuts[:-1], cuts[1:]):

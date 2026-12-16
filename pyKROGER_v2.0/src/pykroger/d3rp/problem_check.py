@@ -209,6 +209,9 @@ def _check_required(conditions, solver, report):
     errors = report.errors
     if not _present(conditions, 'T_anneal'):
         errors.append('the temperature conditions.T_anneal (K) is missing: set it in the material section')
+    elif np.size(conditions.T_anneal) != 1:
+        errors.append('conditions.T_anneal of a run is one temperature (K); a temperature history goes in a stage of '
+                      'a problem, as T_anneal with T_anneal_times_s (d3rp.temperature_ramp)')
     if not _layers(conditions) and not _present(conditions, 'thickness_um'):
         errors.append('the wafer thickness is missing: set conditions.thickness_um (um) or give conditions.layers')
     for field, unit in (('mesh_h0_nm', 'nm'), ('mesh_ratio', ''), ('mesh_hmax_um', 'um')):
@@ -513,7 +516,9 @@ def _low_field_mobility(conditions, k, kind):
 def _check_velocity_saturation(conditions, report):
     """carrier_vsat_cm_s and carrier_vsat_beta (d3rp.velocity_saturation):
     errors for bad values, a warning where the expected field drives a carrier
-    without a saturation velocity faster than SATURATION_DRIFT_WARNING_CM_S."""
+    without a saturation velocity faster than SATURATION_DRIFT_WARNING_CM_S.
+    A carrier whose carrier_vsat_cm_s is given as NaN has saturation turned
+    off on purpose and gets no warning."""
     carriers = _carrier_names(conditions)
     kinds = list(conditions.get('carrier_kind', ['band'] * len(carriers)))
     vsat = _values(conditions.get('carrier_vsat_cm_s', None))
@@ -533,8 +538,8 @@ def _check_velocity_saturation(conditions, report):
     field = max(expected_field_V_cm(conditions, 'left'), expected_field_V_cm(conditions, 'right'))
     fast = []
     for k, name in enumerate(carriers):
-        if has_vsat and np.isfinite(vsat[k]) and vsat[k] > 0:
-            continue
+        if has_vsat and (np.isnan(vsat[k]) or vsat[k] > 0):
+            continue                     # a saturation velocity, or NaN: saturation deliberately off
         kind = kinds[k] if k < len(kinds) else 'band'
         drift = _low_field_mobility(conditions, k, kind) * field
         if drift > SATURATION_DRIFT_WARNING_CM_S:
@@ -543,7 +548,7 @@ def _check_velocity_saturation(conditions, report):
         report.warnings.append(f'the expected field ({field:.3g} V/cm, from |V|/thickness and a depletion estimate) '
                                f'drives {", ".join(fast)} faster than {SATURATION_DRIFT_WARNING_CM_S:g} cm/s at their '
                                'low-field mobility, but they have no saturation velocity: give carrier_vsat_cm_s and '
-                               'carrier_vsat_beta (NaN = no saturation)')
+                               'carrier_vsat_beta, or NaN to turn saturation off on purpose')
 
 
 INTERFACE_FIELDS = ('name', 'location', 'kind', 'sheet_density_cm2', 'density_per_eV_cm2', 'neutral_level_below_Ec_eV',
@@ -1392,12 +1397,14 @@ def _check_stage_temperature(stage, conditions, k, T_previous, report):
         if problems:
             return None
         from .protocols import PiecewiseProtocol
-        table = PiecewiseProtocol(Struct(), times=stage.temperature_times_s, values=stage.temperature_K)
+        from .temperature_ramp import stage_temperature_table
+        temperature = stage_temperature_table(stage)
+        table = PiecewiseProtocol(Struct(), times=temperature.times, values=temperature.T)
         duration = float(np.max(np.atleast_1d(stage.output_times_s)))
         T_start, T_end = table.value_after(0.0), table.value(duration)
     if T_previous is not None and np.isfinite(T_start) and abs(T_start - T_previous) > 1e-6:
         report.warnings.append(f'the stage starts at {T_start:.2f} K and the stage before ended at {T_previous:.2f} K '
-                               '(a step of the temperature; a stage without temperature_times_s runs at T_anneal)')
+                               '(a step of the temperature; a stage without its own T_anneal runs at the material\'s T_anneal)')
     return T_end
 
 

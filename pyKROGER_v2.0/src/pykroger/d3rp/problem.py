@@ -27,11 +27,11 @@ hold interfaces (conditions.interfaces, d3rp.interface_reactions): sheet
 species and interface reactions at a face, from that stage on (a stage that
 starts from one without them starts its sheet species at their initial
 densities; the next stages must keep the same interfaces).  A stage may
-also hold a temperature table (temperature_times_s, temperature_K,
-temperature_dT_max_K; d3rp.temperature_ramp): run_problem then runs it as
-consecutive pieces, each at one temperature, and returns a result for each
-piece (result.stage_name '<name> (T ... K)'); a stage without the table runs
-at T_anneal.
+also hold its own temperature (T_anneal, with T_anneal_times_s and
+T_anneal_dT_max_K for a table; d3rp.temperature_ramp): run_problem then runs
+it as consecutive pieces, each at one temperature, and returns a result for
+each piece (result.stage_name '<name> (T ... K)'); a stage without its own
+T_anneal runs at the material's T_anneal.
 """
 
 import json
@@ -84,7 +84,8 @@ SECTIONS = Struct(
            'bias_dt_max_s', 'bias_series_resistance_ohm', 'bias_series_resistance_ohm_cm2', 'light_photon_flux_cm2_s',
            'light_absorption_cm', 'light_side', 'light_reflectance', 'light_times_s', 'light_factors',
            'generation_function', 'expect_equilibrium', 'steady_state', 'interfaces', 'defect_generation',
-           'defect_generation_dfactor_max', 'temperature_times_s', 'temperature_K', 'temperature_dT_max_K'],
+           'defect_generation_dfactor_max', 'T_anneal', 'T_anneal_times_s', 'T_anneal_dT_max_K',
+           'temperature_times_s', 'temperature_K', 'temperature_dT_max_K'],
     constants=['q', 'h', 'kB', 'mo', 'eps0'],
     index_fields=['carrier_site_index', 'site_exclusion_site_types', 'growth_element_sites'])
 
@@ -126,7 +127,7 @@ def problem_from_conditions(conditions, stages, defects_file, rxns_file, name=''
         if field == 'solver':
             problem.solver_settings = Struct(value)
             continue
-        if field == 't_out' or field in SECTIONS.stage:
+        if field == 't_out' or (field in SECTIONS.stage and field not in SECTIONS.material):
             raise ValueError(f'problem_from_conditions: conditions.{field} is a time-dependent condition; put it in a stage')
         if field in SECTIONS.index_fields:
             value = _shift(value, 1)

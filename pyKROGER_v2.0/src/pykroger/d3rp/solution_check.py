@@ -18,7 +18,8 @@ Poisson residual       of the interior nodes, recomputed from psi and the
                        concentrations, scaled as the solver scales it
                        (units of kBT/q), largest over the output times
 charge balance         |Q_total| (Q_bulk + both surface charges) / the
-                       charge e*integral(|rho|); the sheet charge of
+                       charge e*integral(|rho|), but at least the sheet
+                       charge eps*kBT/(q*thickness); the sheet charge of
                        interface states inside the wafer counts in Q_bulk
                        and in the Poisson residual of its node
 element conservation   the change of each element in the interior nodes
@@ -40,7 +41,9 @@ charge conservation    the same with the charges q_i (it holds with
                        round-off of that
 current continuity     largest spread of the total current between the faces
                        of every accepted step, relative to the largest
-                       one-way current
+                       one-way current, but at least the displacement
+                       current that the Newton tolerance on the potential
+                       allows in the step (currents.continuity_error)
 face current gap       info: |J_total(first face) - J_total(last face)| at
                        the end (A/cm2), the smallest current the run resolves
 external circuit       source voltage = device voltage + J*R_s*area at every
@@ -175,11 +178,14 @@ def _check_poisson(result, model, conditions, tolerances):
         residual -= e * _interface_sheet(result, k, x.size, e)
         scale = eps_kT * (np.append(1 / hh, 0) + np.insert(1 / hh, 0, 0))
         worst = max(worst, float(np.max(np.abs(residual[1:-1] / scale[1:-1]))))
-        charge_scale = e * np.sum(np.abs(rho) * volume)
-        if charge_scale > 0 and 'Q_total' in result:
+        # the scale: the charge in the wafer, but at least the sheet charge
+        # that changes the potential by kBT/q across the wafer, so that a
+        # nearly neutral wafer does not divide round-off by round-off
+        charge_scale = max(e * np.sum(np.abs(rho) * volume), eps_kT / (x[-1] - x[0]))
+        if 'Q_total' in result:
             balance = max(balance, abs(float(np.ravel(result.Q_total)[k])) / charge_scale)
     return [_judge('Poisson residual', worst, tolerances.poisson_residual_kT, 'interior nodes, units of kBT/q'),
-            _judge('charge balance', balance, tolerances.charge_balance, '|Q_total| / e*integral |rho| dx')]
+            _judge('charge balance', balance, tolerances.charge_balance, '|Q_total| / max(e*integral |rho| dx, eps*kBT/(q*L))')]
 
 
 def _transfer_at(currents, t):

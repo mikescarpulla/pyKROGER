@@ -9,7 +9,21 @@ network of the rxns database, diffusion to fixed sinks (reactions with the
 ambient reservoir), precipitation, generation sources and illumination
 (the dbt optics package).  Backward Euler in log variables with adaptive
 steps; see the MATLAB help of KROGER.DK for every input.
+
+The temperature, the defect generation and the light's time table are the
+fields that the 1D solvers read too (conditions.T_anneal, with
+T_anneal_times_s for a history; conditions.defect_generation;
+conditions.light_times_s and light_factors), on the run's own clock (the
+times of DK_time).  Each table is piecewise linear and held at its end
+values outside its times (a time listed twice is a step, left-continuous).
+The old names (DK_T, DK_generation, DK_light_time and DK_light_intensity)
+still work as before, with a note that points to the shared name.  DK_T,
+where given, wins over T_anneal (which the material setups also set), so old
+problem files run unchanged; giving both names for the generation or the
+light is an error.
 """
+
+import warnings
 
 import numpy as np
 import scipy.sparse as sparse
@@ -128,11 +142,47 @@ def _interp_clamped(t_grid, values, t):
     return float(np.interp(min(max(t, t_grid[0]), t_grid[-1]), t_grid, values))
 
 
-def _T_at(conditions, t):
-    T = np.atleast_1d(np.asarray(conditions.DK_T, dtype=float))
-    if T.size == 1:
-        return float(T[0])
-    return _interp_clamped(conditions.DK_time, T, t)
+def _note_old_name(old, new):
+    """The note for an old DK field name that still works."""
+    warnings.warn(f'KROGER.DK: {old} still works, but the shared name is {new} (the field the 1D solvers '
+                  'read too)', FutureWarning, stacklevel=3)
+
+
+def _given(conditions, field):
+    value = conditions.get(field, None)
+    return value is not None and np.size(value) > 0
+
+
+def _temperature(conditions):
+    """The run's temperature table: Struct(times, T).  DK_T (the old name, on
+    the times of DK_time) where given, so old problem files run unchanged
+    (the material setups also set T_anneal); else T_anneal, one temperature
+    or a history with T_anneal_times_s (the names the 1D solvers read too)."""
+    if _given(conditions, 'DK_T'):
+        _note_old_name('DK_T', 'T_anneal with T_anneal_times_s')
+        T = np.atleast_1d(np.asarray(conditions.DK_T, dtype=float)).ravel()
+        if T.size == 1:
+            return Struct(times=np.zeros(0), T=T)
+        return Struct(times=np.atleast_1d(np.asarray(conditions.DK_time, dtype=float)).ravel(), T=T)
+    if not _given(conditions, 'T_anneal'):
+        raise ValueError('KROGER.DK: give the temperature (T_anneal, with T_anneal_times_s for a history)')
+    T = np.atleast_1d(np.asarray(conditions.T_anneal, dtype=float)).ravel()
+    times = np.atleast_1d(np.asarray(conditions.get('T_anneal_times_s', []), dtype=float)).ravel()
+    if times.size == 0 and T.size == 1:
+        return Struct(times=np.zeros(0), T=T)
+    if times.size != T.size or np.any(~np.isfinite(times)) or np.any(np.diff(times) < 0) or \
+            np.any(~np.isfinite(T)) or np.any(T <= 0):
+        raise ValueError('KROGER.DK: T_anneal_times_s, T_anneal: nondecreasing times (s) and as many '
+                         'temperatures > 0 (K)')
+    return Struct(times=times, T=T)
+
+
+def _T_at(temperature, t):
+    if temperature.T.size == 1:
+        return float(temperature.T[0])
+    if np.any(np.diff(temperature.times) == 0):
+        return _held_value(temperature.times, temperature.T, t)      # a table with a step
+    return _interp_clamped(temperature.times, temperature.T, t)
 
 
 def _mu_at(conditions, T):
@@ -165,9 +215,9 @@ def _table_value(time, values, t):
 
 
 def _species_index(model, name):
-    if name in ('e', 'n', 'electron', 'electrons'):
+    if name in ('e', 'n', 'electron', 'electrons', 'e^{-}'):
         return model.ie
-    if name in ('h', 'p', 'hole', 'holes'):
+    if name in ('h', 'p', 'hole', 'holes', 'h^{+}'):
         return model.ih
     names = list(model.names)
     if name not in names:
@@ -175,7 +225,7 @@ def _species_index(model, name):
     return names.index(name)
 
 
-def _options(conditions, has_ambient):
+def _options(conditions, has_ambient, temperature):
     opt = Struct()
     opt.k2_other = 0.0
     L = conditions.get('DK_slab_thickness')
@@ -193,7 +243,7 @@ def _options(conditions, has_ambient):
     opt.dt0 = conditions.get('DK_dt0', 1e-12)
     opt.maxit = int(conditions.get('DK_newton_maxit', 25))
     opt.eqflag = conditions.get('DK_equilibrium_flag', 'On' if has_ambient else 'Off')
-    T_all = np.atleast_1d(np.asarray(conditions.DK_T, dtype=float))
+    T_all = temperature.T
     opt.init_T = conditions.get('DK_init_T', T_all[0])
     default_light_T = np.array([T_all.min()]) if T_all.max() == T_all.min() else np.linspace(T_all.min(), T_all.max(), 8)
     opt.light_T = np.atleast_1d(conditions.get('DK_light_T', default_light_T))
@@ -225,6 +275,31 @@ def _sinks_at_T(sk, model, conditions, T, mu, k2):
     return Struct(sp=sk.sp, nu=sk.nu, car=sk.car, lkf=lkf, lkb=lkb)
 
 
+def _site_limited_sink_back_rate(skT, model, lnc, dl):
+    """Back rate of the sink reactions (the sinks making each species from the
+    ambient and the carriers), limited by the sites of the species.
+
+    The sink reaction is kf*(c - c_b) per unit volume (kf = D k^2, mean-field
+    diffusion to sinks held at the ambient equilibrium c_b).  With dilute
+    (Boltzmann) statistics c_b = kb n^nu exp(nu*dl)/kf, which exceeds the
+    site density N of the species when the carriers are far from the
+    ambient's equilibrium (e.g. an n-type wafer put in an O-rich ambient makes
+    V_Ga with E_F near E_c).  The sites limit it: c_b' = c_b/(1 + c_b/N), a
+    Langmuir (Fermi-Dirac) occupancy of the sites, the same as c_b when
+    c_b << N.  Returns (the back rate kf*exp(-nu*dl)*c_b', the occupancy
+    c_b'/N = a/(1 + a) with a = c_b/N)."""
+    active = np.isfinite(skT.lkf)
+    sb = np.zeros(skT.sp.size)
+    occupancy = np.zeros(skT.sp.size)
+    if not np.any(active):
+        return sb, occupancy
+    ln_back = skT.lkb[active] + skT.nu[active] * _pick(lnc, skT.car)[active]
+    ln_a = ln_back - skT.lkf[active] + skT.nu[active] * _pick(dl, skT.car)[active] - model.lnN[skT.sp[active]]
+    occupancy[active] = 0.5 * (1 + np.tanh(0.5 * ln_a))               # a/(1 + a), without overflow
+    sb[active] = np.exp(np.minimum(ln_back - np.logaddexp(0.0, ln_a), 690))
+    return sb, occupancy
+
+
 def _fixed(conditions, defects):
     names = list(defects.element_names)
     fixed_el = [names.index(n) for n in conditions.get('fixed_element_names', [])]
@@ -251,8 +326,67 @@ def _initial_state(model, defects, conditions, opt, T0, mu0, fixed_el, fixed_tot
     raise ValueError(f"KROGER.DK: unknown DK_init '{opt.init}' (equilibrium, fullquench or user)")
 
 
+def _text_list(value):
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value]
+    return [str(v) for v in np.atleast_1d(np.asarray(value, dtype=object)).ravel()]
+
+
+def _defect_generation_entries(conditions):
+    value = conditions.get('defect_generation', None)
+    if value is None:
+        return []
+    if isinstance(value, dict):
+        return [Struct(value)]
+    return [Struct(entry) for entry in value if entry is not None]
+
+
 def _sources(conditions, model):
+    """The generation sources: conditions.defect_generation (shared with the
+    1D solvers; uniform in 0D, so no depth profile), or the old DK_generation."""
     sources = Struct(list=[], breakpoints=np.zeros(0))
+    entries = _defect_generation_entries(conditions)
+    if entries and conditions.get('DK_generation'):
+        raise ValueError('KROGER.DK: give the defect generation once, as defect_generation '
+                         '(DK_generation is the old name)')
+    for k, entry in enumerate(entries):
+        label = f'conditions.defect_generation[{k}]'
+        for field in ('profile_x_um', 'profile_values', 'x_from_um', 'x_to_um'):
+            if field in entry:
+                raise ValueError(f'KROGER.DK: {label}.{field}: a 0D run has no depth; leave out the depth '
+                                 'profile (the rate is the same everywhere)')
+        names = _text_list(entry.get('species', None))
+        if not names:
+            raise ValueError(f'KROGER.DK: {label}.species: name the species made')
+        index = np.array([_species_index(model, name) for name in names], dtype=int)
+        rate = np.atleast_1d(np.asarray(entry.get('rate_cm3_s', np.nan), dtype=float)).ravel()
+        if rate.size == 1:
+            rate = np.full(index.size, rate[0])
+        if rate.size != index.size or np.any(~np.isfinite(rate)) or np.any(rate < 0):
+            raise ValueError(f'KROGER.DK: {label}.rate_cm3_s: one rate >= 0 (cm^-3 s^-1), or one per species')
+        name = str(entry.get('name', f'source {k + 1}'))
+        net_charge = np.sum(rate * model.q[index])
+        if abs(net_charge) > 1e-12 * max(np.max(rate), 1e-300):
+            raise ValueError(f'KROGER.DK: generation source {name} creates a net charge of {net_charge:g} '
+                             'cm^-3 s^-1')
+        if 'times_s' in entry:
+            time = np.atleast_1d(np.asarray(entry.times_s, dtype=float)).ravel()
+            factors = np.atleast_1d(np.asarray(entry.get('factors', np.nan), dtype=float)).ravel()
+            if time.size == 0 or factors.size != time.size or np.any(np.diff(time) < 0) or \
+                    np.any(~np.isfinite(factors)) or np.any(factors < 0):
+                raise ValueError(f'KROGER.DK: {label}.times_s, factors: nondecreasing times (s) and as many '
+                                 'factors >= 0')
+        else:
+            time = np.zeros(0)
+            factors = np.ones(1)
+        rate_reference = max(np.max(rate), 1e-300)          # the reported rate: the largest of the species
+        sources.list.append(Struct(name=name, index=index, coefficients=rate / rate_reference, time=time,
+                                   rate=factors * rate_reference, held=True))
+        sources.breakpoints = np.concatenate([sources.breakpoints, time])
+    if conditions.get('DK_generation'):
+        _note_old_name('DK_generation', 'defect_generation')
     for entry in conditions.get('DK_generation') or []:
         index = np.array([_species_index(model, s) for s in entry['species']], dtype=int)
         coefficients = np.atleast_1d(np.asarray(entry['coefficients'], dtype=float))
@@ -263,17 +397,32 @@ def _sources(conditions, model):
         rate = np.atleast_1d(np.asarray(entry['rate'], dtype=float))
         if time.size == 0 and rate.size != 1:
             raise ValueError(f"KROGER.DK: generation source {entry['name']}: give a time for every rate")
-        sources.list.append(Struct(name=entry['name'], index=index, coefficients=coefficients, time=time, rate=rate))
+        sources.list.append(Struct(name=entry['name'], index=index, coefficients=coefficients, time=time, rate=rate,
+                                   held=False))
         sources.breakpoints = np.concatenate([sources.breakpoints, time])
     return sources
 
 
+def _held_value(time, values, t):
+    """Piecewise linear in time, held at the end values outside the table; a
+    time listed twice is a step, left-continuous (as d3rp.protocols)."""
+    if time.size == 0 or t <= time[0]:
+        return float(values[0])
+    if t > time[-1]:
+        return float(values[-1])
+    k = int(np.searchsorted(time, t, side='left'))
+    if t == time[k]:
+        return float(values[k])
+    return float(values[k - 1] + (values[k] - values[k - 1]) * (t - time[k - 1]) / (time[k] - time[k - 1]))
+
+
 def _source_rates(sources, t):
-    return np.array([_table_value(s.time, s.rate, t) for s in sources.list])
+    return np.array([_held_value(s.time, s.rate, t) if s.held else _table_value(s.time, s.rate, t)
+                     for s in sources.list])
 
 
 def _light(conditions, defects, model, dbt_params, opt):
-    light = Struct(on=False, table=None, breakpoints=np.zeros(0), time=np.zeros(0), intensity=np.ones(1))
+    light = Struct(on=False, table=None, breakpoints=np.zeros(0), time=np.zeros(0), intensity=np.ones(1), held=False)
     transitions = conditions.get('DK_optical_transitions') or []
     has_b2b = conditions.get('DK_band_to_band', 'Off') == 'On'
     if not transitions and not has_b2b:
@@ -283,7 +432,21 @@ def _light(conditions, defects, model, dbt_params, opt):
     light.on = True
     light.ie = model.ie
     light.ih = model.ih
-    if 'DK_light_time' in conditions:
+    light.held = False
+    if _given(conditions, 'light_times_s') and 'DK_light_time' in conditions:
+        raise ValueError('KROGER.DK: give the light\'s time table once, as light_times_s and light_factors '
+                         '(DK_light_time and DK_light_intensity are the old names)')
+    if _given(conditions, 'light_times_s'):
+        light.time = np.atleast_1d(np.asarray(conditions.light_times_s, dtype=float)).ravel()
+        light.intensity = np.atleast_1d(np.asarray(conditions.get('light_factors', np.nan), dtype=float)).ravel()
+        if light.intensity.size != light.time.size or np.any(np.diff(light.time) < 0) or \
+                np.any(~np.isfinite(light.intensity)) or np.any(light.intensity < 0):
+            raise ValueError('KROGER.DK: light_times_s, light_factors: nondecreasing times (s) and as many '
+                             'factors >= 0')
+        light.held = True
+        light.breakpoints = light.time
+    elif 'DK_light_time' in conditions:
+        _note_old_name('DK_light_time and DK_light_intensity', 'light_times_s and light_factors')
         light.time = np.atleast_1d(np.asarray(conditions.DK_light_time, dtype=float))
         light.intensity = np.atleast_1d(np.asarray(conditions.DK_light_intensity, dtype=float))
         light.breakpoints = light.time
@@ -312,6 +475,8 @@ def _intensity(light, t):
         return 0.0
     if light.time.size == 0:
         return 1.0
+    if light.held:
+        return _held_value(light.time, light.intensity, t)
     return _table_value(light.time, light.intensity, t)
 
 
@@ -382,7 +547,7 @@ def _rhs(w, model, conditions, skT, precips_cells, precips_data, kbb, Ns, need_j
     dl = delta[:, 0]
     ddl = ddelta[:, 0]
     sf = np.exp(np.minimum(skT.lkf + lnc[skT.sp] - skT.nu * _pick(dl, skT.car), 690))
-    sb = np.exp(np.minimum(skT.lkb + skT.nu * _pick(lnc, skT.car), 690))
+    sb, occupancy = _site_limited_sink_back_rate(skT, model, lnc, dl)
     sr = sf - sb
     np.add.at(F, skT.sp, -sr)
     np.add.at(gross, skT.sp, sf + sb)
@@ -427,7 +592,9 @@ def _rhs(w, model, conditions, skT, precips_cells, precips_data, kbb, Ns, need_j
     if rx.nmed > 0:
         Jc = Jc + sparse.csr_matrix((vMt[:, 0] * c[rx.mt.m], (rx.mt.i, rx.mt.m)), shape=(Ns, Ns))
     dcar_f = sf * skT.nu * _pick(ddl, skT.car)
-    dcar_b = skT.nu * sb
+    # the site limit makes the back rate grow more slowly with the carriers:
+    # d ln sb / d ln c_car = nu - occupancy * nu * (1 + d dl / d ln c_car)
+    dcar_b = skT.nu * sb - occupancy * skT.nu * (1 + _pick(ddl, skT.car)) * sb
     ii = np.concatenate([skT.sp, skT.sp[has_car], skT.car[has_car], skT.car[has_car]])
     jj = np.concatenate([skT.sp, skT.car[has_car], skT.sp[has_car], skT.car[has_car]])
     vv = np.concatenate([-sf, dcar_f[has_car] + dcar_b[has_car], skT.nu[has_car] * sf[has_car],
@@ -533,13 +700,14 @@ def DK(conditions, defects, rxns, precips=None, dbt_params=None):
     """
     conditions = Struct(conditions)
     has_ambient = 'DK_mu_T' in conditions and 'DK_mu' in conditions
+    temperature = _temperature(conditions)
     if not has_ambient:
-        conditions.DK_mu_T = np.atleast_1d(conditions.DK_T)[0]
+        conditions.DK_mu_T = temperature.T[0]
         conditions.DK_mu = np.full((1, int(defects.num_elements)), np.nan)
-    opt = _options(conditions, has_ambient)
+    opt = _options(conditions, has_ambient, temperature)
     time = np.atleast_1d(np.asarray(conditions.DK_time, dtype=float))
     t0, t_end = time[0], time[-1]
-    T0 = _T_at(conditions, t0)
+    T0 = _T_at(temperature, t0)
     model = kinetic_network(defects, conditions, T0, rxns)
     Ns = model.Ns
     precips_list = [] if precips is None else ([precips] if isinstance(precips, dict) else list(precips))
@@ -593,7 +761,7 @@ def DK(conditions, defects, rxns, precips=None, dbt_params=None):
     Tm = T0
     while t < t_end * (1 - 1e-14):
         h = 1e-9 * max(1, t)
-        dTdt = abs(_T_at(conditions, min(t + h, t_end)) - _T_at(conditions, t)) / h
+        dTdt = abs(_T_at(temperature, min(t + h, t_end)) - _T_at(temperature, t)) / h
         if dTdt > 0:
             dt = min(dt, opt.dT_max / dTdt)
         dt = min(dt, t_end - t)
@@ -603,7 +771,7 @@ def DK(conditions, defects, rxns, precips=None, dbt_params=None):
         if later.size and t + dt > later[0]:
             dt = later[0] - t
         t_new = t + dt
-        T_new = _T_at(conditions, t_new)
+        T_new = _T_at(temperature, t_new)
         if abs(T_new - Tm) > 0:
             model = kinetic_network_at_T(model, defects, conditions, T_new)
             Tm = T_new
@@ -712,7 +880,11 @@ def SQ(conditions, defects, rxns, precips=None):
     """
     run = Struct(conditions).copy()
     run.DK_time = conditions.SQ_time
-    run.DK_T = conditions.SQ_T
+    for field in ('DK_T', 'T_anneal', 'T_anneal_times_s'):
+        run.pop(field, None)
+    run.T_anneal = conditions.SQ_T
+    if np.size(conditions.SQ_T) > 1:
+        run.T_anneal_times_s = conditions.SQ_time
     if 'SQ_mu' in conditions:
         run.DK_mu_T = conditions.SQ_mu_T
         run.DK_mu = conditions.SQ_mu
@@ -724,7 +896,7 @@ def SQ(conditions, defects, rxns, precips=None):
     for name in ('slab_thickness', 'k2_extra', 't_out', 'init_precips'):
         if 'SQ_' + name in conditions:
             run['DK_' + name] = conditions['SQ_' + name]
-    if conditions.get('DK_generation'):
+    if conditions.get('DK_generation') or _defect_generation_entries(conditions):
         raise ValueError('KROGER.SQ: a cooling with generation sources is a KROGER.DK problem')
     sol = DK(run, defects, rxns, precips)
     sol.problem = 'SQ'

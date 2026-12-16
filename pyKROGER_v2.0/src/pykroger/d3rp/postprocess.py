@@ -60,8 +60,10 @@ def postprocess(sol, model, conditions, defects):
     traps at the faces, part of J_total); out.currents: one row per accepted step with t,
     V_applied (NaN without bias), V_device (= vR, left contact relative to
     the right one), J_total (mean over the faces), continuity_error (largest
-    deviation of the total current between faces / largest one-way
-    drift-diffusion charge flux or displacement current at a face),
+    deviation of the total current between faces / the larger of the largest
+    one-way drift-diffusion charge flux or displacement current at a face and
+    the displacement current that the Newton tolerance on the potential
+    allows, eps*kBT/q*newton_tol_phi/(thickness*dt)),
     J_displacement_left/right, J_species_left/right (steps x Ns) and
     flux_left/right (particle fluxes, cm^-2 s^-1, steps x Ns; the only
     record of neutral species) at the first and last face,

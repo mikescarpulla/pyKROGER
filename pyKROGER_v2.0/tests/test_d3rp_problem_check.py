@@ -38,6 +38,9 @@ def test_existing_problems_warn_only_for_velocity_saturation():
         problem.material.carrier_vsat_beta = [1, 1, 1]
         report = _report(problem, folder)
         assert report.errors == [] and report.warnings == [], (version, report)
+        problem.material.carrier_vsat_cm_s = [float('nan')] * 3   # saturation off on purpose: no warning
+        report = _report(problem, folder)
+        assert report.errors == [] and report.warnings == [], (version, report)
 
 
 def test_velocity_saturation_inputs_are_checked():

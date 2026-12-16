@@ -302,6 +302,12 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     kT = conditions.kB * conditions.T_anneal
     e = conditions.q
     q = model.q
+    # the displacement current that the Newton tolerance on the potential
+    # (newton_tol_phi, units of kBT/q) allows across the wafer is
+    # continuity_floor/dt: a spread of the total current below it is not
+    # resolved by the solver, and continuity_error is relative to the larger
+    # of it and the one-way current
+    continuity_floor = conditions.eps_r * conditions.eps0 * kT * sv.newton_tol_phi / (mesh.x[-1] - mesh.x[0])
 
     t_out = np.sort(np.atleast_1d(np.asarray(conditions.t_out, dtype=float)).ravel())
     t_end = t_out[-1]
@@ -695,7 +701,7 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
             step_generated.append(generated_new[:Ns])
         step_currents.append(np.concatenate([
             [t_new, bias.voltage(t_new) if bias is not None else np.nan, vR_now * kT, J_mean,
-             np.max(np.abs(J_total - J_mean)) / max(J_scale, 1e-300), J_displacement[0], J_displacement[-1]],
+             np.max(np.abs(J_total - J_mean)) / max(J_scale, continuity_floor / dt, 1e-300), J_displacement[0], J_displacement[-1]],
             J_species[:, 0], J_species[:, -1], aux_accepted.Flux[:, 0], aux_accepted.Flux[:, -1], transfer_new,
             [aux_accepted.gross_current[0] + abs(J_displacement[0]),
              aux_accepted.gross_current[-1] + abs(J_displacement[-1])]]))
