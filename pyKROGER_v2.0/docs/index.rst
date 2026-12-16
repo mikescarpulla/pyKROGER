@@ -36,6 +36,7 @@ other:
 
    guide/getting_started
    guide/problem
+   guide/interfaces
    guide/matlab
 
 .. toctree::

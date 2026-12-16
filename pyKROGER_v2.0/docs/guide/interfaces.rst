@@ -1,0 +1,119 @@
+Interfaces and contacts
+=======================
+
+This page collects the rules for how carriers and defects cross the
+boundaries of a D3RP wafer: the two faces (contacts or free surfaces) and
+the boundaries between layers.  Every option below is off unless its field
+is set, so an older problem gives the same run.  The full reference, with
+every field, is ``D3RP/README_D3RP.md`` in the KROGER repository.
+
+Free surfaces in an anneal
+--------------------------
+
+* **Atoms.**  Each face is held in equilibrium with its ambient at the
+  anneal temperature.  ``conditions.ambient_mu_function`` returns the
+  element chemical potentials from ``conditions.ambient_left`` and
+  ``ambient_right`` (for Ga\ :sub:`2`\ O\ :sub:`3`, from pO\ :sub:`2`).  A
+  mobile species whose elements all have a chemical potential at that face
+  is held at its surface equilibrium value (``surface_exchange_flag =
+  'Dirichlet'``) or exchanges at a finite velocity (``'Robin'``,
+  ``surface_velocity_cm_s``).  Species with an element the ambient does not
+  set (Sn in Ga\ :sub:`2`\ O\ :sub:`3`), localized carriers such as STH,
+  and immobile species have no flux through the face: Sn never leaves.
+  ``mu_surface_extra`` overrides single entries.
+* **Fermi level.**  ``EFs_ref`` sets the surface Fermi level of each face:
+  ``'Ec'`` or ``'Ev'`` (pinned a given energy, ``EFs_left_eV`` /
+  ``EFs_right_eV``, below :math:`E_c` or above :math:`E_v`), ``'bulk'``
+  (ohmic: the bulk Fermi level of the layer at that face), or
+  ``'equilibrium'`` (not pinned: no surface charge, the Fermi level solved
+  at every step; symmetric half wafers only).
+* **Growth.**  With ``growth_element`` (Ga in Ga\ :sub:`2`\ O\ :sub:`3`),
+  atoms of that element that leave through a face form new crystal with the
+  ambient, and with ``surface_growth_flag = 'On'`` the mesh grows by new
+  nodes in equilibrium with the ambient.  ``growth_balance_error`` checks
+  the bookkeeping.
+* **Floating wafer.**  Without a bias the wafer floats: zero total current
+  (conduction, ionic and displacement), exact by symmetry when both faces
+  are alike, and otherwise through the extra unknown ``vR``, the voltage
+  between the faces.
+
+Contacts in a device run (D3RP1D_TD)
+------------------------------------
+
+* **Bias.**  V is the potential of the left contact relative to the right,
+  through the series resistance ``bias_series_resistance_ohm`` (required,
+  0 for none) and the area ``device_area_cm2``.
+* **Ohmic contacts** (``EFs_ref = 'bulk'``) hold the carriers at their bulk
+  densities.  Finite surface recombination is set per carrier by
+  ``carrier_surface_velocity_left_cm_s`` / ``_right_cm_s``.
+* **Schottky contacts** (``EFs_ref = 'Ec'`` or ``'Ev'``) pin the band edge
+  at the barrier height.  With ``schottky_thermionic_emission_contact`` the
+  band carriers there cross by thermionic emission (Crowell and Sze; see
+  the Schottky example of section 5), with image-force lowering from
+  ``schottky_ifl_eps_r``.  Localized carriers cannot enter the metal and
+  keep an explicit velocity.
+* **Barriers for either carrier at either face**: ``schottky_barriers``
+  (``'left electron'``, ``'left hole'``, ``'right electron'``,
+  ``'right hole'``).  Each barrier can have its post-processed WKB leakage
+  (``schottky_tunneling_mass``), tunneling fed back into the solution
+  (``schottky_tunneling_feedback``), and traps near the contact that trade
+  carriers with the metal through the barrier
+  (``schottky_trap_tunneling_reactions``).
+* **Mobile defects at a contact** pile up against it when the contact does
+  not take their element; with ``site_exclusion_site_types`` their density
+  cannot exceed the site density.
+
+Changing a barrier
+------------------
+
+A Schottky barrier changes in one of two ways only, so that no effect is
+counted twice:
+
+* its **height** (``EFs_left_eV`` / ``EFs_right_eV``), and
+* an **interface dipole**: a sheet species of ``conditions.interfaces``
+  with ``dipole_separation_nm``, ``dipole_charge_e`` and ``dipole_eps_r``
+  adds a potential step :math:`q\,q_d\,n\,d/(\varepsilon_0\varepsilon_r)`
+  across the face and lowers the barrier by the same amount.
+
+Charge held in contact states without a dipole does not move the barrier;
+it acts as a path for capture and recombination.
+
+States and species on faces and layer boundaries
+------------------------------------------------
+
+* ``interface_defects``: electronic states as sheet densities (amphoteric,
+  donor or acceptor, spread over an energy range) at the left contact or
+  on a boundary between two layers.  They capture and emit carriers with
+  detailed balance, and at the left contact may exchange with the metal
+  (``metal_exchange_rate_s``).  Their charge enters Poisson's equation at
+  their node.
+* ``interfaces``: chemical species on a face, made and removed by reactions
+  with the bulk species at the face (``X@face``), the band carriers there
+  (``e^{-}@face``), the sheet itself (``S@sheet``) and the reservoir beyond
+  it (``El@metal``, ``El@ambient``, ``e^{-}@metal``).  Every reaction must
+  balance atoms, sites and charge; the checker names what does not.  Back
+  rates follow from the standard energies by detailed balance unless a
+  reaction is marked ``irreversible``.
+
+Boundaries between layers
+-------------------------
+
+All layers of ``conditions.layers`` are the same material: the same bands,
+defects and reactions.  Carriers and defects therefore cross a layer
+boundary freely, by drift and diffusion like anywhere else; only the fixed
+doping and the defect totals change.  The mesh puts a node on every
+boundary and refines there.  A layered wafer has both faces (no symmetric
+half) and no surface growth.  Not yet available: different materials in
+different layers (heterojunctions, insulators for MOS capacitors),
+reactions at a layer boundary and tunneling through internal barriers.
+
+Checks
+------
+
+Before every run the problem checker stops on errors (missing or
+conflicting inputs, a barrier outside the gap, an unbalanced interface
+reaction) and asks about warnings (``accept_warnings=True`` goes on).
+After every run ``result.checks`` holds a pass/fail table: Poisson
+residual, charge balance, element and charge conservation, current
+continuity, contact conditions, site occupancy, detailed balance and the
+step statistics.
