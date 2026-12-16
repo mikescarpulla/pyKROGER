@@ -43,7 +43,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from pykroger import EQ
-from pykroger.kinetics import DK, DK_generation_source
+from pykroger.kinetics import DK
 from pykroger.materials import cdte
 
 # %%
@@ -98,25 +98,29 @@ fig.tight_layout()
 # Frenkel and antisite pairs made by irradiation at 300 K
 # -------------------------------------------------------
 #
-# A ``DK`` generation source creates species at a given rate (events
-# cm^-3 s^-1, piecewise linear in time; the species created must carry no
-# net charge).  Here, for 100 s: Cd Frenkel pairs at 1e15 and antisite pairs
+# ``conditions.defect_generation`` creates species at a given rate (events
+# cm^-3 s^-1, ``rate_cm3_s``, scaled by the time table ``times_s`` /
+# ``factors``: linear between the points, held at the end values outside
+# them, a time listed twice is a step; the species created must carry no
+# net charge).  The same field drives the 1D solvers.  Here, for 100 s: Cd Frenkel pairs at 1e15 and antisite pairs
 # at 1e13 cm^-3 s^-1, in a closed crystal (no sinks), then 1e4 s of
 # recovery.
 
 kinetic_conditions, kinetic_defects, rxns, _ = cdte.kinetic_setup(True)
 c = kinetic_conditions.copy()
 c.DK_time = [0, 1e4]
-c.DK_T = 300
+c.T_anneal = 300
 c.DK_mu_T = 300
 c.DK_mu = [-0.9, 0]                      # mu_Cd, mu_Te of the starting equilibrium
 c.DK_slab_thickness = np.inf             # no surface sink
 c.DK_init = 'equilibrium'
 c.DK_equilibrium_flag = 'Off'
 c.DK_t_out = np.concatenate([[0], np.logspace(-3, 2, 26), np.logspace(2.05, 4, 20)])
-c.DK_generation = [
-    DK_generation_source('Cd Frenkel pairs', ['V_{Cd}^{-2}', 'Cd_{i,Te}^{+2}'], [1, 1], [0, 100], [1e15, 1e15]),
-    DK_generation_source('antisite pairs', ['Cd_{Te}^{+2}', 'Te_{Cd}^{-2}'], [1, 1], [0, 100], [1e13, 1e13]),
+c.defect_generation = [
+    dict(name='Cd Frenkel pairs', species=['V_{Cd}^{-2}', 'Cd_{i,Te}^{+2}'], rate_cm3_s=1e15,
+         times_s=[0, 100, 100], factors=[1, 1, 0]),
+    dict(name='antisite pairs', species=['Cd_{Te}^{+2}', 'Te_{Cd}^{-2}'], rate_cm3_s=1e13,
+         times_s=[0, 100, 100], factors=[1, 1, 0]),
 ]
 sol = DK(c, kinetic_defects, rxns)
 fam = list(sol.fam_names)

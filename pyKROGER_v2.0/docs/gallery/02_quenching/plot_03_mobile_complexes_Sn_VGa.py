@@ -67,7 +67,7 @@ D_eff = []
 for T in T_C + 273.15:
     c = conditions.copy()
     c.DK_time = [0, 1e-9]
-    c.DK_T = T
+    c.T_anneal = T
     c.DK_mu_T = [T]
     c.DK_mu = ambient_mu_table([T], 1, c, defects)
     c.DK_t_out = [0, 1e-9]
@@ -105,7 +105,7 @@ fig.tight_layout()
 T = 1250 + 273.15
 c = conditions.copy()
 c.DK_time = [0, 1e-9]
-c.DK_T = T
+c.T_anneal = T
 c.DK_mu_T = [T]
 c.DK_mu = ambient_mu_table([T], 1, c, defects)
 c.DK_t_out = [0, 1e-9]
@@ -123,7 +123,7 @@ for j, name in enumerate(names):
 
 closed = conditions.copy()
 closed.DK_time = [0, 10]
-closed.DK_T = T
+closed.T_anneal = T
 closed.DK_init = 'user'
 closed.DK_init_c = broken
 closed.DK_t_out = np.concatenate([[0], np.logspace(-8, 1, 46)])

@@ -102,9 +102,13 @@ for label, sol in runs.items():
 #   a Sn atom about 10 nm away, far sooner than it can reach a surface, and
 #   the same run for a 2 um film gives the same vacancies to two digits.
 # * The sink reactions use the bulk carrier densities for the reverse
-#   (source) rate.  Started far from equilibrium with the ambient, that
-#   rate can be unphysically large, so start SQ and DK runs in equilibrium
-#   with the ambient, as here, or check the element totals over time.
+#   (source) rate.  Started far from equilibrium with the ambient, the
+#   density the sink would hold (:math:`c_b`) can exceed the sites of the
+#   defect (:math:`N`); the sink then fills the sites as a Langmuir
+#   (Fermi-Dirac) occupancy, :math:`c_b' = c_b/(1 + c_b/N)`, which equals
+#   :math:`c_b` when :math:`c_b \ll N`.  Even so, start SQ and DK runs in
+#   equilibrium with the ambient, as here, or check the element totals over
+#   time.
 #
 # The same calculation with the G functions installed (``conditions.T_dep_
 # matrix_mu_flag = 'On'``) uses the real chemical potentials of Ga2O3 in O2

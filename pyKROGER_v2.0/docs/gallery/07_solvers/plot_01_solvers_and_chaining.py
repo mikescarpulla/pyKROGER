@@ -55,8 +55,8 @@ def quiet(function, *args, **kwargs):
 sketches = {
     'equilibrium': Struct(T_equilibrium=[1273.0]),
     'quasi-Fermi levels': Struct(qfl_T=300),
-    'DK at one temperature': Struct(DK_time=[0, 100], DK_T=300),
-    'DK while cooling': Struct(DK_time=[0, 100], DK_T=[1273, 300]),
+    'DK at one temperature': Struct(DK_time=[0, 100], T_anneal=300),
+    'DK while cooling': Struct(DK_time=[0, 100], T_anneal=[1273, 300], T_anneal_times_s=[0, 100]),
     'SQ cooling history': Struct(SQ_time=[0, 100], SQ_T=[1273, 300]),
     'wafer anneal': Struct(T_anneal=1273, t_out=[1, 10]),
     'device at a constant bias': Struct(T_anneal=300, t_out=[1], bias_times_s=[0], bias_voltages_V=[1.0]),

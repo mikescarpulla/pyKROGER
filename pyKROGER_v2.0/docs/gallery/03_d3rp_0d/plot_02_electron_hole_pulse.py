@@ -8,11 +8,15 @@ held: a light pulse makes electron-hole pairs at a given rate for 1 us, and
 the same capture, emission and trapping reactions, and then the recovery in
 the dark.
 
-A generation source is a ``DK_generation_source(name, species,
-coefficients, times, rates)``: here one electron and one hole per event,
-at a rate (cm\\ :sup:`-3` s\\ :sup:`-1`) that is interpolated linearly in
-time between the given points.  The same call makes defect pairs (Frenkel
-pairs, for example) with other species; see the generation section.
+A generation source is ``conditions.defect_generation``, the same field
+the 1D solvers read: a dict with a ``name``, the ``species`` made (here one
+electron and one hole per event), the rate ``rate_cm3_s``
+(cm\\ :sup:`-3` s\\ :sup:`-1`) and a time table ``times_s`` /
+``factors`` that scales the rate, linear between the points and held at
+its end values outside them.  The same field makes defect pairs (Frenkel
+pairs, for example) with other species; see the generation section.  The
+temperature is ``conditions.T_anneal``, also shared with the 1D solvers.
+(The older ``DK_T`` and ``DK_generation`` still work, with a note.)
 
 The crystal is Sn-doped :math:`\\beta`-Ga\\ :sub:`2`\\ O\\ :sub:`3` at 300 K
 after a full quench from 1273 K at :math:`\\mu_O = -1` eV, closed (an
@@ -27,7 +31,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from pykroger.d3rp import ga2o3
-from pykroger.kinetics import DK, DK_generation_source
+from pykroger.kinetics import DK
 from pykroger.kinetics.equilibrium import ambient_mu_table
 
 with contextlib.redirect_stdout(io.StringIO()):
@@ -45,7 +49,7 @@ conditions.mu_O_fixed = -1.0
 # surface sinks off, so no atom enters or leaves.
 
 conditions.DK_time = [0, 100]
-conditions.DK_T = 300
+conditions.T_anneal = 300
 conditions.DK_init = 'fullquench'
 conditions.DK_init_T = 1273.15
 conditions.DK_mu_T = [300.0]
@@ -62,9 +66,8 @@ conditions.DK_t_out = np.concatenate([[0], np.logspace(-12, 2, 57)])
 # ramp lets the solver start with time steps that suit the slowest
 # species.)
 
-pulse = DK_generation_source('electron-hole pairs', ['e^{-}', 'h^{+}'], [1, 1],
-                             [0, 1e-9, 1e-6, 1.001e-6], [0, 1e21, 1e21, 0])
-conditions.DK_generation = [pulse]
+conditions.defect_generation = dict(name='electron-hole pairs', species=['e^{-}', 'h^{+}'], rate_cm3_s=1e21,
+                                    times_s=[0, 1e-9, 1e-6, 1.001e-6], factors=[0, 1, 1, 0])
 sol = DK(conditions, defects, rxns)
 print(f'{sol.nsteps} time steps')
 
