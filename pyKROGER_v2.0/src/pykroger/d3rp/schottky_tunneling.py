@@ -113,26 +113,26 @@ def _tunneling_core(x_nm, barrier, EFn, T, conditions, depth_nm, num_energies, s
     transmission = np.exp(-2.0 * kappa_scale * (root * lengths[None, :]).sum(axis=1))
 
     # exit point: the deepest crossing of U_eff from above E to below E
+    # (every energy at once: the last forbidden sub-point of each row)
     exit_x = np.full(num_energies, np.nan)
     exit_cell = np.full(num_energies, -1, dtype=int)
     exit_weight = np.zeros(num_energies)
     exit_sub = np.full(num_energies, -1, dtype=int)
     EFn_exit = np.full(num_energies, np.nan)
-    for k in range(num_energies):
-        above = np.nonzero(forbidden[k])[0]
-        if above.size == 0 or above[-1] == u_eff.size - 1:
-            continue
-        i = int(above[-1])
-        fraction = (u_eff[i] - energies[k]) / (u_eff[i] - u_eff[i + 1])
+    last_sub = u_eff.size - 1
+    deepest = last_sub - np.argmax(forbidden[:, ::-1], axis=1)
+    rows = np.nonzero(forbidden.any(axis=1) & (deepest < last_sub))[0]
+    if rows.size:
+        i = deepest[rows]
+        fraction = (u_eff[i] - energies[rows]) / (u_eff[i] - u_eff[i + 1])
         x_exit = positions[i] + fraction * (positions[i + 1] - positions[i])
-        cell = int(np.searchsorted(x_nm, x_exit, side='right') - 1)
-        cell = min(max(cell, 0), num_cells - 1)
+        cell = np.minimum(np.maximum(np.searchsorted(x_nm, x_exit, side='right') - 1, 0), num_cells - 1)
         weight = (x_exit - x_nm[cell]) / (x_nm[cell + 1] - x_nm[cell])
-        exit_x[k] = x_exit
-        exit_cell[k] = cell
-        exit_weight[k] = weight
-        exit_sub[k] = i
-        EFn_exit[k] = (1.0 - weight) * EFn[cell] + weight * EFn[cell + 1]
+        exit_x[rows] = x_exit
+        exit_cell[rows] = cell
+        exit_weight[rows] = weight
+        exit_sub[rows] = i
+        EFn_exit[rows] = (1.0 - weight) * EFn[cell] + weight * EFn[cell + 1]
     has_exit = exit_cell >= 0
     supply = np.zeros(num_energies)
     supply[has_exit] = (_log_one_plus_exp(-energies[has_exit] / kT)
@@ -165,26 +165,29 @@ def _tunneling_core(x_nm, barrier, EFn, T, conditions, depth_nm, num_energies, s
     dS_db = np.zeros((num_energies, num_nodes))
     dS_df = np.zeros((num_energies, num_nodes))
     dweight_db = np.zeros((num_energies, num_nodes))
-    for k in np.nonzero(has_exit)[0]:
-        i = exit_sub[k]
-        cell = exit_cell[k]
-        du_i = np.zeros(num_nodes)
-        du_i[cells[i]] += left_weight[i]
-        du_i[cells[i] + 1] += right_weight[i]
-        du_next = np.zeros(num_nodes)
-        du_next[cells[i + 1]] += left_weight[i + 1]
-        du_next[cells[i + 1] + 1] += right_weight[i + 1]
-        drop = u_eff[i] - u_eff[i + 1]
-        dfraction = ((du_i - dE_db[k]) * drop - (u_eff[i] - energies[k]) * (du_i - du_next)) / drop ** 2
-        dweight_db[k] = dfraction * (positions[i + 1] - positions[i]) / (x_nm[cell + 1] - x_nm[cell])
-        dEFn_exit_db = (EFn[cell + 1] - EFn[cell]) * dweight_db[k]
-        dEFn_exit_df = np.zeros(num_nodes)
-        dEFn_exit_df[cell] = 1.0 - exit_weight[k]
-        dEFn_exit_df[cell + 1] = exit_weight[k]
-        back = _sigmoid((EFn_exit[k] - energies[k]) / kT)
-        forward = _sigmoid(-energies[k] / kT)
-        dS_db[k] = (-forward * dE_db[k] - back * (dEFn_exit_db - dE_db[k])) / kT
-        dS_df[k] = -back * dEFn_exit_df / kT
+    rows = np.nonzero(has_exit)[0]
+    if rows.size:
+        i = exit_sub[rows]
+        cell = exit_cell[rows]
+        row_index = np.arange(rows.size)
+        du_i = np.zeros((rows.size, num_nodes))
+        du_i[row_index, cells[i]] += left_weight[i]
+        du_i[row_index, cells[i] + 1] += right_weight[i]
+        du_next = np.zeros((rows.size, num_nodes))
+        du_next[row_index, cells[i + 1]] += left_weight[i + 1]
+        du_next[row_index, cells[i + 1] + 1] += right_weight[i + 1]
+        drop = (u_eff[i] - u_eff[i + 1])[:, None]
+        dE_rows = dE_db[rows]
+        dfraction = ((du_i - dE_rows) * drop - (u_eff[i] - energies[rows])[:, None] * (du_i - du_next)) / drop ** 2
+        dweight_db[rows] = dfraction * (positions[i + 1] - positions[i])[:, None] / (x_nm[cell + 1] - x_nm[cell])[:, None]
+        dEFn_exit_db = (EFn[cell + 1] - EFn[cell])[:, None] * dweight_db[rows]
+        dEFn_exit_df = np.zeros((rows.size, num_nodes))
+        dEFn_exit_df[row_index, cell] = 1.0 - exit_weight[rows]
+        dEFn_exit_df[row_index, cell + 1] = exit_weight[rows]
+        back = _sigmoid((EFn_exit[rows] - energies[rows]) / kT)[:, None]
+        forward = _sigmoid(-energies[rows] / kT)[:, None]
+        dS_db[rows] = (-forward * dE_rows - back * (dEFn_exit_db - dE_rows)) / kT
+        dS_df[rows] = -back * dEFn_exit_df / kT
     dcurrent_db = prefactor * (dP_db * (supply * bin_width)[:, None] + (transmission * bin_width)[:, None] * dS_db
                                + (transmission * supply)[:, None] * dwidth_db)
     dcurrent_df = prefactor * (transmission * bin_width)[:, None] * dS_df

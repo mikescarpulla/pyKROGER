@@ -46,6 +46,13 @@ def _device(voltages):
     (_device([0.0, -2.0]), '1D.TD', 'D3RP1D_TD'),
     (Struct(_device([-2.0]), steady_state=True), '1D.SS', 'D3RP1D_TD'),
     (Struct(T_anneal=300.0, t_out=[1.0], bias_function='sine', bias_series_resistance_ohm=0.0), '1D.TD', 'D3RP1D_TD'),
+    # defect generation (d3rp.defect_generation): a factors table that changes is a changing drive
+    (Struct(T_anneal=300.0, t_out=[1.0], defect_generation=dict(species=['A', 'B'], rate_cm3_s=1e12, times_s=[0, 10],
+                                                                 factors=[1, 1])), '1D.TR', 'D3RP1D'),
+    (Struct(T_anneal=300.0, t_out=[1.0], defect_generation=dict(species=['A', 'B'], rate_cm3_s=1e12, times_s=[0, 10],
+                                                                 factors=[1, 0])), '1D.TD', 'D3RP1D'),
+    (Struct(_device([-2.0]), defect_generation=[dict(species=['A'], rate_cm3_s=1e12, times_s=[0, 10], factors=[1, 0])]),
+     '1D.TD', 'D3RP1D_TD'),
 ])
 def test_choice_from_the_conditions(conditions, name, engine):
     choice = solver_choice(conditions)

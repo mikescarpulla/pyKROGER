@@ -17,6 +17,8 @@ engine called directly:
                                (d3rp.steady_state), then runs to t_out
     1D.TR   D3RP1D, or D3RP1D_TD with constant bias and light
     1D.TD   D3RP1D_TD          bias, light or generation that change in time
+                               (D3RP1D for an anneal whose defect generation,
+                               conditions.defect_generation, changes in time)
 
 TR is TD with constant drive: the same engine, and the name only tells the
 checker to confirm that the drive is constant.  solver_choice(conditions)
@@ -68,6 +70,22 @@ def _device_drive_changes(conditions):
         reasons.append('bias_voltages_V changes')
     if _has(conditions, 'light_photon_flux_cm2_s') and _changes(conditions, 'light_factors'):
         reasons.append('light_factors changes')
+    return reasons + _defect_generation_changes(conditions)
+
+
+def _defect_generation_changes(conditions):
+    """Reasons why the defect generation (conditions.defect_generation,
+    d3rp.defect_generation) of a wafer run changes in time: an entry whose
+    factors table holds more than one value."""
+    value = conditions.get('defect_generation', None)
+    if value is None:
+        return []
+    entries = [value] if isinstance(value, dict) else [entry for entry in value if entry is not None]
+    reasons = []
+    for k, entry in enumerate(entries):
+        if _has(entry, 'times_s') and _changes(entry, 'factors'):
+            label = 'defect_generation' if len(entries) == 1 else f'defect_generation[{k}]'
+            reasons.append(f'{label} changes')
     return reasons
 
 
@@ -114,6 +132,10 @@ def solver_choice(conditions):
     if _has(conditions, 'qfl_T'):
         return Struct(name='0D.SS', engine='qfl_steady_state', reason='fixed quasi-Fermi levels (qfl_T)')
     if _has(conditions, 'T_anneal') and _has(conditions, 't_out'):
+        changes = _defect_generation_changes(conditions)
+        if changes:
+            return Struct(name='1D.TD', engine='D3RP1D',
+                          reason='an isothermal wafer anneal where ' + ', '.join(changes))
         return Struct(name='1D.TR', engine='D3RP1D', reason='an isothermal wafer anneal (T_anneal, t_out)')
     return Struct(name='0D.EQ', engine='EQ', reason='no time, drive or wafer fields (T_equilibrium)')
 
