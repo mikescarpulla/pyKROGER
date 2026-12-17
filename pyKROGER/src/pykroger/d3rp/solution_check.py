@@ -563,8 +563,8 @@ def check_solution(result, conditions, defects, rxns, precips=None, print_summar
     databases and precipitates it was run with: rebuilds the model and the
     contact conditions, runs the checks and returns the table (the result is
     not changed)."""
-    from .geometry import mesh_from_nodes, surface_bc
-    from .layer_bands import attach_band_profile, contact_model
+    from .geometry import mesh_from_nodes
+    from .layer_bands import attach_band_profile, contact_surface_bc
     from .run import build_model
     setup = build_model(conditions, defects, rxns, precips)
     model = setup.model
@@ -577,9 +577,8 @@ def check_solution(result, conditions, defects, rxns, precips=None, print_summar
     if profiles:
         mesh = mesh_from_nodes(Struct(symmetric=bool(result.get('symmetric', False))), profiles[-1][2])
         attach_band_profile(model, conditions, mesh)
-    bcL = surface_bc(contact_model(model, conditions, 'left'), conditions, defects, 'left', E_ref, EF_left)
-    bcR = bcL if result.get('symmetric', False) else surface_bc(contact_model(model, conditions, 'right'), conditions,
-                                                                defects, 'right', E_ref, EF_right)
+    bcL = contact_surface_bc(model, conditions, defects, 'left', E_ref, EF_left)
+    bcR = bcL if result.get('symmetric', False) else contact_surface_bc(model, conditions, defects, 'right', E_ref, EF_right)
     rows = run_checks(result, model, conditions, defects, bcL, bcR)
     if print_summary:
         print(format_checks(rows))

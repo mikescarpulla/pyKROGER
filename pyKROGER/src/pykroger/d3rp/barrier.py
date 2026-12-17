@@ -43,7 +43,7 @@ import numpy as np
 
 from ..constants import ELEMENTARY_CHARGE_C, FREE_ELECTRON_RICHARDSON_A_CM2K2, VACUUM_PERMITTIVITY_F_M
 from ..struct import Struct
-from .layer_bands import node_carrier_energies, node_lnN
+from .layer_bands import image_level_shift, node_carrier_energies, node_lnN
 
 SIDES = ('left', 'right')
 CARRIERS = ('electron', 'hole')
@@ -184,9 +184,12 @@ def frame_energies(barrier, model, phi, metal_EF_eV, kT, vR=0.0, lnc=None, delta
     sign = barrier.sign
     metal = metal_EF_eV if barrier.side == 'left' else metal_EF_eV + kT * vR
     order = frame_nodes(barrier, np.asarray(phi).size)
-    # the carrier's level at every node (position-dependent bands, d3rp.layer_bands)
+    # the carrier's level at every node (position-dependent bands, d3rp.layer_bands);
+    # the barrier leaves out the image potential (d3rp.image_potential), which
+    # the WKB integrals hold as their own exact image term
     level = node_carrier_energies(model)[k]
-    band = sign * (level - metal - kT * phi)
+    image = image_level_shift(model)
+    band = sign * (level - metal - kT * phi) if image is None else sign * (level - image[k] - metal - kT * phi)
     if lnc is None:
         return band[order], None
     quasi_fermi = sign * (level - kT * phi + model.car_sgn[k] * kT * (lnc[s] - node_lnN(model, [s])[0] + delta[s])

@@ -132,10 +132,11 @@ def test_thermionic_option_keeps_equilibrium_and_limits_a_spike(material):
 
 def test_features_without_a_band_profile_refuse_it(material):
     _parameters, _base, _defects, rxns = material
-    label = rxns.rxn_names[0]
-    with pytest.raises(NotImplementedError, match='Poole-Frenkel'):
+    with pytest.raises(NotImplementedError, match='interface states'):
         _junction(material, dict(band_gap_eV=2.2), accept_warnings=True,
-                  trap_poole_frenkel_reactions=[label])
+                  interface_defects=[dict(name='s', location='left', kind='donor', sheet_density_cm2=1e10,
+                                          center_below_Ec_eV=0.5, capture_carriers=['e^{-}'],
+                                          capture_cross_section_cm2=[1e-15])])
 
 
 def test_affinity_needs_the_material_affinity(material):

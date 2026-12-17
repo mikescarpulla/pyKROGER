@@ -158,7 +158,10 @@ problem stage field; `pykroger.d3rp.interface_reactions`), traps near the Schott
 that exchange electrons with the metal by tunneling
 (`schottky_trap_tunneling_reactions`) and field-enhanced trap emission and
 capture (`trap_field_enhancement_reactions`, Hurkx;
-`pykroger.d3rp.trap_tunneling`).  All the barrier physics is one package
+`pykroger.d3rp.trap_tunneling`), and the image potential of every charged
+species near a Schottky contact (`image_potential_flag`,
+`image_potential_cutoff_nm`; `pykroger.d3rp.image_potential`), which also
+moves the trap levels of those reactions with the local bands.  All the barrier physics is one package
 (`pykroger.d3rp.barrier`) for band electrons or holes at either contact:
 `conditions.schottky_barriers` lists the barriers (`'left electron'`, the
 default, `'left hole'`, `'right electron'`, `'right hole'`), with the hole

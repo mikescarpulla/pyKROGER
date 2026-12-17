@@ -78,6 +78,25 @@ counted twice:
 Charge held in contact states without a dipole does not move the barrier;
 it acts as a path for capture and recombination.
 
+Image potential
+---------------
+
+With ``image_potential_flag = 'On'`` (default ``'Off'``;
+``pykroger.d3rp.image_potential``) every charged species near a Schottky
+contact, band carriers and defects alike, feels its image in the metal:
+:math:`E = -Z^2 q/(16\pi\epsilon_0\epsilon_r \max(d, d_c))`, with
+:math:`\epsilon_r` = ``schottky_ifl_eps_r`` for band carriers and
+``eps_r`` for defects and :math:`d_c` = ``image_potential_cutoff_nm``
+(default 0.2 nm).  The energy enters the bands like the position-dependent
+bands of layers, sets the concentrations at the contact node, and moves the
+trap levels of trap-assisted tunneling, Hurkx and Poole-Frenkel by the
+image energies of the trap's own charge states.  It does not change the
+barrier height: for the band electrons it is the same Schottky lowering as
+the thermionic contact's field-based one (see the Schottky diode with image
+potential page of the analytical benchmarks).  The well goes as
+:math:`Z^2`: a charge-3 ion in :math:`\epsilon_r` = 10 sits 1.6 eV deep at
+0.2 nm, so mobile ions collect at the metal.
+
 States and species on faces and layer boundaries
 ------------------------------------------------
 
@@ -124,11 +143,13 @@ the band carriers cross each boundary by thermionic emission from the
 higher side instead.  See the heterojunction and graded-gap pages of the
 analytical benchmarks.
 
-Position-dependent bands do not work yet with precipitates, interface
-states, interface reactions, trap-assisted tunneling, field-enhanced
-emission or Poole-Frenkel lowering; the run stops and names the feature.
-Not yet available: insulators for MOS capacitors, reactions at a layer
-boundary and tunneling through internal barriers.
+Trap-assisted tunneling, field-enhanced emission and Poole-Frenkel
+lowering use the local trap levels.  Position-dependent bands do not work
+yet with precipitates, interface states, interface reactions or surface
+growth; the run stops and names the feature.  A layer with
+``insulator_flag = 'On'`` is an insulator (see the MOS capacitor page).
+Not yet available: reactions at a layer boundary and tunneling through
+internal barriers.
 
 Checks
 ------

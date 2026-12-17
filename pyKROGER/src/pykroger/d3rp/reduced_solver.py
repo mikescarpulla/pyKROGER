@@ -108,6 +108,8 @@ def reduce_model(model, keep):
         reduced.band_profile = Struct(profile)
         reduced.band_profile.shift_g = profile.shift_g[keep]
         reduced.band_profile.shift_lnN = profile.shift_lnN[keep]
+        if profile.get('image_g', None) is not None:
+            reduced.band_profile.image_g = profile.image_g[keep]
     reduced.Ns = int(keep.size)
     if 'Ns_network' in model:
         reduced.Ns_network = int(keep.size)

@@ -76,7 +76,7 @@ SECTIONS = Struct(
                          'schottky_thermionic_emission_contact', 'schottky_tunneling_feedback',
                          'schottky_trap_tunneling_reactions', 'schottky_trap_tunneling_depth_nm',
                          'schottky_trap_tunneling_coupling', 'schottky_barriers', 'schottky_tunneling_mass_hole',
-                         'schottky_richardson_hole_A_cm2K2'],
+                         'schottky_richardson_hole_A_cm2K2', 'image_potential_flag', 'image_potential_cutoff_nm'],
     initial_conditions=['init_mode', 'init_mu', 'ambient_init', 'T_init', 'fixed_element_names',
                         'fixed_element_concs', 'init_user_cbulk', 'init_user_C', 'precips_init_cells'],
     mesh=['thickness_um', 'device_area_cm2', 'mesh_h0_nm', 'mesh_ratio', 'mesh_hmax_um', 'symmetry_flag'],

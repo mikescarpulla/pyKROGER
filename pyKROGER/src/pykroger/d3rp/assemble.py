@@ -81,7 +81,7 @@ from .layer_bands import face_permittivity, node_lnN, node_shift
 from .schottky_tunneling import floor_to_hold, tunneling_floor_eV, tunneling_source
 from .site_exclusion import site_exclusion_coupling, site_exclusion_excess
 from .thermionic_contact import image_force_factor
-from .trap_tunneling import field_enhancement_factors, trap_tunneling_terms
+from .trap_tunneling import field_enhancement_factors, node_depths, trap_node_shifts, trap_tunneling_terms
 from .velocity_saturation import face_mobility_factor, velocity_saturation_inputs
 
 TINY = 1e-300
@@ -301,7 +301,8 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     enhancement = ts.get('field_enhancement', None)
     if enhancement is not None:
         (forward_factor, dforward_dleft, dforward_dright, field_left, field_right, backward_factor,
-         dbackward_dleft, dbackward_dright) = field_enhancement_factors(enhancement, phi, mesh.x, conditions)
+         dbackward_dleft, dbackward_dright) = field_enhancement_factors(enhancement, phi, mesh.x, conditions,
+                                                                        node_depths(enhancement, model, kT))
         enhanced = enhancement.reactions
         forward_plain = Ef[enhanced].copy()            # the rates without the factors
         backward_plain = Eb[enhanced].copy()
@@ -392,7 +393,8 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         band, _ = frame_energies(barrier, model, phi, trap_tunneling.metal_EF_eV, kT, vR_now)
         trap = trap_tunneling_terms(trap_setup, frame_positions_nm(barrier, mesh.x), band,
                                     c[trap_setup.trap][:, nodes], c[trap_setup.filled][:, nodes],
-                                    volume[nodes], conditions.T_anneal, conditions, need_jacobian)
+                                    volume[nodes], conditions.T_anneal, conditions, need_jacobian,
+                                    trap_node_shifts(trap_setup, model, band_shift, nodes))
         trap_per_area = trap.rate * volume[None, nodes]
         np.add.at(Fs, (trap_setup.trap[:, None], nodes[None, :]), trap_per_area)
         np.add.at(Fs, (trap_setup.filled[:, None], nodes[None, :]), -trap_per_area)

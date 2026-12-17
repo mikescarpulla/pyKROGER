@@ -194,12 +194,24 @@ def band_profile(model, conditions, mesh):
 
     Returns a Struct with node_layer (J), dEc, dEv, lnNc_ratio, lnNv_ratio
     (J, offsets against the material), eps_r_node (J), eps_r_face (J - 1),
-    shift_g (Ns x J, eV) and shift_lnN (Ns x J).
+    shift_g (Ns x J, eV) and shift_lnN (Ns x J).  With the image potential
+    (conditions.image_potential_flag, d3rp.image_potential) the profile
+    exists also without layer bands (flat bands), image_g (Ns x J, eV) holds
+    the image energies and shift_g includes them.
     """
+    from .image_potential import image_shift
     inputs = layer_band_inputs(conditions)
+    symmetric = bool(mesh.get('symmetric', False))
+    image_g = image_shift(model, conditions, mesh.x, symmetric)
     if inputs is None:
-        return None
-    if mesh.get('symmetric', False):
+        if image_g is None:
+            return None
+        profile = _flat_profile(model, conditions, mesh)
+        profile.symmetric = symmetric
+        profile.image_g = image_g
+        profile.shift_g = profile.shift_g + image_g
+        return profile
+    if symmetric:
         raise ValueError('position-dependent bands (conditions.layers band fields) need both faces (symmetry_flag Off)')
     layer_info = layers(conditions)
     x = np.asarray(mesh.x, dtype=float)
@@ -230,7 +242,44 @@ def band_profile(model, conditions, mesh):
                                                         profile.lnNc_ratio, profile.lnNv_ratio)
     # faces across a layer interface (the step of an abrupt heterojunction)
     profile.interface_faces = np.flatnonzero(node_layer[:-1] != face_layer)
+    profile.symmetric = symmetric
+    if image_g is not None:
+        profile.image_g = image_g
+        profile.shift_g = profile.shift_g + image_g
     return profile
+
+
+def _flat_profile(model, conditions, mesh):
+    """A band profile with the material bands at every node (no offsets)."""
+    J = np.asarray(mesh.x).size
+    profile = Struct(node_layer=np.zeros(J, dtype=int))
+    for name in ('dEc', 'dEv', 'lnNc_ratio', 'lnNv_ratio'):
+        profile[name] = np.zeros(J)
+    profile.eps_r_node = np.full(J, float(conditions.eps_r))
+    profile.eps_r_face = np.full(J - 1, float(conditions.eps_r))
+    profile.shift_g = np.zeros((model.Ns, J))
+    profile.shift_lnN = np.zeros((model.Ns, J))
+    profile.interface_faces = np.zeros(0, dtype=int)
+    return profile
+
+
+def image_level_shift(model):
+    """The image part of the carrier levels (K x J, eV; d3rp.image_potential),
+    or None without it: s_k dE_k = image_g of the carrier species."""
+    profile = model.get('band_profile', None)
+    if profile is None or profile.get('image_g', None) is None:
+        return None
+    return model.car_sgn[:, None] * profile.image_g[model.icar]
+
+
+def contact_surface_bc(model, conditions, defects, side, E_ref, EF_bulk):
+    """The surface conditions of one contact: d3rp.geometry.surface_bc with
+    the bands of the contact node (contact_model) and the image potential at
+    that contact (d3rp.image_potential.image_contact_bc)."""
+    from .geometry import surface_bc
+    from .image_potential import image_contact_bc
+    bc = surface_bc(contact_model(model, conditions, side), conditions, defects, side, E_ref, EF_bulk)
+    return image_contact_bc(bc, model, conditions, side)
 
 
 def attach_band_profile(model, conditions, mesh):
@@ -245,24 +294,19 @@ def attach_band_profile(model, conditions, mesh):
         refuse_with_insulator(model, conditions)
     if profile is None:
         return model
+    what = 'the image potential (image_potential_flag) does' if layer_band_inputs(conditions) is None else \
+        'position-dependent bands (conditions.layers band fields) do'
     unsupported = []
     if 'precips_index' in model:
         unsupported.append('precipitates')
-    if len(conditions.get('schottky_trap_tunneling_reactions', []) or []) > 0:
-        unsupported.append('trap-assisted tunneling (schottky_trap_tunneling_reactions)')
     if len(conditions.get('interface_defects', []) or []) > 0:
         unsupported.append('interface states (interface_defects)')
     if len(conditions.get('interfaces', []) or []) > 0:
         unsupported.append('interface reactions (interfaces)')
     if conditions.get('surface_growth_flag', 'Off') == 'On':
         unsupported.append('surface growth')
-    if len(conditions.get('trap_field_enhancement_reactions', []) or []) > 0:
-        unsupported.append('field-enhanced emission (trap_field_enhancement_reactions)')
-    if len(conditions.get('trap_poole_frenkel_reactions', []) or []) > 0:
-        unsupported.append('Poole-Frenkel lowering (trap_poole_frenkel_reactions)')
     if unsupported:
-        raise NotImplementedError('position-dependent bands (conditions.layers band fields) do not work yet with '
-                                  + ', '.join(unsupported))
+        raise NotImplementedError(what + ' not work yet with ' + ', '.join(unsupported))
     return model
 
 
@@ -281,6 +325,9 @@ def refuse_with_insulator(model, conditions):
         unsupported.append('interface reactions (interfaces)')
     if conditions.get('surface_growth_flag', 'Off') == 'On':
         unsupported.append('surface growth')
+    from .image_potential import image_potential_on
+    if image_potential_on(conditions):
+        unsupported.append('the image potential (image_potential_flag)')
     from .thermionic_contact import thermionic_contact_on
     if thermionic_contact_on(conditions):
         unsupported.append('thermionic contacts (schottky_thermionic_emission_contact)')

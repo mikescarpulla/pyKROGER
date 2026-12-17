@@ -170,7 +170,8 @@ def trap_tunneling_setups(model, conditions, mesh):
     return setups
 
 
-def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, conditions, need_derivatives):
+def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, conditions, need_derivatives,
+                         node_shifts=None):
     """The metal-trap exchange at the frame nodes 0..m-1 within the depth (m =
     setup.num_nodes), in the frame of setup.barrier (pykroger.d3rp.barrier).
 
@@ -185,7 +186,15 @@ def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, cond
       level_eV    s (E_T - E_F(metal)) (reactions x m)
       transmission P (reactions x m)
     and with need_derivatives: drate_db (reactions x m x m), drate_dtrap and
-    drate_dfilled (reactions x m)."""
+    drate_dfilled (reactions x m).
+
+    node_shifts (position-dependent levels, d3rp.layer_bands and
+    d3rp.image_potential; None: the material values at every node): a Struct
+    with ln_K (reactions x m, ln K + sum_i S_ir s_i at the nodes), ln_N (m,
+    ln N of the carrier at the nodes) and image (m, eV, the carrier's image
+    energy image_g, which the barrier b leaves out).  The trap level is
+    E_T = b + image + kT (ln K - ln N): its depth below the local band
+    follows the shifts of the trap's own charge states."""
     mass = float(setup.barrier.constants.mass)
     eps_r = float(setup.barrier.constants.eps_r)
     kB_eV = conditions.kB
@@ -201,10 +210,17 @@ def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, cond
     u_eff = u - image
     kappa_scale = np.sqrt(2.0 * mass * M0 * Q) / HBAR * 1e-9
     R_count = setup.reactions.size
-    ln_K = setup.ln_K[:, None]
-    ln_activity = setup.ln_N - b[None, :] / kT
+    if node_shifts is None:
+        ln_K = setup.ln_K[:, None]
+        ln_N = np.full(m, setup.ln_N)
+        b_full = b
+    else:
+        ln_K = np.asarray(node_shifts.ln_K, dtype=float)[:, :m]
+        ln_N = np.asarray(node_shifts.ln_N, dtype=float)[:m]
+        b_full = b + np.asarray(node_shifts.image, dtype=float)[:m]
+    ln_activity = ln_N[None, :] - b_full[None, :] / kT
     occupancy = _sigmoid(ln_activity - ln_K)                       # f_m
-    level = b[None, :] + kT * (ln_K - setup.ln_N)                # E_T - E_F(metal)
+    level = b_full[None, :] + kT * (ln_K - ln_N[None, :])        # E_T - E_F(metal)
     # sub-points between the metal and node j: those in cells < j
     before = cells[None, :] < np.arange(m)[:, None]                 # m x S
     excess = u_eff[None, None, :] - level[:, :, None]               # R x m x S
@@ -212,7 +228,7 @@ def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, cond
     root = np.sqrt(np.where(forbidden, excess, 0.0))
     exponent = 2.0 * kappa_scale * (root * lengths[None, None, :]).sum(axis=2)
     transmission = np.exp(-exponent)
-    prefactor = setup.coupling * np.exp(setup.ln_kf + setup.ln_N)[:, None]
+    prefactor = setup.coupling * np.exp(setup.ln_kf[:, None] + ln_N[None, :])
     balance = c_trap * occupancy - c_filled * (1.0 - occupancy)
     rate = prefactor * transmission * balance
     per_area = rate * np.asarray(volume, dtype=float)[None, :m]
@@ -238,6 +254,21 @@ def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, cond
     return out
 
 
+def trap_node_shifts(setup, model, band_shift, nodes):
+    """The node_shifts of trap_tunneling_terms at the device nodes (frame
+    order) of setup, or None without a band profile (band_shift None, the
+    shifts s of d3rp.layer_bands.node_shift)."""
+    profile = model.get('band_profile', None)
+    if band_shift is None or profile is None:
+        return None
+    nodes = np.asarray(nodes, dtype=int)
+    carrier = int(setup.barrier.species)
+    image_g = profile.get('image_g', None)
+    return Struct(ln_K=setup.ln_K[:, None] + (model.rx.S.T @ band_shift)[setup.reactions][:, nodes],
+                  ln_N=setup.ln_N + profile.shift_lnN[carrier, nodes],
+                  image=np.zeros(nodes.size) if image_g is None else image_g[carrier, nodes])
+
+
 def field_enhancement_setup(model, conditions):
     """The field dependence of the rates of chosen capture reactions: the
     Hurkx enhancement of conditions.trap_field_enhancement_reactions and the
@@ -252,7 +283,7 @@ def field_enhancement_setup(model, conditions):
     names = list(hurkx_names) + [name for name in pf_names if name not in hurkx_names]
     ie = int(model.ie)
     ih = int(model.ih) if 'ih' in model else -1
-    reactions, depth, mass = [], [], []
+    reactions, depth, mass, carriers = [], [], [], []
     from .barrier import tunneling_mass
     kT = conditions.kB * conditions.T_anneal
     hurkx = np.array([name in hurkx_names for name in names], dtype=bool)
@@ -269,6 +300,7 @@ def field_enhancement_setup(model, conditions):
         carrier = parts[0]
         ln_K = float(model.rx.lkb[r] - model.rx.lkf[r])
         reactions.append(r)
+        carriers.append(carrier)
         depth.append(-kT * (ln_K - float(model.lnN[carrier])))
         mass.append(mass_electron if carrier == ie else mass_hole)
     mass = np.array(mass, dtype=float)
@@ -282,7 +314,24 @@ def field_enhancement_setup(model, conditions):
     # dE = beta sqrt(F) with F in V/cm
     beta = float(np.sqrt(Q * 100.0 / (np.pi * EPS0 * eps_r)))
     return Struct(reactions=np.array(reactions, dtype=int), depth_eV=np.array(depth), mass=mass, names=names,
-                  hurkx=hurkx, poole_frenkel=poole_frenkel, poole_frenkel_beta=beta)
+                  carrier=np.array(carriers, dtype=int), hurkx=hurkx, poole_frenkel=poole_frenkel,
+                  poole_frenkel_beta=beta)
+
+
+def node_depths(setup, model, kT):
+    """The level depths of the reactions of a field_enhancement_setup at
+    every node (reactions x J, eV) with the position-dependent levels of the
+    band profile (d3rp.layer_bands, d3rp.image_potential), or None without a
+    profile: depth - kT (sum_i S_ir s_i - dln N_carrier), the depth below the
+    local band of the carrier, which follows the shifts of the trap's own
+    charge states."""
+    from .layer_bands import node_shift
+    profile = model.get('band_profile', None)
+    if profile is None:
+        return None
+    shift = node_shift(model, kT)
+    delta_ln_K = (model.rx.S.T @ shift)[setup.reactions]
+    return setup.depth_eV[:, None] - kT * (delta_ln_K - profile.shift_lnN[setup.carrier])
 
 
 def _simpson_weights(n):
@@ -343,14 +392,16 @@ def node_field(phi, x_cm, kT):
     return field, left, right, dfield_dleft, dfield_dright
 
 
-def field_enhancement_factors(setup, phi, x_cm, conditions):
+def field_enhancement_factors(setup, phi, x_cm, conditions, depth_nodes=None):
     """The factors of the forward (capture) and backward (emission) rates of
     the reactions of setup (reactions x J) and their derivatives with
     respect to phi at the left and right neighbour of each node:
     (forward, dforward_dleft, dforward_dright, left, right, backward,
     dbackward_dleft, dbackward_dright).  Hurkx: both times 1 + Gamma(F);
     Poole-Frenkel: the emission also times exp(dE/kT), dE = beta sqrt(|F|)
-    (at most the depth), and Gamma at the lowered depth."""
+    (at most the depth), and Gamma at the lowered depth.  depth_nodes
+    (reactions x J, eV; node_depths) gives the depth at every node, else
+    setup.depth_eV holds at every node."""
     kT = conditions.kB * conditions.T_anneal
     field, left, right, dfield_dleft, dfield_dright = node_field(phi, x_cm, kT)
     R_count = setup.reactions.size
@@ -364,16 +415,17 @@ def field_enhancement_factors(setup, phi, x_cm, conditions):
     hurkx = setup.get('hurkx', np.ones(R_count, dtype=bool))
     poole_frenkel = setup.get('poole_frenkel', np.zeros(R_count, dtype=bool))
     for k in range(R_count):
+        depth = np.full(J, setup.depth_eV[k]) if depth_nodes is None else np.asarray(depth_nodes[k], dtype=float)
         lowering = np.zeros(J)
         dlowering = np.zeros(J)
         if poole_frenkel[k]:
             root = np.sqrt(magnitude)
             lowering = setup.poole_frenkel_beta * root
-            below = (lowering < setup.depth_eV[k]) & (magnitude > SMALLEST_FIELD_V_CM)
+            below = (lowering < depth) & (magnitude > SMALLEST_FIELD_V_CM)
             dlowering[below] = setup.poole_frenkel_beta / (2.0 * root[below])
-            lowering = np.minimum(lowering, max(setup.depth_eV[k], 0.0))
+            lowering = np.minimum(lowering, np.maximum(depth, 0.0))
         if hurkx[k]:
-            gamma, dgamma, dgamma_ddepth = hurkx_gamma_with_depth(setup.depth_eV[k] - lowering, magnitude,
+            gamma, dgamma, dgamma_ddepth = hurkx_gamma_with_depth(depth - lowering, magnitude,
                                                                   setup.mass[k], kT)
             forward[k] = 1.0 + gamma
             dforward[k] = dgamma - dgamma_ddepth * dlowering

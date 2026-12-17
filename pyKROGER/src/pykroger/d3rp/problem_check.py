@@ -401,6 +401,14 @@ def _check_thermionic_contact(conditions, report):
     report.notes.extend(notes)
 
 
+def _check_image_potential(conditions, report):
+    from .image_potential import image_potential_problems
+    errors, warnings, notes = image_potential_problems(conditions)
+    report.errors.extend(errors)
+    report.warnings.extend(warnings)
+    report.notes.extend(notes)
+
+
 def _check_current_step_control(conditions, report):
     solver = conditions.get('solver', None)
     if solver is None:
@@ -1315,6 +1323,7 @@ def check_conditions(conditions, defects=None, rxns=None, solver='D3RP1D', start
     _check_names(conditions, defects, report)
     _check_contacts(conditions, report)
     _check_thermionic_contact(conditions, report)
+    _check_image_potential(conditions, report)
     _check_current_step_control(conditions, report)
     _check_tunneling_feedback(conditions, solver, report)
     from .barrier import barrier_problems
