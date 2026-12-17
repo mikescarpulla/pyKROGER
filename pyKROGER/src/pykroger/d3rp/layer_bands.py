@@ -60,7 +60,8 @@ import numpy as np
 from ..carriers import carrier_list
 from ..kinetics.diffusion import kinetic_band_params
 from ..struct import Struct
-from .layers import _get, layers
+from .layers import _get, insulator_nodes, layers
+from .layers import node_layer as layer_node_index
 
 BAND_FIELDS = ('electron_affinity_eV', 'band_gap_eV', 'Nc_cm3', 'Nv_cm3', 'eps_r')
 
@@ -204,9 +205,7 @@ def band_profile(model, conditions, mesh):
     x = np.asarray(mesh.x, dtype=float)
     J = x.size
     interfaces = layer_info.interfaces_cm
-    tolerance = 1e-9 * interfaces[-1]
-    node_layer = np.searchsorted(interfaces[1:] + tolerance, x, side='left')
-    node_layer = np.minimum(node_layer, layer_info.count - 1)
+    node_layer = layer_node_index(layer_info, x)
     profile = Struct(node_layer=node_layer)
     names = ('dEc', 'dEv', 'lnNc_ratio', 'lnNv_ratio')
     values = {name: np.zeros(J) for name in names}
@@ -236,9 +235,14 @@ def band_profile(model, conditions, mesh):
 
 def attach_band_profile(model, conditions, mesh):
     """Store the band profile of the mesh in model.band_profile (None without
-    layer bands) and refuse the features that do not follow it yet."""
+    layer bands) and the insulator layers in model.insulator (None without
+    them, pykroger.d3rp.layers), and refuse the features that do not follow
+    them yet."""
     profile = band_profile(model, conditions, mesh)
     model.band_profile = profile
+    model.insulator = insulator_nodes(conditions, mesh.x)
+    if model.insulator is not None:
+        refuse_with_insulator(model, conditions)
     if profile is None:
         return model
     unsupported = []
@@ -260,6 +264,29 @@ def attach_band_profile(model, conditions, mesh):
         raise NotImplementedError('position-dependent bands (conditions.layers band fields) do not work yet with '
                                   + ', '.join(unsupported))
     return model
+
+
+def refuse_with_insulator(model, conditions):
+    """Refuse the features that do not work with insulator layers yet."""
+    unsupported = []
+    if 'precips_index' in model:
+        unsupported.append('precipitates')
+    if bool(conditions.get('schottky_tunneling_feedback', False)):
+        unsupported.append('Schottky tunneling (schottky_tunneling_feedback)')
+    if len(conditions.get('schottky_trap_tunneling_reactions', []) or []) > 0:
+        unsupported.append('trap-assisted tunneling (schottky_trap_tunneling_reactions)')
+    if len(conditions.get('interface_defects', []) or []) > 0:
+        unsupported.append('interface states (interface_defects)')
+    if len(conditions.get('interfaces', []) or []) > 0:
+        unsupported.append('interface reactions (interfaces)')
+    if conditions.get('surface_growth_flag', 'Off') == 'On':
+        unsupported.append('surface growth')
+    from .thermionic_contact import thermionic_contact_on
+    if thermionic_contact_on(conditions):
+        unsupported.append('thermionic contacts (schottky_thermionic_emission_contact)')
+    if unsupported:
+        raise NotImplementedError('insulator layers (conditions.layers insulator_flag) do not work yet with '
+                                  + ', '.join(unsupported))
 
 
 def node_shift(model, kT):

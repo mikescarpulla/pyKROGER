@@ -365,9 +365,25 @@ def _band_gap_eV(conditions):
         return np.nan
 
 
+def _contact_band_gap_eV(conditions, side, band_gap):
+    """Band gap at the contact of side: the material gap, or with layer bands
+    (conditions.layers band_gap_eV) the gap of the layer at that face, shifted
+    by the temperature dependence of the material gap."""
+    try:
+        from .layer_bands import layer_band_inputs
+        inputs = layer_band_inputs(conditions)
+    except (ValueError, KeyError, AttributeError, TypeError):
+        return np.nan      # the layers are wrong: the run reports why
+    if inputs is None or not np.isfinite(band_gap):
+        return band_gap
+    face = inputs.band_gap_eV[0, 0] if side == 'left' else inputs.band_gap_eV[-1, 1]
+    return float(band_gap + face - inputs.material.band_gap_eV)
+
+
 def _check_contacts(conditions, report):
-    band_gap = _band_gap_eV(conditions)
+    material_gap = _band_gap_eV(conditions)
     for side in ('left', 'right'):
+        band_gap = _contact_band_gap_eV(conditions, side, material_gap)
         if _reference(conditions, side) != 'Ec':
             continue
         barrier = _values(conditions.get(f'EFs_{side}_eV', None))

@@ -22,6 +22,7 @@ Abrupt p/n heterojunction              Anderson, depletion approximation        
 Graded band gap                        Haynes-Shockley in the quasi-field         4e-3
 Auger and radiative decay              low- and high-injection closed form        2e-4 to 5e-4
 Band-to-band tunneling, reverse bias   depletion approximation, Hurkx local rate  1 % to 2.5 %
+MOS capacitor, gate sweep              exact Poisson-Boltzmann, quasi-static C-V  0.1 mV to 3 mV in psi_s
 =====================================  =========================================  ===================================
 
 Where the solver and the formula differ, it is for one of four reasons,

@@ -23,7 +23,9 @@ Scharfetter-Gummel flux driven by the electrochemical potential gradient:
 (delta: degeneracy correction of the electronic carriers, site-exclusion
 excess of the species on limited site types, d3rp.site_exclusion)
 with D = model.D_depth (along conditions.depth_direction), times mu(E)/mu0
-for a carrier with a saturation velocity (d3rp.velocity_saturation).  Robin contacts: flux v*(c - c_s) into the contact, v raised by the
+for a carrier with a saturation velocity (d3rp.velocity_saturation); zero
+on a face that touches a node of an insulator layer, whose species rows hold
+c = 0 (d3rp.layers, insulator_flag).  Robin contacts: flux v*(c - c_s) into the contact, v raised by the
 image-force lowering at a thermionic contact (d3rp.thermionic_contact).  Mediated
 diffusion: D of a mediated species at face j+1/2 is D*(a_j + a_j+1)/2, a =
 model.med.A @ c.  Poisson: -(eps/h)(psi_j+1 - psi_j) + (eps/h)(psi_j -
@@ -262,6 +264,12 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
                 on_carrier = np.isin(saturation.species, carriers)
                 dln_mobility_factor = np.array(dln_mobility_factor, dtype=float)
                 dln_mobility_factor[np.ix_(on_carrier, faces)] = 0.0
+    # insulator layers (conditions.layers insulator_flag, d3rp.layers): no
+    # species crosses a face that touches an insulator node
+    insulator = model.get('insulator', None)
+    if insulator is not None:
+        Dh = Dh.copy()
+        Dh[:, insulator.faces] = 0.0
     cL = c[:, :-1]
     cR = c[:, 1:]
     Flux = Dh * (Bp * cL - Bm * cR)
@@ -466,6 +474,11 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     if interfacial:
         scale_poisson[0] = 1 / (eps_kT_first * inv_h[0] + interface.layer.K)
 
+    # insulator nodes hold no species: c = 0 (w = ln c0), rows kept as
+    # Dirichlet rows (a contact node keeps its contact values below)
+    if insulator is not None:
+        Fs[:, insulator.nodes] = w[:, insulator.nodes] - np.log(c0)
+        scale_species[:, insulator.nodes] = 1
     # Dirichlet rows
     Fs[dirichlet_left, 0] = w[dirichlet_left, 0] - np.log(surface_c_left[dirichlet_left] + c0)
     scale_species[dirichlet_left, 0] = 1
@@ -816,6 +829,9 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     entry_values = np.concatenate([np.asarray(v, dtype=float).ravel() for v in values])
     # remove the Dirichlet rows, then add their identity entries
     is_dirichlet = np.zeros(N, dtype=bool)
+    if insulator is not None:
+        insulator_rows = (1 + np.arange(Ns))[:, None] + nv * np.flatnonzero(insulator.nodes)[None, :]
+        is_dirichlet[insulator_rows.ravel()] = True
     is_dirichlet[0] = not (EF_free or interfacial)
     is_dirichlet[1 + np.flatnonzero(dirichlet_left)] = True
     if has_right:

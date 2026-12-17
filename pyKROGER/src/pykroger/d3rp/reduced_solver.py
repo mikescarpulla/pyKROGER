@@ -78,6 +78,8 @@ def reduced_solver_reason(model, conditions, mesh, interface=None):
         return 'field-enhanced reactions'
     if band_to_band_tunneling_setup(model, conditions) is not None:
         return 'band-to-band tunneling'
+    if model.get('insulator', None) is not None:
+        return 'insulator layer'
     if conditions.get('surface_growth_flag', 'Off') == 'On':
         return 'surface growth'
     if has_defect_generation(conditions):

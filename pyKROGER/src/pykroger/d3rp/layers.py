@@ -1,6 +1,6 @@
 """Layered wafers of KROGER.D3RP1D and D3RP1D-TD.
 
-MATLAB: D3RP/D3RP_layers.m, D3RP_layer_nodes.m.
+MATLAB: D3RP/D3RP_layers.m, D3RP_layer_nodes.m, D3RP_insulator_nodes.m.
 
 conditions.layers is a list (one entry per layer, from the front face x = 0 to
 the back face x = L) of Structs or dicts with
@@ -16,6 +16,19 @@ the back face x = L) of Structs or dicts with
   (optional): the layer's own bands and permittivity, a number or a
   [front, back] pair for a graded layer (pykroger.d3rp.layer_bands).  A layer
   that gives none of them has the material's own.
+- ``insulator_flag`` (optional, 'On' or 'Off', default 'Off'): the layer is an
+  insulator, such as the gate oxide of a MOS capacitor.  It holds no species
+  (no band carriers and no defects: its element totals are 0) and no species
+  crosses a face that touches one of its nodes, so only Poisson's equation is
+  solved there, with the layer's permittivity and its doping as a fixed
+  charge (oxide charge).  A contact on an insulator layer is a gate: its
+  surface Fermi level (conditions.EFs_ref 'Ec' and EFs_<side>_eV, measured
+  from the insulator's own conduction band) sets the potential, and no
+  current but the displacement current flows through it.  The nodes of the
+  layer are those of the band profile (pykroger.d3rp.layer_bands: the node
+  on an interface belongs to the front layer), so an insulator in front of a
+  semiconductor leaves the semiconductor's surface one mesh step
+  (conditions.mesh_h0_nm) behind the interface.
 
 The doping is a fixed, fully ionized background charge (no dopant species, no
 freeze-out); it enters Poisson's equation and the charge balance of each
@@ -44,8 +57,8 @@ def layers(conditions):
     """The layers of conditions.layers, or None without layers.
 
     Returns a Struct with count, names, thickness_cm (n), interfaces_cm (n + 1,
-    0 .. L), net_doping (n, N_D - N_A, cm^-3), fixed_element_concs (nfixed x n)
-    and reference (0-based index of the layer at the back face, whose bulk
+    0 .. L), net_doping (n, N_D - N_A, cm^-3), fixed_element_concs (nfixed x n),
+    insulator (n, True for an insulator layer) and reference (0-based index of the layer at the back face, whose bulk
     Fermi level is E_ref).
     """
     source = conditions.get('layers') if isinstance(conditions, dict) else getattr(conditions, 'layers', None)
@@ -60,6 +73,7 @@ def layers(conditions):
     out.thickness_cm = np.zeros(n)
     out.net_doping = np.zeros(n)
     out.fixed_element_concs = np.zeros((len(fixed_names), n))
+    out.insulator = np.zeros(n, dtype=bool)
     for k, layer in enumerate(source):
         out.names.append(str(_get(layer, 'name', f'layer {k + 1}')))
         thickness = float(_get(layer, 'thickness_um'))
@@ -69,7 +83,19 @@ def layers(conditions):
         donors = float(_get(layer, 'donor_density_cm3', 0.0))
         acceptors = float(_get(layer, 'acceptor_density_cm3', 0.0))
         out.net_doping[k] = donors - acceptors
-        totals = np.atleast_1d(np.asarray(_get(layer, 'fixed_element_concs', default_totals), dtype=float))
+        flag = str(_get(layer, 'insulator_flag', 'Off'))
+        if flag not in ('On', 'Off'):
+            raise ValueError(f"conditions.layers[{k}].insulator_flag must be 'On' or 'Off'")
+        out.insulator[k] = flag == 'On'
+        if out.insulator[k]:
+            # an insulator holds no defects
+            totals = np.atleast_1d(np.asarray(_get(layer, 'fixed_element_concs', np.zeros(len(fixed_names))),
+                                              dtype=float))
+            if np.any(totals != 0):
+                raise ValueError(f'conditions.layers[{k}] is an insulator (insulator_flag On): its '
+                                 f'fixed_element_concs must be 0')
+        else:
+            totals = np.atleast_1d(np.asarray(_get(layer, 'fixed_element_concs', default_totals), dtype=float))
         if totals.size != len(fixed_names):
             raise ValueError(f'conditions.layers[{k}].fixed_element_concs needs one total per element of '
                              f'conditions.fixed_element_names ({len(fixed_names)})')
@@ -82,6 +108,32 @@ def layers(conditions):
             raise ValueError(f'conditions.thickness_um ({float(thickness_um):g} um) differs from the sum of the layer '
                              f'thicknesses ({1e4 * out.interfaces_cm[-1]:g} um); leave thickness_um out with layers')
     return out
+
+
+def node_layer(layer_info, x):
+    """Layer (0-based) of each node x (cm): the node on an interface belongs
+    to the front layer, as in the band profile (pykroger.d3rp.layer_bands)."""
+    x = np.asarray(x, dtype=float).ravel()
+    interfaces = layer_info.interfaces_cm
+    tolerance = 1e-9 * interfaces[-1]
+    index = np.searchsorted(interfaces[1:] + tolerance, x, side='left')
+    return np.minimum(index, layer_info.count - 1)
+
+
+def insulator_nodes(conditions, x):
+    """The nodes and faces of the insulator layers (insulator_flag On) of a
+    mesh with nodes x (cm), or None without insulator layers.
+
+    Returns a Struct with nodes (J, True at a node of an insulator layer) and
+    faces (J - 1, True at a face that touches such a node: no species crosses
+    it).
+    """
+    layer_info = layers(conditions)
+    if layer_info is None or not np.any(layer_info.insulator):
+        return None
+    nodes = layer_info.insulator[node_layer(layer_info, x)]
+    faces = nodes[:-1] | nodes[1:]
+    return Struct(nodes=nodes, faces=faces)
 
 
 def layer_nodes(layer_info, x):

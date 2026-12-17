@@ -143,6 +143,10 @@ def conservation_laws(model, mesh, bcL, bcR):
     if not mesh.symmetric:
         active[:, J - 1] = ~np.any(in_law & (np.asarray(bcR.type)[None, :] != 0), axis=1)
     active[is_global] = False
+    insulator = model.get('insulator', None)
+    if insulator is not None:
+        # an insulator node holds no species (its rows hold c = 0)
+        active[:, insulator.nodes] = False
     names = []
     for k in range(weights.shape[0]):
         terms = [(f'{weights[k, i]:g} ' if weights[k, i] != 1 else '') + model.names[i]
