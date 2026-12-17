@@ -1,15 +1,19 @@
-The same calculations in MATLAB (KROGER)
-========================================
+KROGER in MATLAB
+================
 
-pyKROGER and KROGER take the same inputs and give the same results to
-round-off: the Python tests compare against the MATLAB functions run in
-MATLAB or Octave.  The names map one to one:
+KROGER has a MATLAB version (the `KROGER repository
+<https://github.com/mikescarpulla/KROGER>`_, which also runs in Octave) and a
+Python version (the ``pykroger`` package in the `pyKROGER repository
+<https://github.com/mikescarpulla/pyKROGER>`_).  The two take the same
+inputs and give the same results to round-off: the Python tests compare
+against the MATLAB functions run in MATLAB or Octave.  The names map one to
+one:
 
 .. list-table::
    :header-rows: 1
 
-   * - pyKROGER
-     - KROGER (MATLAB)
+   * - Python (``pykroger``)
+     - MATLAB
    * - ``pykroger.EQ(conditions, defects)``
      - ``KROGER.EQ(conditions, defects)``
    * - ``pykroger.FQ(equilibrium, conditions, defects)``

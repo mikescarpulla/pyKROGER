@@ -1,4 +1,4 @@
-"""Sphinx configuration of the pyKROGER documentation.
+"""Sphinx configuration of the KROGER documentation (MATLAB and Python versions).
 
 Build from this folder with ``sphinx-build -b html . _build/html``.  The
 examples in ``gallery/`` are run during the build (sphinx-gallery), so every
@@ -12,10 +12,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'src'))
 sys.path.insert(0, os.path.join(HERE, 'gallery'))
 
-project = 'pyKROGER'
+project = 'KROGER'
 author = "Mike Scarpulla's group, University of Utah"
 copyright = '2026, ' + author
-release = '2.0'
+release = ''
 
 extensions = [
     'sphinx.ext.autodoc',
@@ -38,10 +38,17 @@ sphinx_gallery_conf = {
 
 exclude_patterns = ['_build', 'gallery/README.txt', 'MATLAB_to_Python.md', 'PORTING_STATUS.md']
 html_theme = 'pydata_sphinx_theme'
-html_title = 'pyKROGER'
+html_title = 'KROGER'
 html_static_path = ['_static']
+html_css_files = ['custom.css']
 html_theme_options = {
-    'github_url': 'https://github.com/mikescarpulla/pyKROGER',
+    'logo': {'text': 'KROGER'},
+    'icon_links': [
+        {'name': 'MATLAB version on GitHub', 'url': 'https://github.com/mikescarpulla/KROGER',
+         'icon': 'fa-brands fa-github', 'type': 'fontawesome'},
+        {'name': 'Python version (pyKROGER) on GitHub', 'url': 'https://github.com/mikescarpulla/pyKROGER',
+         'icon': 'fa-brands fa-python', 'type': 'fontawesome'},
+    ],
     'navigation_with_keys': False,
     'show_toc_level': 2,
 }

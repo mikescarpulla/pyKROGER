@@ -4,12 +4,18 @@ Getting started
 Install
 -------
 
-From the ``pyKROGER_v2.0`` folder of a clone of the repository::
+The Python version: from the ``pyKROGER_v2.0`` folder of a clone of the
+`pyKROGER repository <https://github.com/mikescarpulla/pyKROGER>`_::
 
     pip install -e .            # numpy, scipy, matplotlib
     pip install -e .[mat,test]  # also mat-io (reads KROGER .mat files) and pytest
 
 Python 3.9 or newer.  The tests run with ``pytest`` from the same folder.
+
+The MATLAB version: clone the `KROGER repository
+<https://github.com/mikescarpulla/KROGER>`_ and put its ``core`` folder
+(with subfolders) and its ``D3RP`` folder on the MATLAB path; the examples
+in its ``examples`` folder run from there.  It also runs in Octave.
 
 Thermochemistry (the G functions)
 ---------------------------------

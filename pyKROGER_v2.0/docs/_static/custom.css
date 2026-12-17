@@ -1,0 +1,78 @@
+/* Landing page and small touches for the KROGER documentation. */
+
+.kroger-hero {
+  margin: 0.5rem 0 2rem 0;
+  padding: 2.2rem 2rem 2rem 2rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, var(--pst-color-primary-bg, #e8f0fe) 0%, var(--pst-color-surface, #f6f8fa) 100%);
+  border: 1px solid var(--pst-color-border, #d0d7de);
+}
+.kroger-hero h1.kroger-title {
+  font-size: 2.6rem;
+  margin: 0 0 0.3rem 0;
+  letter-spacing: 0.02em;
+}
+.kroger-hero .kroger-tagline {
+  font-size: 1.2rem;
+  margin: 0 0 1rem 0;
+  color: var(--pst-color-text-muted);
+}
+.kroger-hero p {
+  max-width: 46rem;
+}
+.kroger-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.2rem;
+}
+.kroger-pill {
+  display: inline-block;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--pst-color-primary);
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none !important;
+}
+.kroger-pill.solid {
+  background: var(--pst-color-primary);
+  color: var(--pst-color-background) !important;
+}
+
+.kroger-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem;
+  margin: 1rem 0 2rem 0;
+}
+a.kroger-card {
+  display: block;
+  padding: 1.1rem 1.2rem;
+  border-radius: 12px;
+  border: 1px solid var(--pst-color-border, #d0d7de);
+  background: var(--pst-color-surface);
+  color: var(--pst-color-text-base) !important;
+  text-decoration: none !important;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+a.kroger-card:hover {
+  border-color: var(--pst-color-primary);
+  transform: translateY(-2px);
+}
+a.kroger-card .kroger-card-title {
+  display: block;
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-bottom: 0.35rem;
+  color: var(--pst-color-primary);
+}
+a.kroger-card .kroger-card-text {
+  display: block;
+  font-size: 0.93rem;
+  line-height: 1.45;
+}
+
+ol.kroger-path li {
+  margin: 0.35rem 0;
+}
