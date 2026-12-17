@@ -9,6 +9,7 @@ from ..carriers import carrier_degeneracy
 from ..kinetics.diffusion import crystal_direction_vector, diffusion_coefficients
 from ..kinetics.precipitates import precips_size_grid
 from ..struct import Struct
+from .layer_bands import face_permittivity, node_bands, node_carrier_energies, node_lnN
 from .layers import layer_nodes, layers
 from .site_exclusion import site_exclusion_excess
 
@@ -85,7 +86,13 @@ def postprocess(sol, model, conditions, defects):
     nfam = len(model.fam_names)
     num_elements = int(defects.num_elements)
     natives = [_native_defects(model, element) for element in range(num_elements)]
-    eps_s = conditions.eps_r * conditions.eps0
+    # permittivity of every face and bands of every node (d3rp.layer_bands)
+    eps_s = face_permittivity(model, conditions, sol.mesh_final.J - 1) * conditions.eps0
+    Ec_nodes, Ev_nodes = node_bands(model)
+    carrier_levels = node_carrier_energies(model)
+    lnN_nodes = node_lnN(model, np.arange(Ns))
+    profile = model.get('band_profile', None)
+    g_nodes = model.g[:, None] + (profile.shift_g if profile is not None else 0.0)
     e = conditions.q
     c0 = conditions.solver.c_shift
     # fixed doping of a layered wafer (conditions.layers)
@@ -127,16 +134,16 @@ def postprocess(sol, model, conditions, defects):
         u = np.log(np.maximum(c, 1e-300))
         psi = phi * kT
         # quasi-Fermi level of every electronic carrier (local level E_k - psi)
-        xc = u[icar] - model.lnN[icar][:, None]
+        xc = u[icar] - lnN_nodes[icar]
         delta_carriers = carrier_degeneracy(xc, model.car_is_band, model.car_degen, conditions)[0]
-        EF_carriers = (model.car_E[:, None] - psi[None, :]) + model.car_sgn[:, None] * (kT * (xc + delta_carriers))
+        EF_carriers = (carrier_levels - psi[None, :]) + model.car_sgn[:, None] * (kT * (xc + delta_carriers))
         EFn = EF_carriers[ie]
         EFp = EF_carriers[ih]
         Cfam = np.zeros((J, nfam))
         for f, members in enumerate(model.fam_members):
             Cfam[:, f] = c[members].sum(axis=0)
             out.areal_fam[f, k] = np.sum(Cfam[:, f] * volume)
-        eta = model.g[:, None] + kT * (u - model.lnN[:, None]) + model.q[:, None] * psi[None, :]
+        eta = g_nodes + kT * (u - lnN_nodes) + model.q[:, None] * psi[None, :]
         if site_exclusion is not None:
             eta[site_exclusion.species] += kT * site_exclusion_excess(site_exclusion, c)[0][site_exclusion.species]
         eta[ie] = EFn
@@ -145,8 +152,8 @@ def postprocess(sol, model, conditions, defects):
         P.depth_um = (x - x[0]) * 1e4
         P.C = c.T.copy()
         P.psi = psi.copy()
-        P.EC = bands.Ec - psi
-        P.EV = bands.Ev - psi
+        P.EC = Ec_nodes - psi
+        P.EV = Ev_nodes - psi
         P.EFn = EFn.copy()
         P.EFp = EFp.copy()
         P.EF_carriers = EF_carriers.T.copy()
@@ -191,9 +198,9 @@ def postprocess(sol, model, conditions, defects):
             rho = rho + layer_nodes(layer_info, x).fixed_charge
         out.Q_bulk[k] = e * np.sum(rho * volume)
         # charge held in the surface states (Gauss's law, zero field outside)
-        out.sigma_L[k] = -eps_s * (psi[1] - psi[0]) / hh[0] - e * volume[0] * rho[0]
+        out.sigma_L[k] = -eps_s[0] * (psi[1] - psi[0]) / hh[0] - e * volume[0] * rho[0]
         if has_right:
-            out.sigma_R[k] = eps_s * (psi[J - 1] - psi[J - 2]) / hh[J - 2] - e * volume[J - 1] * rho[J - 1]
+            out.sigma_R[k] = eps_s[-1] * (psi[J - 1] - psi[J - 2]) / hh[J - 2] - e * volume[J - 1] * rho[J - 1]
         out.Q_total[k] = out.Q_bulk[k] + out.sigma_L[k] + out.sigma_R[k]
         out.element_totals[:, k] = (model.dm.T @ c) @ volume
         if has_right:

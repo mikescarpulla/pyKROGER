@@ -98,14 +98,37 @@ States and species on faces and layer boundaries
 Boundaries between layers
 -------------------------
 
-All layers of ``conditions.layers`` are the same material: the same bands,
-defects and reactions.  Carriers and defects therefore cross a layer
-boundary freely, by drift and diffusion like anywhere else; only the fixed
-doping and the defect totals change.  The mesh puts a node on every
-boundary and refines there.  A layered wafer has both faces (no symmetric
-half) and no surface growth.  Not yet available: different materials in
-different layers (heterojunctions, insulators for MOS capacitors),
-reactions at a layer boundary and tunneling through internal barriers.
+All layers of ``conditions.layers`` have the same defects and reactions.
+Carriers and defects cross a layer boundary by drift and diffusion like
+anywhere else; the fixed doping and the defect totals change from layer to
+layer.  The mesh puts a node on every boundary and refines there.  A
+layered wafer has both faces (no symmetric half) and no surface growth.
+
+Each layer may also give its own bands and permittivity:
+``electron_affinity_eV``, ``band_gap_eV``, ``Nc_cm3``, ``Nv_cm3`` and
+``eps_r``, each a number or a ``[front, back]`` pair for a graded layer
+(linear in depth; ``Nc`` and ``Nv`` linear in their logarithm).  A layer
+that leaves a field out keeps the material value; an affinity is measured
+against the material's own, ``conditions.electron_affinity_eV``.  The
+values are those at ``conditions.TRef``, and the temperature dependence of
+the material bands carries over to every layer.  The conduction band
+follows the affinity (vacuum level continuous, Anderson's rule), the
+valence band follows it and the gap, and every defect level follows the
+local valence band, so the bulk state of each layer, its quasi-Fermi
+levels and detailed balance all hold with the local bands.  Poisson's
+equation uses the permittivity of each face, so the displacement is
+continuous at an abrupt step.  Drift-diffusion takes an abrupt band step
+over the first cell past the boundary; with
+``conditions.heterojunction_thermionic_flag = 'On'`` (default ``'Off'``)
+the band carriers cross each boundary by thermionic emission from the
+higher side instead.  See the heterojunction and graded-gap pages of the
+analytical benchmarks.
+
+Position-dependent bands do not work yet with precipitates, interface
+states, interface reactions, trap-assisted tunneling, field-enhanced
+emission or Poole-Frenkel lowering; the run stops and names the feature.
+Not yet available: insulators for MOS capacitors, reactions at a layer
+boundary and tunneling through internal barriers.
 
 Checks
 ------

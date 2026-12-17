@@ -75,6 +75,7 @@ from .geometry import d3rp_mesh, mesh_from_nodes, surface_bc
 from .initial import initial_profile
 from .interface_states import (build_interface, equilibrium_densities, interface_entries, interface_outputs,
                                set_metal_potential)
+from .layer_bands import attach_band_profile, contact_model
 from .light import LightSource, has_light
 from .postprocess import postprocess
 from .problem_check import check_conditions, decide
@@ -195,14 +196,16 @@ def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None, accept_warnin
         EF_left = setup.layer_bulk.EF[0] if has_layers else E_ref
         EF_right = setup.layer_bulk.EF[-1] if has_layers else E_ref
         print(f'Start: last profile of the previous run ({mesh.J} nodes), V = {vR0 * conditions.kB * conditions.T_anneal:+.4f} V')
-        bcL = surface_bc(model, conditions, defects, 'left', E_ref, EF_left)
-        bcR = surface_bc(model, conditions, defects, 'right', E_ref, EF_right)
+        attach_band_profile(model, conditions, mesh)
+        bcL = surface_bc(contact_model(model, conditions, 'left'), conditions, defects, 'left', E_ref, EF_left)
+        bcR = surface_bc(contact_model(model, conditions, 'right'), conditions, defects, 'right', E_ref, EF_right)
     else:
         EF_left = setup.layer_bulk.EF[0] if has_layers else E_ref
         EF_right = setup.layer_bulk.EF[-1] if has_layers else E_ref
         mesh = d3rp_mesh(conditions, False)
-        bcL = surface_bc(model, conditions, defects, 'left', E_ref, EF_left)
-        bcR = surface_bc(model, conditions, defects, 'right', E_ref, EF_right)
+        attach_band_profile(model, conditions, mesh)
+        bcL = surface_bc(contact_model(model, conditions, 'left'), conditions, defects, 'left', E_ref, EF_left)
+        bcR = surface_bc(contact_model(model, conditions, 'right'), conditions, defects, 'right', E_ref, EF_right)
         interface = build_interface(conditions, model, mesh, bcL, bcR, defects.element_names)
         Y0, info0 = initial_profile(model, conditions, mesh, setup.cbulk, E_ref, bcL, bcR, setup.layer_bulk, interface)
         if setup.has_precips:

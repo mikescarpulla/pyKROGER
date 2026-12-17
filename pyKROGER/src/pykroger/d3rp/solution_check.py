@@ -85,6 +85,7 @@ import numpy as np
 from ..carriers import carrier_degeneracy
 from ..kinetics.network import kinetic_reaction_rates
 from ..struct import Struct
+from .layer_bands import face_permittivity, node_carrier_energies, node_lnN, node_shift
 from .layers import layer_nodes, layers
 from .series_resistance import DEVICE_AREA_MISSING, checked_series_resistance_ohm_cm2, device_area
 
@@ -159,7 +160,6 @@ def _interface_sheet(result, k, J, e):
 
 def _check_poisson(result, model, conditions, tolerances):
     kT = conditions.kB * conditions.T_anneal
-    eps_kT = conditions.eps_r * conditions.eps0 * kT
     e = conditions.q
     worst = 0.0
     balance = 0.0
@@ -167,6 +167,7 @@ def _check_poisson(result, model, conditions, tolerances):
         if x.size < 3:
             continue
         hh, volume = _volumes(x)
+        eps_kT = face_permittivity(model, conditions, x.size - 1) * conditions.eps0 * kT
         phi = np.asarray(P.psi, dtype=float).ravel() / kT
         c = np.asarray(P.C, dtype=float).T
         rho = model.q @ c + _fixed_charge(conditions, x)
@@ -176,12 +177,12 @@ def _check_poisson(result, model, conditions, tolerances):
         residual[1:] += eps_kT * dphi / hh
         residual -= e * volume * rho
         residual -= e * _interface_sheet(result, k, x.size, e)
-        scale = eps_kT * (np.append(1 / hh, 0) + np.insert(1 / hh, 0, 0))
+        scale = np.append(eps_kT / hh, 0) + np.insert(eps_kT / hh, 0, 0)
         worst = max(worst, float(np.max(np.abs(residual[1:-1] / scale[1:-1]))))
         # the scale: the charge in the wafer, but at least the sheet charge
         # that changes the potential by kBT/q across the wafer, so that a
         # nearly neutral wafer does not divide round-off by round-off
-        charge_scale = max(e * np.sum(np.abs(rho) * volume), eps_kT / (x[-1] - x[0]))
+        charge_scale = max(e * np.sum(np.abs(rho) * volume), float(np.min(eps_kT)) / (x[-1] - x[0]))
         if 'Q_total' in result:
             balance = max(balance, abs(float(np.ravel(result.Q_total)[k])) / charge_scale)
     return [_judge('Poisson residual', worst, tolerances.poisson_residual_kT, 'interior nodes, units of kBT/q'),
@@ -463,8 +464,11 @@ def _check_detailed_balance(result, model, conditions, tolerances):
     c = np.maximum(np.asarray(P.C, dtype=float).T, 0)
     lnc = np.log(np.maximum(c, 1e-300))
     icar = model.icar
-    delta = carrier_degeneracy(lnc[icar] - model.lnN[icar][:, None], model.car_is_band, model.car_degen, conditions)[0]
+    delta = carrier_degeneracy(lnc[icar] - node_lnN(model, icar), model.car_is_band, model.car_degen, conditions)[0]
     forward, backward = kinetic_reaction_rates(model.rx, c, lnc, delta)[:2]
+    shift = node_shift(model, conditions.kB * conditions.T_anneal)
+    if shift is not None:
+        backward = backward * np.exp(model.rx.S.T @ shift)
     if forward.size == 0:
         return [_row('detailed balance', 'not checked', detail='no reactions')]
     interior = slice(1, x.size - 1) if x.size > 2 else slice(0, x.size)
@@ -486,9 +490,9 @@ def _check_quasi_fermi_levels(result, model, conditions, tolerances):
         c = np.asarray(P.C, dtype=float).T
         psi = np.asarray(P.psi, dtype=float).ravel()
         u = np.log(np.maximum(c[icar], 1e-300))
-        xc = u - model.lnN[icar][:, None]
+        xc = u - node_lnN(model, icar)
         delta = carrier_degeneracy(xc, model.car_is_band, model.car_degen, conditions)[0]
-        levels = (model.car_E[:, None] - psi[None, :]) + model.car_sgn[:, None] * (kT * (xc + delta))
+        levels = (node_carrier_energies(model) - psi[None, :]) + model.car_sgn[:, None] * (kT * (xc + delta))
         stored = np.asarray(P.EF_carriers, dtype=float).T
         worst = max(worst, float(np.max(np.abs(levels - stored))))
     return [_judge('quasi-Fermi levels', worst, tolerances.quasi_fermi_levels_eV, 'stored against recomputed (eV)')]
@@ -554,7 +558,8 @@ def check_solution(result, conditions, defects, rxns, precips=None, print_summar
     databases and precipitates it was run with: rebuilds the model and the
     contact conditions, runs the checks and returns the table (the result is
     not changed)."""
-    from .geometry import surface_bc
+    from .geometry import mesh_from_nodes, surface_bc
+    from .layer_bands import attach_band_profile, contact_model
     from .run import build_model
     setup = build_model(conditions, defects, rxns, precips)
     model = setup.model
@@ -562,8 +567,14 @@ def check_solution(result, conditions, defects, rxns, precips=None, print_summar
     layer_EF = result.get('layer_EF_bulk', None)
     EF_left = float(np.ravel(layer_EF)[0]) if layer_EF is not None else E_ref
     EF_right = float(np.ravel(layer_EF)[-1]) if layer_EF is not None else E_ref
-    bcL = surface_bc(model, conditions, defects, 'left', E_ref, EF_left)
-    bcR = bcL if result.get('symmetric', False) else surface_bc(model, conditions, defects, 'right', E_ref, EF_right)
+    # position-dependent bands (d3rp.layer_bands) on the mesh of the last profile
+    profiles = _profiles(result)
+    if profiles:
+        mesh = mesh_from_nodes(Struct(symmetric=bool(result.get('symmetric', False))), profiles[-1][2])
+        attach_band_profile(model, conditions, mesh)
+    bcL = surface_bc(contact_model(model, conditions, 'left'), conditions, defects, 'left', E_ref, EF_left)
+    bcR = bcL if result.get('symmetric', False) else surface_bc(contact_model(model, conditions, 'right'), conditions,
+                                                                defects, 'right', E_ref, EF_right)
     rows = run_checks(result, model, conditions, defects, bcL, bcR)
     if print_summary:
         print(format_checks(rows))

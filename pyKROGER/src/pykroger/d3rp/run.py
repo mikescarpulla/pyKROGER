@@ -11,6 +11,7 @@ from ..kinetics.precipitates import precips_at_T, precips_attach, precips_setup
 from ..struct import Struct
 from .geometry import d3rp_mesh, surface_bc, surface_EF_reference
 from .initial import initial_bulk, initial_profile
+from .layer_bands import attach_band_profile, contact_model
 from .layers import layers
 from .light import LightSource, has_light
 from .postprocess import postprocess, report_diffusion
@@ -204,13 +205,16 @@ def D3RP1D(conditions, defects, rxns, precips=None, accept_warnings=False, check
         symmetric = False
     mesh = d3rp_mesh(conditions, symmetric)
     print(f'Mesh: {mesh.J} nodes, symmetric half-wafer = {int(symmetric)}, floating-potential unknown = {int(not symmetric)}')
+    # position-dependent bands of the layers (d3rp.layer_bands)
+    attach_band_profile(model, conditions, mesh)
 
     # bulk Fermi level at each face (an ohmic face is held at it): that of the
     # layer at the face of a layered wafer, E_ref otherwise
     EF_left = setup.layer_bulk.EF[0] if has_layers else E_ref
     EF_right = setup.layer_bulk.EF[-1] if has_layers else E_ref
-    bcL = surface_bc(model, conditions, defects, 'left', E_ref, EF_left)
-    bcR = bcL if symmetric else surface_bc(model, conditions, defects, 'right', E_ref, EF_right)
+    bcL = surface_bc(contact_model(model, conditions, 'left'), conditions, defects, 'left', E_ref, EF_left)
+    bcR = bcL if symmetric else surface_bc(contact_model(model, conditions, 'right'), conditions, defects, 'right',
+                                           E_ref, EF_right)
     Y0, info0 = initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, setup.layer_bulk)
     if has_precips:
         # as in the MATLAB code, the cells enter as ln(z0 + c_shift), which the

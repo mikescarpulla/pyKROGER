@@ -18,6 +18,8 @@ Trap emission after a reverse step     exp(-e_n t), detailed balance            
 Diffusion from a fixed surface         Fick, erfc                                 4e-4
 Frenkel-pair recombination             mean-field 4 pi r D, Waite                 0.6 % at rtol 2e-4
 Haynes-Shockley pulse                  drifting, spreading, decaying Gaussian     1e-3 with the pulse resolved
+Abrupt p/n heterojunction              Anderson, depletion approximation          V_bi exact; split 2e-4 V
+Graded band gap                        Haynes-Shockley in the quasi-field         4e-3
 =====================================  =========================================  ===================================
 
 Where the solver and the formula differ, it is for one of four reasons,
@@ -43,7 +45,3 @@ each named on its page:
 * **Physics the code leaves out on purpose**: KROGER's diffusion-limited
   rate is the mean-field (steady) Smoluchowski rate, without Waite's
   transient term, which matters only within r\ :sup:`2`/D of the start.
-
-**Not covered yet**: the abrupt heterojunction (Anderson) and the graded
-band gap.  Every layer of a D3RP wafer is the same material, so the
-electron affinity and the band gap cannot change with depth today.

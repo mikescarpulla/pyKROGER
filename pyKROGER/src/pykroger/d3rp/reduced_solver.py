@@ -97,6 +97,12 @@ def reduce_model(model, keep):
         reduced.pop(field, None)
     # site exclusion of frozen defects only (reduced_solver_reason): no effect
     reduced.pop('site_exclusion', None)
+    # position-dependent bands (d3rp.layer_bands): the rows of the kept species
+    profile = model.get('band_profile', None)
+    if profile is not None:
+        reduced.band_profile = Struct(profile)
+        reduced.band_profile.shift_g = profile.shift_g[keep]
+        reduced.band_profile.shift_lnN = profile.shift_lnN[keep]
     reduced.Ns = int(keep.size)
     if 'Ns_network' in model:
         reduced.Ns_network = int(keep.size)

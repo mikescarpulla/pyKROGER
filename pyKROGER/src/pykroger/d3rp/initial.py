@@ -12,6 +12,7 @@ from ..kinetics.equilibrium import kinetic_equilibrium, kinetic_fullquench
 from ..kinetics.network import kinetic_network, kinetic_qe_concentrations
 from ..struct import Struct
 from .interface_states import equilibrium_densities, node_charge
+from .layer_bands import face_permittivity, layer_band_model, profile_qe_concentrations
 from .layers import layers
 
 
@@ -103,13 +104,20 @@ def initial_bulk(model, conditions, defects, rxns, T, init_mode, with_layers=Fal
     n = layer_info.count
     layer_bulk = Struct(c=np.zeros((model.Ns, n)), EF=np.zeros(n))
     for k in range(n):
-        c, EF, c_init = _bulk_state(model, conditions, defects, rxns, T, init_mode, fixed_el,
-                                    layer_info.fixed_element_concs[:, k], layer_info.net_doping[k])
+        # the layer's own bands (d3rp.layer_bands; the material bands without them)
+        c, EF, c_init = _bulk_state(layer_band_model(model, conditions, k), conditions, defects, rxns, T, init_mode,
+                                    fixed_el, layer_info.fixed_element_concs[:, k], layer_info.net_doping[k])
         layer_bulk.c[:, k] = c
         layer_bulk.EF[k] = EF
         if k == layer_info.reference:
             cbulk, E_ref, c_T_init = c, EF, c_init
     return (cbulk, E_ref, c_T_init, layer_bulk) if with_layers else (cbulk, E_ref, c_T_init)
+
+
+def _qe_concentrations(model, conditions, T, EF_local, Cfam, profile):
+    if profile is None:
+        return kinetic_qe_concentrations(model, conditions, T, EF_local, Cfam)
+    return profile_qe_concentrations(model, conditions, T, EF_local, Cfam)
 
 
 def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk=None, interface=None):
@@ -143,7 +151,8 @@ def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk=
         for f, members in enumerate(model.fam_members):
             Cfam[f, :] = user[members, :].sum(axis=0)
 
-    eps_kT = conditions.eps_r * conditions.eps0 * kT
+    profile = model.get('band_profile', None)
+    eps_kT = face_permittivity(model, conditions, J - 1) * conditions.eps0 * kT
     h = mesh.h
     volume = mesh.V
     e = conditions.q
@@ -158,7 +167,7 @@ def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk=
     step_max = np.inf
     for it in range(1, 401):
         EF_local = E_ref + kT * phi
-        c, dc = kinetic_qe_concentrations(model, conditions, T, EF_local, Cfam)
+        c, dc = _qe_concentrations(model, conditions, T, EF_local, Cfam, profile)
         rho = model.q @ c + fixed_charge
         drho = (model.q @ dc) * kT
         dphi = phi[1:] - phi[:-1]
@@ -191,7 +200,7 @@ def initial_profile(model, conditions, mesh, cbulk, E_ref, bcL, bcR, layer_bulk=
             break
     info = Struct(qe_iterations=it, qe_final_step=step_max)
     EF_local = E_ref + kT * phi
-    c = kinetic_qe_concentrations(model, conditions, T, EF_local, Cfam)[0]
+    c = _qe_concentrations(model, conditions, T, EF_local, Cfam, profile)[0]
     # a free surface Fermi level ('equilibrium'): the surface starts in the
     # initial bulk state (bcL.phi = 0 is then only the gauge of the solve)
     if not bcL.get('EF_free', False):

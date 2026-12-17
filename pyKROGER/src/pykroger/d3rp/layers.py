@@ -12,12 +12,17 @@ the back face x = L) of Structs or dicts with
 - ``fixed_element_concs`` (optional): totals of conditions.fixed_element_names
   in this layer (cm^-3, one per element; default conditions.fixed_element_concs).
   A total of 0 leaves the element out of the layer.
+- ``electron_affinity_eV``, ``band_gap_eV``, ``Nc_cm3``, ``Nv_cm3``, ``eps_r``
+  (optional): the layer's own bands and permittivity, a number or a
+  [front, back] pair for a graded layer (pykroger.d3rp.layer_bands).  A layer
+  that gives none of them has the material's own.
 
 The doping is a fixed, fully ionized background charge (no dopant species, no
 freeze-out); it enters Poisson's equation and the charge balance of each
 layer's bulk state (pykroger.d3rp.initial.initial_bulk).  The wafer thickness
-is the sum of the layer thicknesses.  Every layer has the same material
-(bands, defects, reactions); only the doping and the defect totals differ.
+is the sum of the layer thicknesses.  Every layer has the same defects and
+reactions; the doping, the defect totals and (with the optional band fields)
+the bands and permittivity differ.
 """
 
 import numpy as np

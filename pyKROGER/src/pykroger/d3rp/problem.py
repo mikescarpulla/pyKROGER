@@ -55,7 +55,7 @@ PROBLEM_FORMAT = 'KROGER D3RP problem 1'
 
 SECTIONS = Struct(
     material=['T_anneal', 'TRef', 'EgRef', 'EvRef', 'NcRef', 'NvRef', 'T_dep_bands_flag', 'Eg0', 'varshini_a',
-              'varshini_b', 'EcT_fraction', 'Boltz_or_FD_flag', 'FD_threshold_kT', 'FD_blend_kT', 'eps_r', 'vibent_T0',
+              'varshini_b', 'EcT_fraction', 'Boltz_or_FD_flag', 'FD_threshold_kT', 'FD_blend_kT', 'eps_r', 'electron_affinity_eV', 'vibent_T0',
               'vib_ent_flag', 'vibent_f_S', 'lattice_constants_A', 'lattice_angles_deg', 'num_sites',
               'site_exclusion_site_types', 'carrier_names', 'carrier_kind', 'carrier_q', 'carrier_band_ref',
               'carrier_dE', 'carrier_N_ratio', 'carrier_site_index', 'carrier_degen', 'carrier_mstar_th',
@@ -64,7 +64,8 @@ SECTIONS = Struct(
     kinetics=['kinetic_defect_list', 'mediated_diffusion_flag', 'mediated_diffusion_norm', 'diffusion_anisotropy_flag',
               'depth_direction', 'frozen_species_names', 'frozen_processes', 'trap_field_enhancement_reactions',
               'trap_field_enhancement_mass_electron', 'trap_field_enhancement_mass_hole',
-              'trap_poole_frenkel_reactions', 'trap_poole_frenkel_eps_r'],
+              'trap_poole_frenkel_reactions', 'trap_poole_frenkel_eps_r',
+              'heterojunction_thermionic_flag'],
     boundary_conditions=['EFs_ref', 'EFs_left_eV', 'EFs_right_eV', 'carrier_surface_velocity_left_cm_s',
                          'carrier_surface_velocity_right_cm_s', 'ambient_mu_function', 'ambient_left', 'ambient_right',
                          'mu_surface_extra', 'surface_exchange_flag', 'surface_velocity_cm_s', 'surface_growth_flag',

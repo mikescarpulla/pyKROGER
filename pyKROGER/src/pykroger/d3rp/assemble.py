@@ -69,6 +69,7 @@ from ..struct import Struct
 from .barrier import device_face_current, device_face_flux, frame_energies, frame_nodes, frame_positions_nm
 from .geometry import surface_concentrations
 from .interface_states import interface_terms, interfacial_surface_values
+from .layer_bands import face_permittivity, node_lnN, node_shift
 from .schottky_tunneling import floor_to_hold, tunneling_floor_eV, tunneling_source
 from .site_exclusion import site_exclusion_coupling, site_exclusion_excess
 from .thermionic_contact import image_force_factor
@@ -110,7 +111,7 @@ def tunneling_floor(y, model, conditions, mesh, barrier, metal_EF_eV, vR=0.0, he
     c = np.maximum(np.exp(Y[1:]) - conditions.solver.c_shift, 0)
     lnc = np.log(np.maximum(c, TINY))
     icar = np.asarray(model.icar)
-    delta_carriers = carrier_degeneracy(lnc[icar] - model.lnN[icar][:, None], model.car_is_band, model.car_degen,
+    delta_carriers = carrier_degeneracy(lnc[icar] - node_lnN(model, icar), model.car_is_band, model.car_degen,
                                         conditions)[0]
     kT = conditions.kB * conditions.T_anneal
     # the carriers are the first species, so delta_carriers is indexed by species too
@@ -169,7 +170,15 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     volume = mesh.V
     e = conditions.q
     kT = conditions.kB * conditions.T_anneal
-    eps_kT = conditions.eps_r * conditions.eps0 * kT
+    # position-dependent bands of a layered wafer (d3rp.layer_bands): the
+    # permittivity of every face and the shifts s of every species and node
+    band_shift = node_shift(model, kT)
+    if band_shift is None:
+        eps_kT = conditions.eps_r * conditions.eps0 * kT
+        eps_kT_first = eps_kT
+    else:
+        eps_kT = face_permittivity(model, conditions, J - 1) * conditions.eps0 * kT
+        eps_kT_first = eps_kT[0]
     q = model.q
     if EF_free:
         EFs_now = bcL.E_ref + kT * phi[0]
@@ -189,7 +198,7 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     # degeneracy corrections of the electronic carriers (derivatives w.r.t. ln c)
     delta = np.zeros((Ns, J))
     ddelta = np.zeros((Ns, J))
-    delta[icar], ddelta[icar] = carrier_degeneracy(lnc[icar] - model.lnN[icar][:, None], model.car_is_band,
+    delta[icar], ddelta[icar] = carrier_degeneracy(lnc[icar] - node_lnN(model, icar), model.car_is_band,
                                                    model.car_degen, conditions)
     # site exclusion: excess chemical potential of the species on limited
     # site types (d3rp.site_exclusion); its derivatives couple the species
@@ -202,6 +211,8 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     # transport (Scharfetter-Gummel)
     dphi = phi[1:] - phi[:-1]
     xarg = q[:, None] * dphi[None, :] + delta[:, 1:] - delta[:, :-1]
+    if band_shift is not None:
+        xarg = xarg + band_shift[:, 1:] - band_shift[:, :-1]
     Bp, dBp = kinetic_bernoulli(xarg)
     Bm, dBm = kinetic_bernoulli(-xarg)
     inv_h = 1 / h
@@ -218,6 +229,33 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     if saturation is not None:
         mobility_factor, dln_mobility_factor = face_mobility_factor(saturation, dphi, h, kT)
         Dh[saturation.species, :] = Dh[saturation.species, :] * mobility_factor
+    # thermionic emission of the band carriers across an abrupt heterojunction
+    # (conditions.heterojunction_thermionic_flag, d3rp.layer_bands): on the
+    # face across a layer interface the flux is v_R*[c_L*exp(-x) - c_R] when
+    # the right side is higher for the carrier and v_R*[c_L - c_R*exp(x)]
+    # otherwise (x: the driving force dW, v_R the Richardson velocity), which
+    # is zero at equal quasi-Fermi levels; written as Bp, Bm so that the
+    # Jacobian terms below are those of the Scharfetter-Gummel flux
+    if band_shift is not None and str(conditions.get('heterojunction_thermionic_flag', 'Off')) == 'On':
+        faces = model.band_profile.interface_faces
+        if faces.size:
+            carriers = model.icar[model.car_is_band]
+            lnN_nodes = node_lnN(model, carriers)
+            for m, i in enumerate(carriers):
+                x_face = xarg[i, faces]
+                right_higher = x_face + (lnN_nodes[m, faces + 1] - lnN_nodes[m, faces]) >= 0
+                exp_x = np.exp(np.minimum(x_face, 690.0))
+                exp_minus_x = np.exp(np.minimum(-x_face, 690.0))
+                velocity = model.vth[i] / np.sqrt(6 * np.pi)     # sqrt(kT/(2 pi m)) from sqrt(3 kT/m)
+                Dh[i, faces] = velocity
+                Bp[i, faces] = np.where(right_higher, exp_minus_x, 1.0)
+                dBp[i, faces] = np.where(right_higher, -exp_minus_x, 0.0)
+                Bm[i, faces] = np.where(right_higher, 1.0, exp_x)
+                dBm[i, faces] = np.where(right_higher, 0.0, -exp_x)
+            if saturation is not None:
+                on_carrier = np.isin(saturation.species, carriers)
+                dln_mobility_factor = np.array(dln_mobility_factor, dtype=float)
+                dln_mobility_factor[np.ix_(on_carrier, faces)] = 0.0
     cL = c[:, :-1]
     cR = c[:, 1:]
     Flux = Dh * (Bp * cL - Bm * cR)
@@ -226,6 +264,13 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     # reactions (mass action, shared with the 0D kinetic codes)
     rx = model.rx
     Ef, Eb, rate, Rp, gross, sR = kinetic_reaction_rates(rx, c, lnc, delta[icar])
+    if band_shift is not None:
+        # the backward (emission, generation) rates follow the local bands,
+        # ln E_b + sum_i S_ir*s_i, so that detailed balance holds at every node
+        Eb = Eb * np.exp(rx.S.T @ band_shift)
+        rate = Ef - Eb
+        Rp = rx.S @ rate
+        gross = rx.Sabs @ (Ef + Eb)
     # field dependence of chosen capture reactions: Hurkx (both directions
     # times 1 + Gamma(F) at the node) and Poole-Frenkel (the emission also
     # times exp(dE_PF/kT))
@@ -392,9 +437,12 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     if has_right:
         scale_species[robin_right & image_right, J - 1] += (velocity_right * dc_dw[:, J - 1])[robin_right & image_right]
     scale_species = 1 / scale_species
-    scale_poisson = 1 / (eps_kT * (np.append(inv_h, 0) + np.insert(inv_h, 0, 0)))
+    if band_shift is None:
+        scale_poisson = 1 / (eps_kT * (np.append(inv_h, 0) + np.insert(inv_h, 0, 0)))
+    else:
+        scale_poisson = 1 / (np.append(eps_kT * inv_h, 0) + np.insert(eps_kT * inv_h, 0, 0))
     if interfacial:
-        scale_poisson[0] = 1 / (eps_kT * inv_h[0] + interface.layer.K)
+        scale_poisson[0] = 1 / (eps_kT_first * inv_h[0] + interface.layer.K)
 
     # Dirichlet rows
     Fs[dirichlet_left, 0] = w[dirichlet_left, 0] - np.log(surface_c_left[dirichlet_left] + c0)
@@ -425,10 +473,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     scale_current = 1.0
     biased = floating and ('bias' in ts)
     if floating:
-        displacement = -eps_kT * (phi[1] - phi[0]) / h[0]
+        displacement = -eps_kT_first * (phi[1] - phi[0]) / h[0]
         K = e * np.sum(q * Flux[:, 0]) + (a0 * displacement + ts.HD) / dt
         scale_current = 1 / (e * np.sum(np.abs(q) * (Dh[:, 0] * (Bp[:, 0] * cL[:, 0] + Bm[:, 0] * cR[:, 0])))
-                             + a0 * eps_kT / (h[0] * dt) + TINY)
+                             + a0 * eps_kT_first / (h[0] * dt) + TINY)
         for term in tunneling_terms + trap_terms:
             # tunneled carriers crossing the first face (the frame face of the
             # first device face: 0 at the left contact, J - 2 at the right)
@@ -452,7 +500,7 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     aux.Rp = Rp
     aux.rho = rho
     aux.delta = delta
-    aux.D1 = -eps_kT * (phi[1] - phi[0]) / h[0]
+    aux.D1 = -eps_kT_first * (phi[1] - phi[0]) / h[0]
     aux.D_faces = -eps_kT * dphi / h   # displacement field eps*E at every face (C/cm^2)
     if interface is not None:
         aux.interface_n = states.n         # sheet densities of the interface states (cm^-2)
@@ -703,8 +751,8 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         species = np.arange(Ns)
         current_cols = [1 + species, 1 + species + nv, np.array([0]), np.array([nv])]
         current_values = [e * q * dF_uL[:, 0], e * q * dF_uR[:, 0],
-                          np.array([e * np.sum(q * dF_pL[:, 0]) + a0 * eps_kT / (h[0] * dt)]),
-                          np.array([e * np.sum(q * dF_pR[:, 0]) - a0 * eps_kT / (h[0] * dt)])]
+                          np.array([e * np.sum(q * dF_pL[:, 0]) + a0 * eps_kT_first / (h[0] * dt)]),
+                          np.array([e * np.sum(q * dF_pR[:, 0]) - a0 * eps_kT_first / (h[0] * dt)])]
         if has_mediated:
             current_cols.extend([1 + med.pm, 1 + med.pm + nv])
             current_values.extend([e * q[spk] * v_med_left[:, 0], e * q[spk] * v_med_right[:, 0]])

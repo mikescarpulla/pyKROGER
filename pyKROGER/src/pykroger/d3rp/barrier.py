@@ -43,6 +43,7 @@ import numpy as np
 
 from ..constants import ELEMENTARY_CHARGE_C, FREE_ELECTRON_RICHARDSON_A_CM2K2, VACUUM_PERMITTIVITY_F_M
 from ..struct import Struct
+from .layer_bands import node_carrier_energies, node_lnN
 
 SIDES = ('left', 'right')
 CARRIERS = ('electron', 'hole')
@@ -183,10 +184,12 @@ def frame_energies(barrier, model, phi, metal_EF_eV, kT, vR=0.0, lnc=None, delta
     sign = barrier.sign
     metal = metal_EF_eV if barrier.side == 'left' else metal_EF_eV + kT * vR
     order = frame_nodes(barrier, np.asarray(phi).size)
-    band = sign * (model.car_E[k] - metal - kT * phi)
+    # the carrier's level at every node (position-dependent bands, d3rp.layer_bands)
+    level = node_carrier_energies(model)[k]
+    band = sign * (level - metal - kT * phi)
     if lnc is None:
         return band[order], None
-    quasi_fermi = sign * (model.car_E[k] - kT * phi + model.car_sgn[k] * kT * (lnc[s] - model.lnN[s] + delta[s])
+    quasi_fermi = sign * (level - kT * phi + model.car_sgn[k] * kT * (lnc[s] - node_lnN(model, [s])[0] + delta[s])
                           - metal)
     return band[order], quasi_fermi[order]
 
