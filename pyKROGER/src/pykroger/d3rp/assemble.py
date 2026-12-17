@@ -57,6 +57,11 @@ derivatives through the field at the node.  Poole-Frenkel lowering
 (conditions.trap_poole_frenkel_reactions): the emission (backward) rate also
 times exp(dE/kT), dE = sqrt(q|F|/(pi eps0 eps_r)), and Gamma at the lowered
 depth when the reaction has both.
+Band-to-band tunneling (ts.band_to_band_tunneling,
+conditions.band_to_band_tunneling_*, d3rp.band_to_band_tunneling): the
+local Hurkx rate U = A|F|^sigma exp(-F0/|F|)(np - ni^2)/((n + ni)(p + ni))
+removes (or, negative, makes) band electron-hole pairs at each node, with
+the derivatives through n, p and the field at the node.
 """
 
 import numpy as np
@@ -66,6 +71,7 @@ from ..carriers import carrier_degeneracy
 from ..kinetics.network import kinetic_bernoulli, kinetic_reaction_jacobian, kinetic_reaction_rates
 from ..kinetics.precipitates import precips_rates_columns, precips_sink_strength_columns
 from ..struct import Struct
+from .band_to_band_tunneling import band_to_band_tunneling_rate
 from .barrier import device_face_current, device_face_flux, frame_energies, frame_nodes, frame_positions_nm
 from .geometry import surface_concentrations
 from .interface_states import interface_terms, interfacial_surface_values
@@ -271,6 +277,16 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         rate = Ef - Eb
         Rp = rx.S @ rate
         gross = rx.Sabs @ (Ef + Eb)
+    # band-to-band tunneling (ts.band_to_band_tunneling, d3rp.band_to_band_tunneling):
+    # net recombination U of the band electron and hole at each node, with ni^2
+    # from the rates of their band_to_band reaction
+    btbt = ts.get('band_to_band_tunneling', None)
+    if btbt is not None:
+        # ni^2 = E_b/k_f, k_f with its degeneracy correction
+        ln_kf = rx.lkf[btbt.reaction] - rx.Cb[btbt.reaction] @ delta[icar]
+        btbt_ni2 = Eb[btbt.reaction] * np.exp(-np.asarray(ln_kf).ravel())
+        (btbt_U, btbt_dn, btbt_dp, btbt_left, btbt_right, btbt_dleft,
+         btbt_dright) = band_to_band_tunneling_rate(btbt, phi, mesh.x, c, btbt_ni2, kT)
     # field dependence of chosen capture reactions: Hurkx (both directions
     # times 1 + Gamma(F) at the node) and Poole-Frenkel (the emission also
     # times exp(dE_PF/kT))
@@ -326,6 +342,9 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     flux_out = np.hstack([Flux, zero_column])
     flux_in = np.hstack([zero_column, Flux])
     Fs = (a0 * c + ts.H) * volume / dt + flux_out - flux_in - Rp * volume
+    if btbt is not None:
+        Fs[btbt.electron] += btbt_U * volume
+        Fs[btbt.hole] += btbt_U * volume
     # optical generation of electron-hole pairs (d3rp.light), per control volume
     generation = ts.get('generation', None)
     if generation is not None:
@@ -425,6 +444,9 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         scale_species += states.species_gross
     if generation is not None:
         scale_species[list(ts.generation_species)] += generation[None, :]
+    if btbt is not None:
+        scale_species[btbt.electron] += np.abs(btbt_U) * volume
+        scale_species[btbt.hole] += np.abs(btbt_U) * volume
     if defect_source is not None:
         scale_species += defect_source
     for term in tunneling_terms:
@@ -564,6 +586,17 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
             rows.append(species_rows.ravel())
             cols.append(np.broadcast_to((nv * neighbour)[None, :], (Ns, J)).ravel())
             values.append((-dRp * volume[None, :]).ravel())
+    if btbt is not None:
+        # band-to-band tunneling: d U/d w of the electron and hole at the node,
+        # d U/d phi at the two neighbours that set the field
+        for carrier in (btbt.electron, btbt.hole):
+            carrier_rows = 1 + carrier + offsets
+            for col, value in ((1 + btbt.electron + offsets, btbt_dn * dc_dw[btbt.electron]),
+                               (1 + btbt.hole + offsets, btbt_dp * dc_dw[btbt.hole]),
+                               (nv * btbt_left, btbt_dleft), (nv * btbt_right, btbt_dright)):
+                rows.append(carrier_rows)
+                cols.append(col)
+                values.append(value * volume)
     # transport: Flux[i, j] between nodes j and j+1
     ddelta_c = ddelta / np.maximum(c, TINY)
     dF_uL = (Dh * Bp - G * ddelta_c[:, :-1]) * dc_dw[:, :-1]

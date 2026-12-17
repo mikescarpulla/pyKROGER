@@ -21,6 +21,7 @@ Haynes-Shockley pulse                  drifting, spreading, decaying Gaussian   
 Abrupt p/n heterojunction              Anderson, depletion approximation          V_bi exact; split 2e-4 V
 Graded band gap                        Haynes-Shockley in the quasi-field         4e-3
 Auger and radiative decay              low- and high-injection closed form        2e-4 to 5e-4
+Band-to-band tunneling, reverse bias   depletion approximation, Hurkx local rate  1 % to 2.5 %
 =====================================  =========================================  ===================================
 
 Where the solver and the formula differ, it is for one of four reasons,

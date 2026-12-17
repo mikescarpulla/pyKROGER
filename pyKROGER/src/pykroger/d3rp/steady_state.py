@@ -48,6 +48,7 @@ from .assemble import assemble, node_matrix, tunneling_floor
 from .light import LightSource, pair_species
 from .transient import _index_sets, _lu, transient
 from .barrier import contact_metal_fermi_level, schottky_barriers
+from .band_to_band_tunneling import band_to_band_tunneling_setup
 from .trap_tunneling import field_enhancement_setup, trap_tunneling_setups
 
 STEADY_STATE_DEFAULTS = Struct(steady_state_newton_maxit=60, steady_state_tol=1e-10, steady_state_lambda0=0.02,
@@ -196,6 +197,7 @@ class _SteadyProblem:
         self.barriers = schottky_barriers(model, conditions) if self.tunneling_feedback else []
         self.trap_setups = trap_tunneling_setups(model, conditions, mesh) if floating else []
         self.field_enhancement = field_enhancement_setup(model, conditions)
+        self.band_to_band_tunneling = band_to_band_tunneling_setup(model, conditions)
         self.barrier_EF_eV = [contact_metal_fermi_level(b, bcL if b.side == 'left' else bcR, kT) for b in self.barriers]
         self.trap_EF_eV = [contact_metal_fermi_level(s.barrier, bcL if s.barrier.side == 'left' else bcR, kT)
                            for s in self.trap_setups]
@@ -234,6 +236,8 @@ class _SteadyProblem:
             ts.trap_tunneling = [Struct(setup=s, metal_EF_eV=EF) for s, EF in zip(self.trap_setups, self.trap_EF_eV)]
         if self.field_enhancement is not None:
             ts.field_enhancement = self.field_enhancement
+        if self.band_to_band_tunneling is not None:
+            ts.band_to_band_tunneling = self.band_to_band_tunneling
         if self.tunneling_feedback:
             ts.tunneling = [Struct(barrier=b, metal_EF_eV=EF, floor_eV=float(f))
                             for b, EF, f in zip(self.barriers, self.barrier_EF_eV, self.floor_eV)]

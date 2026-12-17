@@ -65,6 +65,7 @@ from .geometry import mesh_from_nodes, surface_concentrations
 from .defect_generation import defect_generation_setup, defect_generation_source, largest_factor_change
 from .light import pair_species
 from .barrier import contact_metal_fermi_level, schottky_barriers
+from .band_to_band_tunneling import band_to_band_tunneling_setup
 from .trap_tunneling import field_enhancement_setup, trap_tunneling_setups
 
 
@@ -357,6 +358,7 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
     trap_setups = trap_tunneling_setups(model, conditions, mesh) if floating else []
     trap_tunneling_on = len(trap_setups) > 0
     field_enhancement = field_enhancement_setup(model, conditions)
+    band_to_band_tunneling = band_to_band_tunneling_setup(model, conditions)
     step_trap_tunneling = []
     # currents: per accepted step at the outer faces; per face at the output times
     step_currents = []
@@ -482,6 +484,8 @@ def transient(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=0.0
                                  for setup in trap_setups]
         if field_enhancement is not None:
             ts.field_enhancement = field_enhancement
+        if band_to_band_tunneling is not None:
+            ts.band_to_band_tunneling = band_to_band_tunneling
         if tunneling_feedback:
             ts.tunneling = []
             for k_barrier, barrier in enumerate(barriers):
