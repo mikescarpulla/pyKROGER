@@ -53,7 +53,9 @@ def default_parameters():
         interstitial_site_density_cm3=5e22,
         thickness_um=10.0,
         left_EF_above_Ev_eV=1.0,
-        right_donor_concentration_cm3=0.9e16)
+        right_donor_concentration_cm3=0.9e16,
+        auger_Cn_cm6_s=0.0,           # Auger coefficients (cm^6/s); 0 = no Auger reactions
+        auger_Cp_cm6_s=0.0)
 
 
 def build_database(parameters, kB):
@@ -153,7 +155,9 @@ def setup(parameters=None):
     defects = set_prefactors(conditions, defects)
     generation = Struct(nu0_attempt=1e13, r_capture_cm=0.5e-7, coulomb_flag=1, complex_dissociation_flag='DetailedBalance',
                         frenkel_flag='On', B_rad=1e-10, relax_Ea=0.5, interband_k0=1e13, polaron_nu0=1e13,
-                        polaron_E_trap=[np.nan, np.nan], polaron_sigma=[np.nan, np.nan])
+                        polaron_E_trap=[np.nan, np.nan], polaron_sigma=[np.nan, np.nan],
+                        auger_Cn_cm6_s=parameters.get('auger_Cn_cm6_s', 0.0),
+                        auger_Cp_cm6_s=parameters.get('auger_Cp_cm6_s', 0.0))
     rxns = rxns_finalize(rxns_generate(defects, conditions, generation), defects, conditions, 'hypothetical_AB')
     set_right_donor_contact(conditions, defects, rxns, parameters.right_donor_concentration_cm3)
     return conditions, defects, rxns

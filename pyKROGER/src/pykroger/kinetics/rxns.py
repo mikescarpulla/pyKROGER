@@ -412,12 +412,14 @@ def rxns_generate(defects, conditions, gen):
     """The standard reaction network for every defect of the database (a reaction list).
 
     SRH capture/emission between adjacent chargestates for every band
-    carrier, band-to-band, interband, self-trapping and polaron
+    carrier, band-to-band, Auger (optional), interband, self-trapping and polaron
     recombination, relaxation of defects with defect_relax_parent, complex
     formation from defect_constituents, Frenkel pairs and Frenkel
     annihilation inside complexes.  gen: nu0_attempt, r_capture_cm,
     coulomb_flag, complex_dissociation_flag, frenkel_flag, B_rad,
     interband_k0, relax_Ea, polaron_nu0, polaron_E_trap (K), polaron_sigma (K),
+    optionally auger_Cn_cm6_s and auger_Cp_cm6_s (Auger coefficients, cm^6/s;
+    default 0, no Auger reactions),
     and optionally (all three or none) capture_sigma_attractive_cm2,
     capture_sigma_neutral_cm2, capture_sigma_repulsive_cm2: the SRH capture
     cross section of a band carrier by a center that attracts it, is neutral
@@ -470,6 +472,19 @@ def rxns_generate(defects, conditions, gen):
             for kh in bandH:
                 rxns_add(rl, [names[ke], names[kh]], [], 'arrhenius', {'k0': gen.B_rad},
                          f'band-to-band: {tag[ke]} + {tag[kh]} -> 0', 'band_to_band')
+    # Auger recombination (optional): e + e + h -> e at C_n and e + h + h -> h at
+    # C_p, so that with the detailed-balance back rates (impact ionization) the
+    # net rate is (C_n n + C_p p)(n p - n_i^2)
+    auger_n = float(gen.get('auger_Cn_cm6_s', 0.0) or 0.0)
+    auger_p = float(gen.get('auger_Cp_cm6_s', 0.0) or 0.0)
+    for ke in bandE:
+        for kh in bandH:
+            if auger_n > 0:
+                rxns_add(rl, [names[ke], names[ke], names[kh]], [names[ke]], 'arrhenius', {'k0': auger_n},
+                         f'Auger: {tag[ke]} + {tag[ke]} + {tag[kh]} -> {tag[ke]}', 'auger')
+            if auger_p > 0:
+                rxns_add(rl, [names[ke], names[kh], names[kh]], [names[kh]], 'arrhenius', {'k0': auger_p},
+                         f'Auger: {tag[ke]} + {tag[kh]} + {tag[kh]} -> {tag[kh]}', 'auger')
     for group in (bandE, bandH):
         for m in range(1, group.size):
             rxns_add(rl, [names[group[0]]], [names[group[m]]], 'arrhenius', {'k0': gen.interband_k0},

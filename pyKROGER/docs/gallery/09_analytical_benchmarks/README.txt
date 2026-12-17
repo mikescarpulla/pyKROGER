@@ -20,6 +20,7 @@ Frenkel-pair recombination             mean-field 4 pi r D, Waite               
 Haynes-Shockley pulse                  drifting, spreading, decaying Gaussian     1e-3 with the pulse resolved
 Abrupt p/n heterojunction              Anderson, depletion approximation          V_bi exact; split 2e-4 V
 Graded band gap                        Haynes-Shockley in the quasi-field         4e-3
+Auger and radiative decay              low- and high-injection closed form        2e-4 to 5e-4
 =====================================  =========================================  ===================================
 
 Where the solver and the formula differ, it is for one of four reasons,
