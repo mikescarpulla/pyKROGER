@@ -177,7 +177,7 @@ conditions.t_out = np.geomspace(1e-3, 1e3, 13) / (k * c0)
 print(f'k = {k:.3e} cm3/s, 1/(k c0) = {1 / (k * c0):.3g} s, r^2/D = {r_capture ** 2 / (2 * D_each):.2g} s')
 
 fig, (decay, error) = plt.subplots(1, 2, figsize=(10, 4.2))
-for rtol in (0.02, 2e-3, 2e-4):
+for rtol in (0.02, 1e-3, 2e-4):
     run = copy.deepcopy(conditions)
     run.solver.rtol = rtol
     result = quiet(D3RP1D_TD, run, defects, rxns, accept_warnings=True)
@@ -205,13 +205,14 @@ fig.tight_layout()
 # The Fick profile and its dose agree to 4e-4 and 8e-4 or better.
 #
 # The Frenkel decay follows the mean-field law as the time tolerance is
-# tightened: 10 % fast at the default rtol 0.02, 2.6 % at 2e-3 and 0.6 %
-# at 2e-4: the global error falls roughly as rtol\ :sup:`0.6`, close to
+# tightened: 10 % fast at rtol 0.02 (the default before December 2026),
+# 1.7 % at the default 1e-3 and 0.6 % at 2e-4: the global error falls
+# roughly as rtol\ :sup:`0.5` to rtol\ :sup:`0.6`, close to
 # the rtol\ :sup:`2/3` expected for second-order BDF steps with local
 # error control.  A bimolecular
 # decay followed over three decades is a hard test of the time stepping,
 # because each step's error carries into all later times; set
-# ``conditions.solver.rtol`` to 1e-3 or smaller when the kinetics are the
-# result.  The Waite curve shows what the transient term would add: at
+# ``conditions.solver.rtol`` to 2e-4 when the kinetics must be right to
+# better than 1 %.  The Waite curve shows what the transient term would add: at
 # most 0.7 % here, because :math:`r^2/D` (1e-5 s) is short next to
 # :math:`1/(kc_0)` (0.08 s).

@@ -38,12 +38,13 @@ each named on its page:
   large drift and diffusion fluxes), so currents below about 1e-10
   A cm\ :sup:`-2` are not resolved.
 * **Time-step error**: the transient keeps the local error of each step
-  under ``conditions.solver.rtol`` (default 0.02).  The global error of a
+  under ``conditions.solver.rtol`` (default 1e-3, 0.02 before December
+  2026).  The global error of a
   decay followed over many time constants falls only as rtol\ :sup:`0.5`
-  to rtol\ :sup:`0.6`, and reaches about 10 % at the default for both
-  the trap emission (at four time constants) and the bimolecular Frenkel
-  decay.  Use rtol 1e-3 or smaller for
-  quantitative kinetics, and keep ``solver.dt_max`` below a tenth of the
+  to rtol\ :sup:`0.6`: for both the trap emission (at four time
+  constants) and the bimolecular Frenkel decay it is about 10 % at rtol
+  0.02 and about 2 % at the default 1e-3.  Use rtol 2e-4 to get below
+  1 %, and keep ``solver.dt_max`` below a tenth of the
   width of any short pulse.
 * **Physics the code leaves out on purpose**: KROGER's diffusion-limited
   rate is the mean-field (steady) Smoluchowski rate, without Waite's

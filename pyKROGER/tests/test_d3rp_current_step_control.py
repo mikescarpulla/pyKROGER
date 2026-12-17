@@ -35,6 +35,9 @@ def _quiet(function, *args, **kwargs):
 @pytest.fixture(scope='module')
 def ab_start():
     conditions, defects, rxns = _quiet(hypothetical_ab.setup)
+    # the loose tolerance (the default before December 2026), where the end
+    # current is far off without the control; the KROGER numbers were made there
+    conditions.solver.rtol = 0.02
     start = _quiet(D3RP1D, conditions, defects, rxns, accept_warnings=True)
     return conditions, defects, rxns, start
 

@@ -49,6 +49,9 @@ def _cdte_precipitates(thickness_um, mesh_hmax_um, t_out):
     conditions.fixed_element_names = []
     conditions.fixed_element_concs = []
     set_solver_defaults(conditions)
+    # the KROGER numbers these tests compare with were made at rtol 0.02, the
+    # default before December 2026
+    conditions.solver.rtol = 0.02
     conditions.solver.verbose = 0
     conditions.thickness_um = thickness_um
     conditions.mesh_h0_nm = 1

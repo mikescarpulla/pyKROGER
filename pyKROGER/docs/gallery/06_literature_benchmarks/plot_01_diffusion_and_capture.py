@@ -131,13 +131,12 @@ print('Frodason et al. (2023), fitted: 28-32 Angstrom at 1050-1250 C')
 # What this shows
 # ---------------
 #
-# * The surface-source profile follows the erfc solution to 0.2 % where
-#   the concentration is above a tenth of the surface value, 0.5 % above a
-#   hundredth and 3 % above a thousandth (printed above).  The error in the
-#   far tail is the time integration, whose default relative tolerance is
-#   2 % (``conditions.solver.rtol = 0.02``): with ``rtol = 1e-4`` and
-#   ``atol_conc = 1e5`` the three numbers fall to 0.05 %, 0.2 % and 0.7 %
-#   at 1 s (and the run takes five times longer).
+# * The surface-source profile follows the erfc solution to 0.05 % where
+#   the concentration is above a tenth of the surface value, 0.13 % above a
+#   hundredth and 1.1 % above a thousandth at 1 s (printed above).  The
+#   error in the far tail is the time integration, whose relative tolerance
+#   is ``conditions.solver.rtol`` (default 1e-3); at the earlier default
+#   0.02 the three numbers were 0.2 %, 0.5 % and 3 %.
 # * KROGER's capture radius is exactly the Debye formula, 38 to 33
 #   Angstrom from 1050 to 1250 C, 15 to 20 % above the 28-32 Angstrom that
 #   Frodason et al. fitted to their Sn profiles, with nothing fitted.  The

@@ -88,14 +88,15 @@ final = quiet(D3RP1D_TD, final, defects, rxns, accept_warnings=True)
 # -------------------------------------------
 #
 # At a depth of 0.16 um, inside the depletion region at both biases, for
-# the default time tolerance (``solver.rtol`` 0.02) and a tight one.  The
+# the earlier default time tolerance (``solver.rtol`` 0.02), the default
+# 1e-3 and a tight 2e-4.  The
 # steady state at -3 V still holds a few traps filled; that remainder
 # :math:`n_{T\infty}` is subtracted, so the comparison is of
 # :math:`(n_T - n_{T\infty})/(n_{T0} - n_{T\infty})` with
 # :math:`e^{-e_n t}`.
 
 fig, (decay, error) = plt.subplots(1, 2, figsize=(10, 4.2))
-for rtol in (0.02, 2e-4):
+for rtol in (0.02, 1e-3, 2e-4):
     result = step(rtol)
     t = np.array(result.t)
     names = list(result.names)
@@ -123,14 +124,15 @@ fig.tight_layout()
 
 # %%
 # Over the first time constant the decay follows :math:`e^{-e_n t}` to
-# 1e-3 at the default tolerance and 1e-4 at rtol 2e-4, so the emission
+# 3e-4 at the default tolerance and 1e-4 at rtol 2e-4, so the emission
 # rate and its detailed balance with capture are right.  Later the
 # difference grows with the time-step error: the step size is chosen to
 # keep each step's error near rtol, and those errors add up over a long
-# decay, to 10 % at four time constants for the default and 1 % for the
-# tight tolerance (the global error falls roughly as rtol\ :sup:`0.5`).
-# For quantitative transients, set ``conditions.solver.rtol`` to 1e-3 or
-# smaller.
+# decay, at four time constants to 10 % for rtol 0.02 (the default before
+# December 2026), 2 % for the default 1e-3 and 1 % for 2e-4 (the global
+# error falls roughly as rtol\ :sup:`0.5`).  Set
+# ``conditions.solver.rtol`` to 2e-4 when a long transient must be right
+# to better than 1 %.
 #
 # At the edge of the depletion region, where the free electron density is
 # not negligible, recapture slows the decay to :math:`e_n + c_n n`, as in

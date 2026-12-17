@@ -58,6 +58,9 @@ def _ab(entries, two_layers=False):
     conditions, defects, rxns = _quiet(hypothetical_ab.setup)
     conditions.EFs_ref = ['Ec', 'bulk']
     conditions.EFs_left_eV = 1.0
+    # the KROGER numbers these tests compare with were made at rtol 0.02, the
+    # default before December 2026
+    conditions.solver.rtol = 0.02
     if two_layers:
         conditions.layers = [Struct(name='front', thickness_um=4.0, donor_density_cm3=0, acceptor_density_cm3=0),
                              Struct(name='back', thickness_um=6.0, donor_density_cm3=0, acceptor_density_cm3=0)]

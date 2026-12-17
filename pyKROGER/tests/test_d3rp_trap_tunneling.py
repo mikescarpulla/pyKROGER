@@ -42,6 +42,9 @@ def _ab(trap=True, enhance=True):
     conditions.schottky_ifl_eps_r = 10.0
     conditions.schottky_richardson_A_cm2K2 = 41.0
     conditions.mesh_h0_nm = 0.2
+    # the KROGER numbers these tests compare with were made at rtol 0.02, the
+    # default before December 2026
+    conditions.solver.rtol = 0.02
     names = list(rxns.rxn_names)
     if trap:
         conditions.schottky_trap_tunneling_reactions = [names[0], names[2]]

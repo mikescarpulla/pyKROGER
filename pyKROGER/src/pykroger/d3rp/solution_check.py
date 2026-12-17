@@ -61,7 +61,8 @@ tunneling: coupled vs post-processed
                        output times of low injection (backflow below 1% of
                        the forward part); relative difference
 contact conditions     Dirichlet species at their surface values and psi
-                       pinned at the faces (ln c and kBT units); with an
+                       pinned at the faces at the output times after the
+                       start (ln c and kBT units); with an
                        interfacial layer at the left contact psi_0 is free
                        and the surface values follow it; with dipole sheet
                        species (conditions.interfaces) psi_0 is the contact
@@ -409,6 +410,10 @@ def _check_contacts(result, model, conditions, bcL, bcR, tolerances):
     dipolar = (not interfacial) and dipole.size > 0 and bool(np.any(dipole != 0))
     vR = np.asarray(result.get('vR', np.zeros(len(result.prof))), dtype=float).ravel()
     for k, P, x in _profiles(result):
+        # the first profile is the state the run starts from (a start of
+        # another temperature keeps the contact values of its own run)
+        if k == 0:
+            continue
         c = np.asarray(P.C, dtype=float).T
         psi = np.asarray(P.psi, dtype=float).ravel()
         faces = [(bcL, 0, 0.0)]
