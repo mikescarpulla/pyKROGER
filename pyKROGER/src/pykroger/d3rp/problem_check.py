@@ -212,6 +212,12 @@ def _check_required(conditions, solver, report):
     elif np.size(conditions.T_anneal) != 1:
         errors.append('conditions.T_anneal of a run is one temperature (K); a temperature history goes in a stage of '
                       'a problem, as T_anneal with T_anneal_times_s (d3rp.temperature_ramp)')
+    from .self_heating import FIELDS as SELF_HEATING_FIELDS
+    given = [field for field in SELF_HEATING_FIELDS if _present(conditions, field)]
+    if given:
+        errors.append(f'{given[0]}: self-heating runs in a stage of a problem (run_problem, d3rp.self_heating), '
+                      'where the wafer temperature is updated between pieces of the run; a single run is at one '
+                      'temperature')
     if not _layers(conditions) and not _present(conditions, 'thickness_um'):
         errors.append('the wafer thickness is missing: set conditions.thickness_um (um) or give conditions.layers')
     for field, unit in (('mesh_h0_nm', 'nm'), ('mesh_ratio', ''), ('mesh_hmax_um', 'um')):
@@ -1391,6 +1397,8 @@ def check_stages(problem, conditions, defects, rxns, report=None):
             _check_stage_bias(run_conditions, stage_report)
             _check_stage_solver(problem.get('solver', 'D3RP1D_TD'), run_conditions, stage_report)
         T_previous = _check_stage_temperature(stage, conditions, k, T_previous, stage_report)
+        from .self_heating import self_heating_problems
+        stage_report.errors.extend(self_heating_problems(stage))
         for kind in found:
             for message in stage_report[kind]:
                 found[kind].setdefault(message, []).append(label)

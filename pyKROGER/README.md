@@ -191,7 +191,12 @@ Differences from MATLAB:
   `load_defects` also reads the KROGER Defect Database Template spreadsheet.
 * D3RP problems can be kept in one plain-text JSON file that both versions
   load and run (`pykroger.d3rp.problem`, e.g. `problems/ag_tid_sim`), with
-  layered wafers (`conditions.layers`: fixed doping per layer).
+  layered wafers (`conditions.layers`: fixed doping per layer).  A stage may
+  set its own temperature (`T_anneal`, or a table with `T_anneal_times_s`),
+  and with `self_heating_flag = 'On'` the wafer has one uniform temperature
+  from the heat balance with its heat sink, C dT/dt = A J V + P_other -
+  (T - T_sink)/R_th, updated between short pieces of the run
+  (`pykroger.d3rp.self_heating`; off by default).
 * Results are saved as pyKROGER JSON (or `.mat` with `pykroger.io.save_mat`).
 * The legacy global searches for fixed element totals ('particleswarm_*',
   'grid_fminsearch') use SciPy stand-ins; the default Newton solver is the

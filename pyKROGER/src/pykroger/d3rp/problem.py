@@ -47,8 +47,12 @@ from ..struct import Struct
 from .common import set_solver_defaults
 from .problem_check import check_files, check_stages, decide
 from .start_changes import change_start
+from .self_heating import FIELDS as SELF_HEATING_FIELDS
+from .self_heating import MAX_HALVINGS as MAX_SELF_HEATING_HALVINGS
+from .self_heating import REDO_FACTOR as SELF_HEATING_REDO_FACTOR
+from .self_heating import SelfHeating, electrical_power_W, self_heating_on
 from .temperature_ramp import FIELDS as TEMPERATURE_FIELDS
-from .temperature_ramp import has_temperature_ramp, temperature_pieces, window_stage
+from .temperature_ramp import has_temperature_ramp, stage_temperature_table, temperature_pieces, window_stage
 from .time_dependent import D3RP1D_TD
 
 PROBLEM_FORMAT = 'KROGER D3RP problem 1'
@@ -87,7 +91,9 @@ SECTIONS = Struct(
            'light_absorption_cm', 'light_side', 'light_reflectance', 'light_times_s', 'light_factors',
            'generation_function', 'expect_equilibrium', 'steady_state', 'interfaces', 'defect_generation',
            'defect_generation_dfactor_max', 'T_anneal', 'T_anneal_times_s', 'T_anneal_dT_max_K',
-           'temperature_times_s', 'temperature_K', 'temperature_dT_max_K'],
+           'temperature_times_s', 'temperature_K', 'temperature_dT_max_K', 'self_heating_flag',
+           'self_heating_thermal_resistance_K_W', 'self_heating_heat_capacity_J_K', 'self_heating_power_W',
+           'self_heating_power_times_s', 'self_heating_dT_max_K'],
     constants=['q', 'h', 'kB', 'mo', 'eps0'],
     index_fields=['carrier_site_index', 'site_exclusion_site_types', 'growth_element_sites'])
 
@@ -96,7 +102,7 @@ _TEXT_LIST_FIELDS = ('carrier_names', 'carrier_kind', 'carrier_band_ref', 'fixed
                      'frozen_species_names', 'schottky_trap_tunneling_reactions', 'trap_field_enhancement_reactions',
                      'trap_poole_frenkel_reactions', 'schottky_barriers')
 _INTEGER_SOLVER_FIELDS = ('bdf_order', 'newton_maxit', 'jac_reuse_maxit', 'newton_slow', 'verbose')
-_NOT_RUN_FIELDS = ('name', 'output_times_s', 'add_at_start') + TEMPERATURE_FIELDS
+_NOT_RUN_FIELDS = ('name', 'output_times_s', 'add_at_start') + TEMPERATURE_FIELDS + SELF_HEATING_FIELDS
 
 
 def _shift(value, shift):
@@ -264,6 +270,58 @@ def _fingerprint(conditions):
     return json.dumps(encode_json_value(conditions), sort_keys=True)
 
 
+def _run_self_heating(stage, conditions, name, stage_start, k, T_wafer, run_piece, keep):
+    """A stage with self-heating (d3rp.self_heating): adaptive pieces, each at
+    one temperature, with the wafer temperature from the heat balance between
+    them.  Returns the wafer temperature at the end of the stage."""
+    if has_temperature_ramp(stage):
+        table = stage_temperature_table(stage)
+        sink = (table.times, table.T)
+    else:
+        sink = (np.zeros(1), np.array([float(conditions.T_anneal)]))
+    heat = SelfHeating(stage, sink, T_wafer)
+    print(f'Self-heating: R_th {heat.R:g} K/W, C {heat.C:g} J/K, wafer from {heat.T:.2f} K, '
+          f'pieces of about {heat.dT_max:g} K')
+    j = 0
+    while not heat.done():
+        length = heat.next_length()
+        for halving in range(MAX_SELF_HEATING_HALVINGS + 1):
+            t_from, t_to = heat.t, min(heat.t + length, heat.duration)
+            if heat.duration - t_to < 1e-9 * heat.duration:
+                t_to = heat.duration
+            T_run = heat.piece_temperature(t_to - t_from)
+            piece = Struct(t_from=t_from, t_to=t_to, T_K=T_run)
+            piece_stage = window_stage(stage, piece, j == 0, f'{name} (T {T_run:.2f} K)')
+            for field in SELF_HEATING_FIELDS:
+                piece_stage.pop(field, None)
+            result, run_conditions = run_piece(piece_stage, T_run, t_from, f'_part{j + 1}', stage_start, k, name)
+            record = result.get('self_heating', None)
+            if record is not None:
+                # loaded (resume): its own record
+                break
+            power = electrical_power_W(result, run_conditions)
+            T_end, other, sink_T = heat.advance(t_to - t_from, power)
+            redo = abs(T_end - heat.T) > SELF_HEATING_REDO_FACTOR * heat.dT_max and halving < MAX_SELF_HEATING_HALVINGS
+            if not redo:
+                result.self_heating = Struct(t_from_s=t_from, t_to_s=t_to, T_run_K=T_run, T_start_K=heat.T,
+                                             T_end_K=T_end, electrical_power_W=power, other_power_W=other,
+                                             sink_T_K=sink_T)
+                keep(result, run_conditions, f'_part{j + 1}', k)
+                record = result.self_heating
+                break
+            print(f'  the wafer temperature changed by {T_end - heat.T:+.2f} K: the piece is run again at half the '
+                  'length')
+            heat.electrical_power = power
+            length = 0.5 * (t_to - t_from)
+        heat.T = float(record.T_end_K)
+        heat.electrical_power = float(record.electrical_power_W)
+        heat.last_length = float(record.t_to_s) - float(record.t_from_s)
+        heat.t = float(record.t_to_s)
+        j += 1
+    print(f'Self-heating: {j} pieces, wafer at {heat.T:.2f} K at the end of the stage')
+    return heat.T
+
+
 # solver names of a problem file: every stage is a D3RP1D_TD run; '1D.TR' and
 # '1D.TD' (pykroger.solvers) also have the checker confirm that each stage's
 # drive is constant or changes; 'D3RP1D_TD' is the name of earlier files
@@ -311,14 +369,67 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
     stages = problem.stages if isinstance(problem.stages, list) else [problem.stages]
     results = []
     all_conditions = []
-    start = None
+    state = Struct(start=None, T_previous=None, loading=bool(resume))
+
+    def run_piece(run_stage, T_K, t_from, suffix, stage_start, k, name):
+        """One D3RP1D_TD run of a stage (or of a piece of it): loaded from its
+        file when resuming, else run (and saved)."""
+        run_conditions = stage_conditions(conditions, run_stage)
+        if T_K is not None:
+            run_conditions.T_anneal = T_K
+            print(f'\n--- {run_stage.name}: from t = {stage_start + t_from:g} s ---')
+        path = f'{save_prefix}_stage{k + 1}{suffix}.json' if save_prefix else None
+        stage_name = run_stage.get('name') or name
+        loaded = _resumed(path, stage_name, run_conditions, run_stage) if state.loading else None
+        if loaded is not None:
+            print(f'Loaded {path} (resume)')
+            results.append(loaded)
+            all_conditions.append(run_conditions)
+            state.start = loaded
+            state.T_previous = run_conditions.T_anneal
+            return loaded, run_conditions
+        state.loading = False
+        begin = state.start
+        additions = run_stage.get('add_at_start')
+        if not _empty(additions):
+            if begin is None:
+                raise ValueError('run_problem: the first stage cannot add concentrations (it starts from the '
+                                 'initial state)')
+            begin = change_start(begin, additions, run_conditions, defects)
+        # a start at another temperature: the ohmic faces take the bulk
+        # Fermi level of this temperature
+        same_temperature = state.T_previous is None or run_conditions.T_anneal == state.T_previous
+        result = D3RP1D_TD(run_conditions, defects, rxns, begin, check_problem=False,
+                           keep_start_reference=same_temperature)
+        result.stage_start_s = stage_start + t_from
+        result.stage_name = stage_name
+        return result, run_conditions
+
+    def keep(result, run_conditions, path_suffix, k):
+        """Keep (and save) a run that was not loaded."""
+        if result is state.start:
+            return
+        results.append(result)
+        all_conditions.append(run_conditions)
+        if save_prefix:
+            path = f'{save_prefix}_stage{k + 1}{path_suffix}.json'
+            save_json(path, Struct(D3RP_sol=result, conditions=run_conditions, problem=problem),
+                      f'pyKROGER.D3RP1D-TD problem {problem.get("name", "")}, {result.stage_name}')
+            print(f'Saved {path}')
+        state.start = result
+        state.T_previous = run_conditions.T_anneal
+
     stage_start = 0.0
-    T_previous = None
-    loading = bool(resume)
+    T_wafer = None
     for k, stage in enumerate(stages):
         name = stage.get('name') or f'stage {k + 1}'
         duration = float(np.max(np.atleast_1d(stage.output_times_s)))
         print(f'\n=== Stage {k + 1} of {len(stages)}: {name} (from t = {stage_start:g} s, {duration:g} s long) ===')
+        if self_heating_on(stage):
+            T_wafer = _run_self_heating(stage, conditions, name, stage_start, k, T_wafer, run_piece, keep)
+            stage_start += duration
+            continue
+        T_wafer = None
         if has_temperature_ramp(stage):
             # d3rp.temperature_ramp: consecutive pieces, each at one temperature
             pieces = temperature_pieces(stage)
@@ -328,41 +439,7 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
         else:
             runs = [(stage, None, 0.0, '')]
         for run_stage, T_K, t_from, suffix in runs:
-            run_conditions = stage_conditions(conditions, run_stage)
-            if T_K is not None:
-                run_conditions.T_anneal = T_K
-                print(f'\n--- {run_stage.name}: from t = {stage_start + t_from:g} s ---')
-            path = f'{save_prefix}_stage{k + 1}{suffix}.json' if save_prefix else None
-            stage_name = run_stage.get('name') or name
-            loaded = _resumed(path, stage_name, run_conditions, run_stage) if loading else None
-            if loaded is not None:
-                print(f'Loaded {path} (resume)')
-                results.append(loaded)
-                all_conditions.append(run_conditions)
-                start = loaded
-                T_previous = run_conditions.T_anneal
-                continue
-            loading = False
-            additions = run_stage.get('add_at_start')
-            if not _empty(additions):
-                if start is None:
-                    raise ValueError('run_problem: the first stage cannot add concentrations (it starts from the '
-                                     'initial state)')
-                start = change_start(start, additions, run_conditions, defects)
-            # a start at another temperature: the ohmic faces take the bulk
-            # Fermi level of this temperature
-            same_temperature = T_previous is None or run_conditions.T_anneal == T_previous
-            result = D3RP1D_TD(run_conditions, defects, rxns, start, check_problem=False,
-                               keep_start_reference=same_temperature)
-            result.stage_start_s = stage_start + t_from
-            result.stage_name = stage_name
-            results.append(result)
-            all_conditions.append(run_conditions)
-            if save_prefix:
-                save_json(path, Struct(D3RP_sol=result, conditions=run_conditions, problem=problem),
-                          f'pyKROGER.D3RP1D-TD problem {problem.get("name", "")}, {result.stage_name}')
-                print(f'Saved {path}')
-            start = result
-            T_previous = run_conditions.T_anneal
+            result, run_conditions = run_piece(run_stage, T_K, t_from, suffix, stage_start, k, name)
+            keep(result, run_conditions, suffix, k)
         stage_start += duration
     return results, all_conditions, defects, rxns

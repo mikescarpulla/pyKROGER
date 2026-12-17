@@ -74,3 +74,56 @@ solver that fits; ``pykroger.solve(name, ...)`` checks that the conditions
 fit the name, then runs the engine, so its results are exactly those of the
 engine called directly.  TR and TD use the same engine: the name only tells
 the checker to confirm that the drive is constant.
+
+Problems in stages, their temperature, and self-heating
+--------------------------------------------------------
+
+A whole 1D problem can be kept in one plain-text JSON file that both
+versions load and run (``pykroger.d3rp.problem``; MATLAB
+``D3RP_problem_run.m``): the conditions sorted into sections, the database
+files, and stages run one after the other, each from the last profile of
+the one before.  A stage holds the drive of that part of the run (bias,
+light and defect generation tables, with times from the start of the
+stage) and its output times.
+
+A stage may set its own temperature: ``T_anneal`` (one value), or
+``T_anneal`` with ``T_anneal_times_s`` and ``T_anneal_dT_max_K`` (a table,
+piecewise linear).  ``run_problem`` then runs it as consecutive pieces,
+each a ``D3RP1D_TD`` run at one temperature, with the drive tables cut to
+each piece.
+
+With ``self_heating_flag = 'On'`` (off by default;
+``pykroger.d3rp.self_heating``) the wafer has one uniform temperature
+:math:`T_w` from the heat balance with its heat sink,
+
+.. math::
+
+    C \frac{dT_w}{dt} = A J V + P_\mathrm{other} - \frac{T_w - T_\mathrm{sink}}{R_\mathrm{th}},
+
+where :math:`T_\mathrm{sink}` is the stage's temperature and :math:`A J V`
+is the electrical power delivered to the device, all of it counted as heat
+(exact in a steady state; the charging energy of the device capacitance at
+a bias step is counted too, which moves a real wafer by microkelvins).
+
+.. code-block:: python
+
+    stage = Struct(name='forward', output_times_s=[1e-4, 1e-3],
+                   bias_times_s=[0.0, 1e-9, 1e-3], bias_voltages_V=[0.0, -0.5, -0.5],
+                   self_heating_flag='On',
+                   self_heating_thermal_resistance_K_W=100.0,   # R_th
+                   self_heating_heat_capacity_J_K=1e-6,         # C
+                   self_heating_power_W=0.0,                    # other heat (W), or a table
+                   self_heating_dT_max_K=1.0)                   # the default
+    results, run_conditions, defects, rxns = run_problem(problem, folder)
+    history = self_heating_history(results)   # T_w against time, power per piece
+
+The temperature is updated between pieces, outside the Newton iteration:
+each piece is long enough for :math:`T_w` to change by about
+``self_heating_dT_max_K``, runs at the mean of :math:`T_w` at its start and
+its predicted end, and the heat balance is then integrated exactly over
+it; a piece that changed :math:`T_w` by more than 1.5 times that is run
+again at half the length.  ``self_heating_power_W`` (with
+``self_heating_power_times_s`` for a table) adds other heat, such as an
+ion beam.  The next stage starts at the wafer temperature this one ended
+at when it has self-heating too.  See the gallery page "Self-heating of a
+forward-biased diode".
