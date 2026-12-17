@@ -47,4 +47,4 @@ The first example on this site, in MATLAB::
     semilogy(1000 ./ T, eq.defects)
 
 Every regression example in the KROGER repository (``examples/E01 ...``)
-has a Python twin with the same number in ``pyKROGER_v2.0/examples``.
+has a Python twin with the same number in ``pyKROGER/examples``.

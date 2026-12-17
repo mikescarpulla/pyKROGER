@@ -1,10 +1,10 @@
-# pyKROGER 2.0
+# pyKROGER
 
 Python version of **KROGER**, the defect-concentration program of Mike
 Scarpulla's group (University of Utah).  The MATLAB original is at
 [github.com/mikescarpulla/KROGER](https://github.com/mikescarpulla/KROGER).
 
-pyKROGER 2 is a port of the current MATLAB code: KROGER.EQ, KROGER.FQ, the
+pyKROGER is a port of the current MATLAB code: KROGER.EQ, KROGER.FQ, the
 loops and the material set-ups, the kinetic codes KROGER.DK and KROGER.SQ
 (reaction networks, precipitates), KROGER.D3RP1D (1D drift-diffusion-
 reaction-Poisson anneals) and the KROGER windows (see
@@ -16,7 +16,7 @@ The first Python port (v1) is kept in [`../pyKROGER_v1`](../pyKROGER_v1).
 
 ## Install
 
-From this folder (`pyKROGER_v2.0` of the repository):
+From this folder (`pyKROGER` of the repository):
 
 ```
 pip install -e .            # numpy, scipy, matplotlib
@@ -35,7 +35,7 @@ folder that git ignores:
 ```
 pyKROGER/                <- the repository
   G_thermo_local/        <- put G_O2_gv.py, G_Ga2O3_ls.py, ... here (ignored by git)
-  pyKROGER_v2.0/src/pykroger/...
+  pyKROGER/src/pykroger/...
 ```
 
 pyKROGER looks for them, in this order, in folders given with

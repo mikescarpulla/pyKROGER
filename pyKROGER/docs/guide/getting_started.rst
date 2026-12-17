@@ -4,7 +4,7 @@ Getting started
 Install
 -------
 
-The Python version: from the ``pyKROGER_v2.0`` folder of a clone of the
+The Python version: from the ``pyKROGER`` folder of a clone of the
 `pyKROGER repository <https://github.com/mikescarpulla/pyKROGER>`_::
 
     pip install -e .            # numpy, scipy, matplotlib
