@@ -474,7 +474,16 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     a0 = ts.a0
     dt = ts.dt
     F = (a0 * n + H) / dt - production
-    scale = 1 / (a0 * dn_dz / dt + gross + 1e-300)
+    # the steady residual (d3rp.steady_state) has no time term to scale a
+    # sheet species by: its row is scaled as if over steady_state_time_s, so
+    # a rate far below its density over that time (e.g. capture of the
+    # vanishing electrons at a reverse-biased contact) does not set the
+    # scale, and the same term damps its Newton step (below)
+    steady_time = ts.get('steady_scale_time_s', None)
+    steady_floor = np.zeros(n.size)
+    if steady_time is not None and faces is not None:
+        steady_floor[sheet] = dn_dz[sheet] / steady_time
+    scale = 1 / (a0 * dn_dz / dt + gross + steady_floor + 1e-300)
     out = Struct(n=n, F=F, scale=scale, carrier_loss=carrier_loss, charge=node_charge(interface, n, J),
                  rows=None, cols=None, values=None, species_gross=species_gross, crossing=crossing,
                  face_rate=face.rate if face is not None else np.zeros(0),
@@ -489,10 +498,12 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     if not need_jacobian:
         return out
 
-    # time derivative
+    # time derivative (in the steady residual, the sheet species' term over
+    # steady_state_time_s in the Jacobian alone: it damps the Newton step of
+    # a sheet species that no rate resolves and leaves the residual as it is)
     rows.append(col_z)
     cols.append(col_z)
-    values.append(a0 * dn_dz / dt)
+    values.append(a0 * dn_dz / dt + steady_floor)
     # carrier captures: dR/d(carrier w), dR/d(z of take), dR/d(z of give), dR/d(carrier w via c1)
     col_carrier = nv * j + 1 + s
     dR_dw = coefficient * take * dc_dw[s, j] + backward * ddelta[s, j] * dlnc_dw[s, j]

@@ -133,9 +133,8 @@ def test_thermionic_option_keeps_equilibrium_and_limits_a_spike(material):
 def test_interface_reactions_follow_the_band_profile(material):
     # interface states and interface reactions follow the bands of their node
     # (tests of d3rp.interface_files and test_d3rp_layer_boundary_interfaces);
-    # here they run on a band profile (as a transient: the steady state of
-    # this junction with interface reactions is slow to reach by
-    # pseudo-transient time integration, as without a band profile)
+    # here they run on a band profile to a steady state, which Newton solves
+    # directly (the total of the site held)
     _parameters, _base, _defects, rxns = material
     entry = dict(name='donor interface', location='left', reservoir='metal',
                  sites=[dict(name='D_site', density_cm2=1e12)],
@@ -143,9 +142,9 @@ def test_interface_reactions_follow_the_band_profile(material):
                                 dict(name='D^{0}', charge=0, site='D_site', standard_energy_eV=1.5)],
                  reactions=[dict(name='e capture', reactant_names=['D^{+1}@sheet', 'e^{-}@face'],
                                  product_names=['D^{0}@sheet'], rate_type='SRH', k0=1e-15)])
-    result = _junction(material, dict(band_gap_eV=2.2), accept_warnings=True, interfaces=[entry],
-                       steady_state=False)
+    result = _junction(material, dict(band_gap_eV=2.2), accept_warnings=True, interfaces=[entry])
     assert np.all(np.isfinite(result.prof[-1].psi))
+    assert result.steady_state.method == 'Newton'
 
 
 def test_affinity_needs_the_material_affinity(material):

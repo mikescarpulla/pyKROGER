@@ -139,8 +139,10 @@ values.  The solver tries, in order:
    1e12 s, then a Newton polish.
 
 ``result.steady_state`` says which one worked (``solver.steady_state_method``
-forces one).  Electronic interface states are unknowns of the steady
-equations, so Newton solves them directly.
+forces one).  Electronic interface states and the sheet species of
+interface reactions are unknowns of the steady equations, with the totals
+they conserve held (each energy bin of states, the occupants of each site),
+so Newton solves them directly.
 
 Stages, temperature changes and self-heating
 --------------------------------------------

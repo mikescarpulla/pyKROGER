@@ -147,7 +147,12 @@ on a plane.
   what does not.  Back rates follow from the standard energies by detailed
   balance unless a reaction is marked ``irreversible``.  On a boundary
   between layers the bulk species of each side are named separately (next
-  section).
+  section).  In a steady-state run the sheet densities are unknowns of the
+  steady equations: each total that the reactions conserve, such as the
+  occupants of a site, is held at its start value, so Newton solves them
+  directly (tests/test_d3rp_steady_interface_states.py).  A reaction that
+  moves a bulk species held by a conservation law of the bulk falls back to
+  pseudo-transient time integration.
 
 Sheet species and reactions at a layer boundary
 -----------------------------------------------
