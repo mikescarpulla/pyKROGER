@@ -26,11 +26,15 @@ conditions.interfaces is a list of entries:
     dipole_separation_nm,   a dipole sheet species: charge separation d (nm)
     dipole_charge_e,        and the charge q (e, default 1) of its two ends,
     dipole_eps_r            and the relative permittivity across it (default
-                            conditions.eps_r); left contact only.  The
-                            potential at the contact steps by
-                            sum q e n d / (eps0 eps_r); d > 0 (positive end
-                            toward the semiconductor) lowers the electron
-                            barrier by that step
+                            conditions.eps_r), at either face.  The
+                            potential steps across the face by
+                            sum q e n d / (eps0 eps_r), higher on the side
+                            of the positive ends; d > 0 puts the positive
+                            ends toward +x (into the semiconductor at the
+                            left contact, toward the metal or ambient at the
+                            right face).  So d > 0 lowers the electron
+                            barrier at the left contact and raises it at the
+                            right face
   reactions                 interface reactions, list of entries in the rxns
                             format with a place tag on each name:
     name                    label
@@ -292,8 +296,6 @@ def build_faces(conditions, model, mesh, bcL, bcR, element_names, first_unknown,
             s_initial.append(_number(sp, 'initial_cm2', 0.0))
             s_entry.append(k)
             d_nm = _number(sp, 'dipole_separation_nm', 0.0)
-            if d_nm != 0 and location != LEFT:
-                raise ValueError(f'conditions.interfaces {label}: dipole sheet species are built at the left contact only')
             eps_r = _number(sp, 'dipole_eps_r', conditions.eps_r)
             charge_e = _number(sp, 'dipole_charge_e', 1.0)
             # step of psi/kBT per unit sheet density: q e d / (eps0 eps_r kBT)
@@ -426,17 +428,28 @@ def build_faces(conditions, model, mesh, bcL, bcR, element_names, first_unknown,
     faces.t_eta0 = np.array(t_eta0, dtype=float)
     faces.t_charge = np.array(t_charge, dtype=float)
     faces.t_names = t_global_name
-    faces.has_dipole = bool(np.any(faces.s_dipole != 0))
+    # the dipoles of each face: the step of psi/kBT across the left contact
+    # (semiconductor minus metal) and across the right face (outside minus
+    # semiconductor) per unit sheet density
+    faces.s_dipole_left = np.where(faces.s_node == 0, faces.s_dipole, 0.0)
+    faces.s_dipole_right = np.where(faces.s_node == 0, 0.0, faces.s_dipole)
+    faces.has_dipole = bool(np.any(faces.s_dipole_left != 0))
+    faces.has_dipole_right = bool(np.any(faces.s_dipole_right != 0))
     faces.has_metal_carriers = bool(np.any(faces.t_kind == METAL_CARRIER))
     return faces
 
 
-def dipole_step(faces, n_sheet, dn_dz_sheet):
-    """Potential step at the left contact (units of kBT/q) of the dipole sheet
-    species and its derivatives with respect to their unknowns z."""
-    if faces is None or not faces.has_dipole:
-        return 0.0, np.zeros(0 if faces is None else faces.n_sheet)
-    return float(faces.s_dipole @ n_sheet), faces.s_dipole * dn_dz_sheet
+def dipole_step(faces, n_sheet, dn_dz_sheet, side=LEFT):
+    """Potential step (units of kBT/q) of the dipole sheet species across the
+    left contact (psi of the semiconductor minus that of the metal) or across
+    the right face (side 'right': psi outside minus psi of the semiconductor),
+    and its derivatives with respect to their unknowns z."""
+    if faces is None:
+        return 0.0, np.zeros(0)
+    s = faces.s_dipole_left if side == LEFT else faces.s_dipole_right
+    if not np.any(s != 0):
+        return 0.0, np.zeros(faces.n_sheet)
+    return float(s @ n_sheet), s * dn_dz_sheet
 
 
 def face_terms(faces, n_sheet, dn_dz_sheet, phi, c, dc_dw, lnc, dlnc_dw, delta, ddelta, kT, Ns, J, nv,

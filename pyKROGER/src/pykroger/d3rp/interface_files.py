@@ -26,7 +26,8 @@ own.  Its fields:
                                positive charge toward the back side
     charge_e                   charge of each end (e, default 1)
     eps_r                      relative permittivity across the dipole
-                               (default that of the back side)
+                               (default that of the back side; at a
+                               contact, that of the semiconductor)
   states                       electronic states of the interface: entries
                                of conditions.interface_defects
                                (pykroger.d3rp.interface_states) without
@@ -100,8 +101,10 @@ pykroger.d3rp.material_conditions, then for each placed interface
                   conditions.interfaces entry at 'left' (a fixed dipole is a
                   dipole sheet species with no reactions, all of its sites
                   filled)
-  back face       its sheet species and reactions as a conditions.interfaces
-                  entry at 'right' (states and dipoles there are not built)
+  back face       the same at 'right': its states as
+                  conditions.interface_defects at 'right', and its sheet
+                  species, reactions and fixed dipoles as one
+                  conditions.interfaces entry at 'right'
   either contact  its transport: 'thermionic' turns
                   conditions.schottky_thermionic_emission_contact on at that
                   contact (a [left, right] pair) and sets the shared
@@ -529,8 +532,6 @@ def interface_conditions(conditions, materials, interfaces):
         for m, state in enumerate(states):
             if _get(state, 'location') is not None:
                 raise ValueError(f'{label}: states[{m}] gives a location; the placement says where it is')
-        if b == count and (states or dipoles):
-            raise ValueError(f'{label}: interface states and dipoles at the back face are not built')
         if 0 < b < count and any(_get(interface, field) is not None
                                  for field in ('sites', 'sheet_species', 'reactions')):
             raise ValueError(f'{label}: sheet species and reactions between two layers are not built (they are '
@@ -555,7 +556,7 @@ def interface_conditions(conditions, materials, interfaces):
                 if _get(dipole, 'eps_r') is not None:
                     species.dipole_eps_r = float(_get(dipole, 'eps_r'))
                 else:
-                    species.dipole_eps_r = _layer_eps_r(out, 0)
+                    species.dipole_eps_r = _layer_eps_r(out, 0 if b == 0 else count - 1)
                 sheet.append(species)
             if sheet or sites or reaction_parts.get('reactions') is not None:
                 entry = Struct(name=placed.interface, location=location, from_interface=placed.interface)

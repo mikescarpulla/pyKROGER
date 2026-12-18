@@ -408,6 +408,10 @@ def _check_contacts(result, model, conditions, bcL, bcR, tolerances):
     # steps by their potential and the surface densities follow psi
     dipole = np.asarray(states.get('dipole_step_V', []), dtype=float).ravel() if states is not None else np.zeros(0)
     dipolar = (not interfacial) and dipole.size > 0 and bool(np.any(dipole != 0))
+    # dipole sheet species at the right face: psi there steps below the
+    # contact value by their potential, and the surface densities follow it
+    dipole_right = (np.asarray(states.get('dipole_step_right_V', []), dtype=float).ravel() if states is not None
+                    else np.zeros(0))
     vR = np.asarray(result.get('vR', np.zeros(len(result.prof))), dtype=float).ravel()
     for k, P, x in _profiles(result):
         # the first profile is the state the run starts from (a start of
@@ -418,12 +422,15 @@ def _check_contacts(result, model, conditions, bcL, bcR, tolerances):
         psi = np.asarray(P.psi, dtype=float).ravel()
         faces = [(bcL, 0, 0.0)]
         if not symmetric:
-            faces.append((bcR, -1, vR[k] / kT))
+            step_right = dipole_right[k] / kT if k < dipole_right.size else 0.0
+            faces.append((bcR, -1, vR[k] / kT + step_right))
         for bc, node, offset in faces:
             dirichlet = np.asarray(bc.type) == 1
             surface = np.asarray(bc.c, dtype=float)
             if (interfacial or dipolar) and node == 0:
                 surface = surface * np.exp(-np.asarray(model.q, dtype=float) * (psi[0] / kT - bc.phi))
+            if node == -1 and step_right != 0:
+                surface = surface * np.exp(np.asarray(model.q, dtype=float) * step_right)
             if np.any(dirichlet):
                 difference = np.log(c[dirichlet, node] + c_shift) - np.log(surface[dirichlet] + c_shift)
                 worst = max(worst, float(np.max(np.abs(difference))))

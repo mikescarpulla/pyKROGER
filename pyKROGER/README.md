@@ -152,7 +152,7 @@ tunneling current through the Schottky barrier fed back into the solver
 while it is still good (`conditions.solver.tunneling_floor_hold`, for runs at a
 tight `rtol` whose steps the floor's small jumps would otherwise keep small),
 the total current in the step control
-(`conditions.solver.current_step_control`) and defect states on the left
+(`conditions.solver.current_step_control`) and defect states on either
 contact or on layer boundaries (`conditions.interface_defects`, plots in
 `pykroger.d3rp.plots.plot_interface_states`), chemical species on a face made
 and removed by interface reactions with the bulk, the band carriers and the
@@ -221,7 +221,7 @@ Differences from MATLAB:
   "KROGER interface 1") describe one specific interface: the materials on
   either side (checked against the layers before a run), orientation and
   termination, fixed dipoles (number per area and length as separate
-  inputs), electronic states, sheet species and reactions at a contact, and
+  inputs), electronic states, sheet species and reactions at either contact, and
   the transport across a layer boundary (thermionic emission by default) or
   into the metal at a contact (thermionic emission, equilibrium or a
   surface velocity).

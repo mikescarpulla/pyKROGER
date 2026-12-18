@@ -429,6 +429,16 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         states = interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, model, conditions, ts,
                                  need_jacobian)
         Fs += states.carrier_loss
+    # dipole sheet species at the right face (d3rp.interface_reactions): psi
+    # there steps below the contact value by their step, and the surface
+    # densities of the right face follow it (non-degenerate: c_s = c_R e^{q step})
+    dipolar_right = (interface is not None and interface.get('faces', None) is not None
+                     and bool(interface.faces.get('has_dipole_right', False)))
+    if dipolar_right:
+        surface_c_right = bcR.c * np.exp(np.asarray(q, dtype=float) * states.dipole_step_right)
+        dc_surface_right_dstep = np.asarray(q, dtype=float) * surface_c_right
+    elif not mesh.symmetric:
+        surface_c_right = bcR.c
     aux = Struct()
     # balance residual at the surface nodes before the boundary conditions =
     # particle flux entering the crystal through that surface
@@ -450,7 +460,7 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         robin_right = bcR.type == 2
         velocity_right, dln_velocity_right_inner, dln_velocity_right_surface, image_right = _robin_velocity(
             bcR, phi[J - 1], phi[J - 2], h[J - 2], kT)
-        robin_flux_right = velocity_right * (c[:, J - 1] - bcR.c)
+        robin_flux_right = velocity_right * (c[:, J - 1] - surface_c_right)
         Fs[robin_right, J - 1] += robin_flux_right[robin_right]
         dirichlet_right = bcR.type == 1
     else:
@@ -514,9 +524,9 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         scale_poisson[0] = 1
     vR = y[-1] if floating else 0.0
     if has_right:
-        Fs[dirichlet_right, J - 1] = w[dirichlet_right, J - 1] - np.log(bcR.c[dirichlet_right] + c0)
+        Fs[dirichlet_right, J - 1] = w[dirichlet_right, J - 1] - np.log(surface_c_right[dirichlet_right] + c0)
         scale_species[dirichlet_right, J - 1] = 1
-        Fp[J - 1] = phi[J - 1] - bcR.phi + vR
+        Fp[J - 1] = phi[J - 1] - bcR.phi + vR + (states.dipole_step_right if dipolar_right else 0.0)
         scale_poisson[J - 1] = 1
     if database is not None:
         # a species is held at c = 0 where its layer's database does not have it
@@ -707,6 +717,13 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
             rows.append(1 + image_index + nv * (J - 1))
             cols.append(np.full(image_index.size, col))
             values.append(robin_flux_right[image_index] * dln_velocity[image_index])
+        if dipolar_right:
+            # the surface densities follow the dipole step
+            for k_sheet, column in enumerate(states.dipole_columns):
+                rows.append(1 + robin_index + nv * (J - 1))
+                cols.append(np.full(robin_index.size, column))
+                values.append(-velocity_right[robin_index] * dc_surface_right_dstep[robin_index]
+                              * states.dipole_right_values[k_sheet])
     # Poisson rows
     poisson_diagonal = np.zeros(J)
     poisson_diagonal[:-1] += eps_kT / h
@@ -882,6 +899,17 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         row_index = np.concatenate([row_index, np.zeros(states.dipole_columns.size, dtype=np.int64)])
         column_index = np.concatenate([column_index, states.dipole_columns])
         entry_values = np.concatenate([entry_values, -dipole_factor * states.dipole_values])
+    if dipolar_right:
+        # the right contact potential and the Dirichlet densities there step
+        # with the dipole densities
+        right_species = np.flatnonzero(dirichlet_right if database is None
+                                       else dirichlet_right & ~database.species_absent[:, J - 1])
+        dln_surface = dc_surface_right_dstep / (surface_c_right + c0)
+        for k_sheet, column in enumerate(states.dipole_columns):
+            row_index = np.concatenate([row_index, [nv * (J - 1)], 1 + right_species + nv * (J - 1)])
+            column_index = np.concatenate([column_index, np.full(1 + right_species.size, column, dtype=np.int64)])
+            entry_values = np.concatenate([entry_values, [states.dipole_right_values[k_sheet]],
+                                           -dln_surface[right_species] * states.dipole_right_values[k_sheet]])
     if EF_free or interfacial or dipolar:
         # the Dirichlet values depend on the surface Fermi level (phi_0)
         surface_species = np.flatnonzero(dirichlet_left if database is None

@@ -66,16 +66,17 @@ is not one positive number is an error, and a reaction whose empty trap does
 not attract the carrier (charge <= 0 for an electron, >= 0 for a hole) is a
 warning.
 Interface defects (conditions.interface_defects, d3rp.interface_states): an
-entry with a location other than 'left' or a layer boundary 1..n-1, a kind
+entry with a location other than 'left', 'right' or a layer boundary 1..n-1, a kind
 other than amphoteric, donor or acceptor, not exactly one of
 sheet_density_cm2 and density_per_eV_cm2 (non-negative; per eV needs a
 positive width), a donor or acceptor entry without center_below_Ec_eV, an
 amphoteric entry at a layer boundary without neutral_level_below_Ec_eV (or at
-the left contact without one and without a Schottky barrier), a negative width,
+a face without one and without a Schottky barrier there), a negative width,
 bins that are not a positive whole number, levels outside the gap, capture
 carriers that are not carriers or whose values are not one non-negative cross
 section (band carriers) or coefficient (localized carriers) each, a metal
-exchange rate or an interfacial layer away from the left contact, an
+exchange rate away from a contact, an interfacial layer away from the left
+contact, an
 interfacial layer without a positive thickness and permittivity or without a
 Schottky barrier at the left contact, differing interfacial layers, a run other
 than D3RP1D_TD, surface growth or a free surface Fermi level is an error; a
@@ -627,6 +628,8 @@ def _check_interface_defects(conditions, solver, report):
     num_layers = len(_layers(conditions))
     schottky_left = _reference(conditions, 'left') == 'Ec' and _present(conditions, 'EFs_left_eV')
     barrier = float(_values(conditions.EFs_left_eV)[0]) if schottky_left else np.nan
+    schottky_right = _reference(conditions, 'right') == 'Ec' and _present(conditions, 'EFs_right_eV')
+    barrier_right = float(_values(conditions.EFs_right_eV)[0]) if schottky_right else np.nan
     gap = _band_gap_eV(conditions)
     names = _carrier_names(conditions)
     kinds = conditions.get('carrier_kind', None)
@@ -641,12 +644,14 @@ def _check_interface_defects(conditions, solver, report):
                                        f"fields are {', '.join(INTERFACE_FIELDS)}")
         location = _entry_value(entry, 'location')
         at_left = isinstance(location, str) and location.strip().lower() == 'left'
-        if not at_left:
+        at_right = isinstance(location, str) and location.strip().lower() == 'right'
+        if not (at_left or at_right):
             boundary = _entry_number(entry, 'location')
             if not (np.isfinite(boundary) and boundary == round(boundary) and 1 <= boundary <= num_layers - 1):
                 where = (f'1 to {num_layers - 1} for these layers' if num_layers >= 2
                          else 'these conditions have one layer, so no boundary')
-                errors.append(f"{label}.location must be 'left' (the left contact) or a layer boundary k (between "
+                errors.append(f"{label}.location must be 'left' (the left contact), 'right' (the back face) or a layer "
+                              f"boundary k (between "
                               f'layers k and k+1; {where})')
         kind = str(_entry_value(entry, 'kind') or 'amphoteric').strip().lower()
         if kind not in INTERFACE_KINDS:
@@ -664,9 +669,11 @@ def _check_interface_defects(conditions, solver, report):
             if not np.isfinite(neutral):
                 if at_left and schottky_left:
                     neutral = barrier
+                elif at_right and schottky_right:
+                    neutral = barrier_right
                 else:
                     errors.append(f'{label} (amphoteric) needs neutral_level_below_Ec_eV (eV below Ec); only at a '
-                                  'Schottky left contact does it default to the barrier')
+                                  'Schottky contact does it default to the barrier')
                     continue
             center = neutral + U / 2
             default_width = 2 * max(min(center - U, gap - center), 0.0) if np.isfinite(gap) else 0.0
@@ -717,8 +724,8 @@ def _check_interface_defects(conditions, solver, report):
                                   'capture_coefficient_cm3_s instead of a cross section')
         metal = _entry_number(entry, 'metal_exchange_rate_s')
         if _entry_value(entry, 'metal_exchange_rate_s') is not None:
-            if not at_left:
-                errors.append(f'{label}.metal_exchange_rate_s is for states at the left contact only')
+            if not (at_left or at_right):
+                errors.append(f"{label}.metal_exchange_rate_s is for states at a contact ('left' or 'right') only")
             elif not (metal >= 0):
                 errors.append(f'{label}.metal_exchange_rate_s must be zero or positive (s^-1)')
         thickness = _entry_value(entry, 'interfacial_layer_nm')
@@ -1196,9 +1203,6 @@ def _check_interfaces(conditions, defects, solver, report):
                         elements[element_names.index(element)] = float(count)
             d_nm = _entry_number(sp, 'dipole_separation_nm')
             if np.isfinite(d_nm) and d_nm != 0:
-                if location != 'left':
-                    errors.append(f'{label} sheet species {name}: dipole sheet species are built at the left contact '
-                                  f'only')
                 eps = _entry_number(sp, 'dipole_eps_r')
                 if np.isfinite(eps) and not eps > 0:
                     errors.append(f'{label} sheet species {name}: dipole_eps_r must be positive')

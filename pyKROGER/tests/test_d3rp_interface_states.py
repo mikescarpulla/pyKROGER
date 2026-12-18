@@ -235,7 +235,7 @@ def test_jacobian_matches_finite_differences(layer, metal):
 
 
 @pytest.mark.parametrize('change, text', [
-    (lambda e: e.update(location='right'), "must be 'left' (the left contact) or a layer boundary"),
+    (lambda e: e.update(location='middle'), "must be 'left' (the left contact), 'right' (the back face) or a layer"),
     (lambda e: e.update(kind='trap'), 'kind must be one of'),
     (lambda e: e.update(sheet_density_cm2=1e11), 'needs exactly one of sheet_density_cm2'),
     (lambda e: e.update(width_eV=3.0), 'outside the gap'),
@@ -275,7 +275,7 @@ def test_checker_contact_and_run_rules():
                        Struct(name='back', thickness_um=6.0, donor_density_cm3=0, acceptor_density_cm3=0)]
     boundary.interface_defects[0].metal_exchange_rate_s = 1.0
     report = check_conditions(boundary, defects, rxns, 'D3RP1D_TD')
-    assert any('metal_exchange_rate_s is for states at the left contact only' in m for m in report.errors)
+    assert any('metal_exchange_rate_s is for states at a contact' in m for m in report.errors)
     unknown = copy.deepcopy(conditions)
     unknown.interface_defects[0].capture_velocity = 1.0
     report = check_conditions(unknown, defects, rxns, 'D3RP1D_TD')

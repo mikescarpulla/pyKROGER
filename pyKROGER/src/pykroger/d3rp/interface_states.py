@@ -1,12 +1,13 @@
-"""Electronic states on the left contact and on layer interfaces (sheet densities).
+"""Electronic states on the faces and on layer interfaces (sheet densities).
 
 MATLAB: D3RP/D3RP_interface_states.m.
 
 Inputs: conditions.interface_defects, a list of entries (off when absent or
 empty).  Each entry:
   name                        label of the states (text)
-  location                    'left' (the left contact) or k, the boundary
-                              between layer k and layer k+1 (conditions.layers)
+  location                    'left' (the left contact), 'right' (the back
+                              face) or k, the boundary between layer k and
+                              layer k+1 (conditions.layers)
   kind                        'amphoteric' (charge states +, 0, -; levels
                               E(+/0) and E(0/-) = E(+/0) + U), 'donor' (+, 0)
                               or 'acceptor' (0, -)
@@ -16,7 +17,7 @@ empty).  Each entry:
                               are neutral overall (eV below Ec); default at
                               the left contact its barrier, so that at
                               equilibrium they are neutral and pin E_F at the
-                              barrier in use
+                              barrier in use (at the back face, its barrier)
   center_below_Ec_eV          donor or acceptor: centre of the levels (eV below Ec)
   U_eV                        amphoteric: E(0/-) - E(+/0) (eV, default 0)
   width_eV                    width of the uniform distribution of the levels
@@ -35,9 +36,9 @@ empty).  Each entry:
                               of a localized carrier (no thermal velocity);
                               NaN for a band carrier (optional field when all
                               capture carriers are band carriers)
-  metal_exchange_rate_s       left contact only: rate (s^-1) of electron
-                              exchange between the states and the metal
-                              (default 0)
+  metal_exchange_rate_s       at a face ('left' or 'right'): rate (s^-1) of
+                              electron exchange between the states and the
+                              metal of that contact (default 0)
   interfacial_layer_nm,       left contact only: an interfacial layer between
   interfacial_layer_eps_r     the metal and the semiconductor (thickness, nm,
                               and relative permittivity; default none)
@@ -51,8 +52,10 @@ transition (q/q-1) at depth d below Ec of a bin at node j, with A the density
 in charge state q and B in q-1:
   electron-like carrier (charge -1):  R = c (n A - n1 B)
   hole-like carrier (charge +1):      R = c (p B - p1 A)
-  the metal (left contact):           R_m = nu (A s - B (1 - s)),
+  the metal (left or right contact):  R_m = nu (A s - B (1 - s)),
                                       s = 1/(1 + exp((E_t - E_F,metal)/kBT))
+(the metal at the right contact has its Fermi level moved by the applied
+bias, E_F,metal = E_ref + kBT vR)
 with c1 the carrier density whose Fermi level is at the level E_t = Ec - d
 (non-degenerate value times exp(-delta), so detailed balance holds with the
 degeneracy correction of the carrier), and degeneracy factors of the states
@@ -60,7 +63,7 @@ of 1.  dA/dt = -R_e + R_h - R_m, dB/dt = -dA/dt; the electron-like carrier
 loses R_e and the hole-like carrier R_h at node j.  The charge sum_states
 q n of the node enters its Poisson row as a sheet charge.
 
-At the left contact the potential stays fixed (the barrier as given), so the
+At the faces the potential stays fixed (the barrier as given), so the
 charge of the states has no electrostatic effect there, unless an
 interfacial layer is set: the Poisson row of the first node then holds
 Gauss's law across the layer, (eps_i kBT/delta)(phi_0 - phi_metal), phi_0 is
@@ -80,6 +83,7 @@ from .layers import layers
 
 KINDS = ('amphoteric', 'donor', 'acceptor')
 LEFT = 'left'
+RIGHT = 'right'
 
 
 def _field(entry, name, default=None):
@@ -107,6 +111,10 @@ def interface_entries(conditions):
 
 def is_left(entry):
     return isinstance(_field(entry, 'location', None), str) and _field(entry, 'location').strip().lower() == LEFT
+
+
+def is_right(entry):
+    return isinstance(_field(entry, 'location', None), str) and _field(entry, 'location').strip().lower() == RIGHT
 
 
 def entry_label(entry, k):
@@ -151,10 +159,12 @@ def entry_levels(entry, model, barrier_eV):
 
 
 def entry_node(entry, conditions, mesh):
-    """Mesh node of an entry: 0 at the left contact, the node at the boundary
-    between layers k and k+1 otherwise."""
+    """Mesh node of an entry: 0 at the left contact, the last node at the back
+    face, the node at the boundary between layers k and k+1 otherwise."""
     if is_left(entry):
         return 0
+    if is_right(entry):
+        return mesh.J - 1
     boundary = int(round(_number(entry, 'location')))
     info = layers(conditions)
     x_boundary = info.interfaces_cm[boundary]
@@ -178,19 +188,20 @@ def build_interface(conditions, model, mesh, bcL, bcR=None, element_names=None):
         return None
     kT = conditions.kB * conditions.T_anneal
     barrier = float(model.bands.Ec - bcL.EFs)
+    barrier_right = float(model.bands.Ec - bcR.EFs) if bcR is not None else barrier
     names = list(model.names)
     vth = np.asarray(model.vth, dtype=float).ravel()
     u_node, u_charge, u_entry, u_bin, u_density = [], [], [], [], []
-    t_upper, t_lower, t_node, t_depth, t_metal, t_entry = [], [], [], [], [], []
+    t_upper, t_lower, t_node, t_depth, t_metal, t_entry, t_right = [], [], [], [], [], [], []
     m_transition, m_species, m_coefficient, m_sign = [], [], [], []
     layer = None
     labels = []
     entry_info = []
     for k, entry in enumerate(entries):
         labels.append(entry_label(entry, k))
-        kind, charges, depths, density = entry_levels(entry, model, barrier)
+        kind, charges, depths, density = entry_levels(entry, model, barrier_right if is_right(entry) else barrier)
         node = entry_node(entry, conditions, mesh)
-        metal = _number(entry, 'metal_exchange_rate_s', 0.0) if is_left(entry) else 0.0
+        metal = _number(entry, 'metal_exchange_rate_s', 0.0) if (is_left(entry) or is_right(entry)) else 0.0
         carriers = _field(entry, 'capture_carriers', [])
         carriers = [carriers] if isinstance(carriers, str) else list(carriers)
         sigma = np.atleast_1d(np.asarray(_field(entry, 'capture_cross_section_cm2', np.full(len(carriers), np.nan)),
@@ -220,6 +231,7 @@ def build_interface(conditions, model, mesh, bcL, bcR=None, element_names=None):
                 t_depth.append(depths[b, transition])
                 t_metal.append(metal)
                 t_entry.append(k)
+                t_right.append(is_right(entry))
                 for s, coefficient in zip(species, coefficients):
                     if coefficient > 0:
                         m_transition.append(t)
@@ -278,6 +290,7 @@ def build_interface(conditions, model, mesh, bcL, bcR=None, element_names=None):
     interface.t_node = np.array(t_node, dtype=int)
     interface.t_depth = np.array(t_depth, dtype=float)
     interface.t_metal = np.array(t_metal, dtype=float)
+    interface.t_right = np.array(t_right, dtype=bool)
     interface.t_entry = np.array(t_entry, dtype=int)
     interface.m_transition = np.array(m_transition, dtype=int)
     interface.m_species = np.array(m_species, dtype=int)
@@ -412,11 +425,15 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     np.add.at(gross, b[m], forward + backward)
     np.add.at(carrier_loss, (s, j), R)
 
-    # the metal (left contact)
+    # the metal (left or right contact; the right metal's Fermi level moves
+    # with the device voltage, E_ref + kBT vR)
     has_metal = interface.t_metal > 0
     t_m = np.flatnonzero(has_metal)
+    right_metal = interface.t_right[t_m] if t_m.size else np.zeros(0, dtype=bool)
+    vR = float(y[-1]) if (t_m.size and np.any(right_metal)) else 0.0
     if t_m.size:
-        x = (interface.metal_EF_eV - (interface.node_Ec[node[t_m]] - interface.t_depth[t_m]) + kT * phi[node[t_m]]) / kT
+        x = (interface.metal_EF_eV + kT * vR * right_metal - (interface.node_Ec[node[t_m]] - interface.t_depth[t_m])
+             + kT * phi[node[t_m]]) / kT
         share = _expit(x)       # occupied (lower state) share in equilibrium with the metal
         rate = interface.t_metal[t_m]
         R_metal = rate * (A[t_m] * share - B[t_m] * (1 - share))
@@ -433,6 +450,8 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     species_gross = np.zeros((Ns, J))
     step = 0.0
     dstep_dz = np.zeros(0)
+    step_right = 0.0
+    dstep_right_dz = np.zeros(0)
     if faces is not None:
         f0 = faces.first_unknown
         sheet = slice(f0, f0 + faces.n_sheet)
@@ -444,6 +463,7 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
         carrier_loss += face.species_loss
         species_gross = face.species_gross
         step, dstep_dz = dipole_step(faces, n[sheet], dn_dz[sheet])
+        step_right, dstep_right_dz = dipole_step(faces, n[sheet], dn_dz[sheet], RIGHT)
 
     H = ts.get('H_interface', None)
     if H is None:
@@ -455,10 +475,14 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     out = Struct(n=n, F=F, scale=scale, carrier_loss=carrier_loss, charge=node_charge(interface, n, J),
                  rows=None, cols=None, values=None, species_gross=species_gross,
                  face_rate=face.rate if face is not None else np.zeros(0),
-                 dipole_step=step, dipole_columns=np.zeros(0, dtype=np.int64), dipole_values=np.zeros(0))
-    if faces is not None and faces.has_dipole:
+                 dipole_step=step, dipole_columns=np.zeros(0, dtype=np.int64), dipole_values=np.zeros(0),
+                 dipole_step_right=step_right, dipole_right_values=np.zeros(0))
+    if faces is not None and (faces.has_dipole or faces.has_dipole_right):
         out.dipole_columns = nv * J + faces.first_unknown + np.arange(faces.n_sheet)
+    if faces is not None and faces.has_dipole:
         out.dipole_values = dstep_dz
+    if faces is not None and faces.has_dipole_right:
+        out.dipole_right_values = dstep_right_dz
     if not need_jacobian:
         return out
 
@@ -493,12 +517,18 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
         dRm_dA = rate * share * dn_dz[a[t_m]]
         dRm_dB = -rate * (1 - share) * dn_dz[b[t_m]]
         dRm_dphi = rate * (A[t_m] + B[t_m]) * dshare
+        column_vR = np.full(t_m.size, len(y) - 1)
+        dRm_dvR = np.where(right_metal, dRm_dphi, 0.0)
         for unknown, sign_u in ((a[t_m], -1.0), (b[t_m], 1.0)):
             row = nv * J + unknown
             for col, derivative in ((nv * J + a[t_m], dRm_dA), (nv * J + b[t_m], dRm_dB), (nv * node[t_m], dRm_dphi)):
                 rows.append(row)
                 cols.append(col)
                 values.append(-sign_u * derivative)
+            if np.any(right_metal):
+                rows.append(row[right_metal])
+                cols.append(column_vR[right_metal])
+                values.append(-sign_u * dRm_dvR[right_metal])
     # interface reactions
     if face is not None and face.jac:
         jac = face.jac
@@ -578,7 +608,8 @@ def interface_outputs(interface, Yc, Xc, nv, conditions, model):
         out.barrier_eV[k] = interface.node_Ec[0] - interface.metal_EF_eV - kT * Yc[k][0]
     # sheet species of conditions.interfaces (d3rp.interface_reactions): their
     # densities, the atoms they hold (cm^-2, per element) and the potential
-    # step of the dipole species at the left contact (V)
+    # steps of the dipole species across the left contact (V, semiconductor
+    # minus metal) and across the right face (V, outside minus semiconductor)
     faces = interface.get('faces', None)
     if faces is not None:
         sheet = slice(faces.first_unknown, faces.first_unknown + faces.n_sheet)
@@ -588,5 +619,7 @@ def interface_outputs(interface, Yc, Xc, nv, conditions, model):
             np.zeros((0, 0))
         out.sheet_element_totals_cm2 = (elements.T @ out.sheet_species_density_cm2) if faces.n_sheet else \
             np.zeros((0, nt))
-        out.dipole_step_V = kT * (faces.s_dipole @ out.sheet_species_density_cm2) if faces.n_sheet else np.zeros(nt)
+        out.dipole_step_V = kT * (faces.s_dipole_left @ out.sheet_species_density_cm2) if faces.n_sheet else np.zeros(nt)
+        out.dipole_step_right_V = (kT * (faces.s_dipole_right @ out.sheet_species_density_cm2) if faces.n_sheet
+                                   else np.zeros(nt))
     return out

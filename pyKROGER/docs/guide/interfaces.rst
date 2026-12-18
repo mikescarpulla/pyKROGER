@@ -85,7 +85,10 @@ effect is counted twice:
 * an **interface dipole**: a sheet species of ``conditions.interfaces``
   with ``dipole_separation_nm``, ``dipole_charge_e`` and ``dipole_eps_r``
   adds a potential step :math:`q\,q_d\,n\,d/(\varepsilon_0\varepsilon_r)`
-  across the face and lowers the barrier by the same amount.
+  across its face, at either face.  The sign is the same at both faces:
+  :math:`d > 0` puts the positive ends toward +x, and the potential is
+  higher on that side.  So :math:`d > 0` lowers the barrier at the left
+  contact by the step and raises the barrier at the right face by it.
 
 Charge held in contact states without a dipole does not move the barrier;
 it acts as a path for capture and recombination.
@@ -119,13 +122,23 @@ that bulk databases do not describe.  These are given as sheet densities
 on a plane.
 
 * ``interface_defects``: electronic states as sheet densities (amphoteric,
-  donor or acceptor, spread over an energy range) at the left contact or
-  on a boundary between two layers.  They capture and emit carriers with
-  detailed balance, and at the left contact may exchange with the metal
-  (``metal_exchange_rate_s``).  Their charge enters Poisson's equation at
+  donor or acceptor, spread over an energy range) at the left contact
+  (``location = 'left'``), at the back face (``'right'``) or on a boundary
+  between two layers.  They capture and emit carriers with detailed
+  balance, and at either contact may exchange with that contact's metal
+  (``metal_exchange_rate_s``).  The metal of the right contact has its
+  Fermi level moved by the device voltage, so the exchange there follows
+  the bias.  Their charge enters Poisson's equation at
   their node.  In a steady-state run (``steady_state``) their occupancies
   are unknowns of the steady equations, with the total of each energy bin
   held, so Newton solves them directly (tests/test_d3rp_steady_interface_states.py).
+  States and dipoles at the back face behave as the mirror image of the
+  same states and dipoles at the front: a diode turned round, with its
+  Schottky contact, states and dipole moved to the right face and the bias
+  reversed, gives the same potential, occupancies and current read from
+  the other end (tests/test_d3rp_back_face_interfaces.py; MATLAB
+  ``examples/E44_back_face_interfaces.m``).  An interfacial layer stays at
+  the left contact only.
 * ``interfaces``: chemical species on a face, made and removed by reactions
   with the bulk species at the face (``X@face``), the band carriers there
   (``e^{-}@face``), the sheet itself (``S@sheet``) and the reservoir beyond
@@ -211,9 +224,10 @@ materials of each interface are checked against those of the layers on
 either side before the run (an interface placed the other way round is used
 with its dipoles reversed).  Between two layers the default transport is
 thermionic emission over the band step, only across that boundary;
-``transport = {'model': 'drift_diffusion'}`` turns it off.  At the front
-contact the states and dipoles go on the contact (a fixed dipole is a
-dipole sheet species with no reactions).
+``transport = {'model': 'drift_diffusion'}`` turns it off.  At either
+contact the states and dipoles go on that contact (a fixed dipole is a
+dipole sheet species with no reactions; its permittivity defaults to that
+of the semiconductor at the contact).
 
 At either contact ``transport`` says how the carriers cross into the metal.
 ``'thermionic'`` (the default model when ``transport`` is given; a
@@ -233,8 +247,8 @@ same contact's transport too, and a Richardson constant or image-force
 permittivity is one value for both contacts.  A contact interface without
 ``transport`` keeps the transport of the conditions, and the barrier
 height stays in the conditions (``EFs_left_eV``, ``EFs_right_eV``).
-Not built yet: states and dipoles at the back face, and
-sheet species and reactions between two layers; the run stops and says so.
+Not built yet: sheet species and reactions between two layers; the run
+stops and says so.
 The problem names its files in ``problem.interface_files`` (or a script
 passes them in memory as ``interfaces``), and the results record holds a
 copy of every interface used.  See the gallery page "Interface files: one
