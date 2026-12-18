@@ -32,9 +32,9 @@ KROGER
        <span class="kroger-card-title">Files and structures</span>
        <span class="kroger-card-text">The inputs, the file of each, and how they make a problem.</span>
      </a>
-     <a class="kroger-card" href="guide/under_the_hood.html">
-       <span class="kroger-card-title">Under the hood</span>
-       <span class="kroger-card-text">The eight solvers and the algorithms behind them.</span>
+     <a class="kroger-card" href="guide/problem_classes.html">
+       <span class="kroger-card-title">Problem classes and solvers</span>
+       <span class="kroger-card-text">The kinds of problem KROGER solves, and the numerical method for each.</span>
      </a>
      <a class="kroger-card" href="guide/results.html">
        <span class="kroger-card-title">Examining the results</span>
@@ -91,6 +91,7 @@ KROGER is developed by Mike Scarpulla's group at the University of Utah.
    guide/tutorial
    guide/files
    guide/interfaces
+   guide/problem_classes
    guide/under_the_hood
    guide/results
 

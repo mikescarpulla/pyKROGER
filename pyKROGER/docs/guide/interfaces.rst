@@ -1,13 +1,22 @@
 Faces, contacts and interfaces
 ==============================
 
-How carriers and defects cross the faces of a wafer (contacts or free
-surfaces) and the boundaries between its layers.  Every option is off until
-its field is set.  The full field reference is ``D3RP/README_D3RP.md`` in
+This page describes how carriers and defects behave at the faces of a
+wafer (contacts or free surfaces) and at the boundaries between its
+layers.
+
+Much of what happens in a device happens at these planes: a Schottky
+barrier limits the current, a free surface exchanges atoms with the
+ambient, interface states trap charge.  Each effect has one control, so
+that no effect is counted twice, and every option is off until its field
+is set.  The full field reference is ``D3RP/README_D3RP.md`` in
 the KROGER repository.
 
 Free surfaces in an anneal
 --------------------------
+
+During an anneal the faces of a wafer exchange atoms with the ambient gas,
+which is how defects enter or leave it.
 
 * **Atoms.**  Each face is held in equilibrium with its ambient at the
   anneal temperature.  ``conditions.ambient_mu_function`` returns the
@@ -17,7 +26,7 @@ Free surfaces in an anneal
   is held at its surface equilibrium value (``surface_exchange_flag =
   'Dirichlet'``) or exchanges at a finite velocity (``'Robin'``,
   ``surface_velocity_cm_s``).  Species with an element the ambient does not
-  set (Sn in Ga\ :sub:`2`\ O\ :sub:`3`), localized carriers such as STH,
+  set (Sn in Ga\ :sub:`2`\ O\ :sub:`3`), localized carriers such as self-trapped holes (STH),
   and immobile species have no flux through the face: Sn never leaves.
   ``mu_surface_extra`` overrides single entries.
 * **Fermi level.**  ``EFs_ref`` sets the surface Fermi level of each face:
@@ -38,6 +47,9 @@ Free surfaces in an anneal
 
 Contacts in a device run (D3RP1D_TD)
 ------------------------------------
+
+In a device the faces are metal contacts, which apply the bias and pass
+current.  They are either ohmic or Schottky.
 
 * **Bias.**  V is the potential of the left contact relative to the right,
   through the series resistance ``bias_series_resistance_ohm`` (required,
@@ -65,8 +77,9 @@ Contacts in a device run (D3RP1D_TD)
 Changing a barrier
 ------------------
 
-A Schottky barrier changes in one of two ways only, so that no effect is
-counted twice:
+Measured barriers often differ from the ideal metal-semiconductor value.
+In KROGER a Schottky barrier changes in one of two ways only, so that no
+effect is counted twice:
 
 * its **height** (``EFs_left_eV`` / ``EFs_right_eV``), and
 * an **interface dipole**: a sheet species of ``conditions.interfaces``
@@ -80,7 +93,9 @@ it acts as a path for capture and recombination.
 Image potential
 ---------------
 
-With ``image_potential_flag = 'On'`` (default ``'Off'``;
+A charge near a metal is attracted by its own image, which lowers a
+Schottky barrier and pulls charged defects toward the contact.  With
+``image_potential_flag = 'On'`` (default ``'Off'``;
 ``pykroger.d3rp.image_potential``) every charged species near a Schottky
 contact, band carriers and defects alike, feels its image in the metal:
 :math:`E = -Z^2 q/(16\pi\epsilon_0\epsilon_r \max(d, d_c))`, with
@@ -98,6 +113,10 @@ potential page of the analytical benchmarks).  The well goes as
 
 States and species on faces and layer boundaries
 ------------------------------------------------
+
+Real surfaces and interfaces hold electronic states and adsorbed species
+that bulk databases do not describe.  These are given as sheet densities
+on a plane.
 
 * ``interface_defects``: electronic states as sheet densities (amphoteric,
   donor or acceptor, spread over an energy range) at the left contact or
@@ -118,6 +137,7 @@ States and species on faces and layer boundaries
 Boundaries between layers
 -------------------------
 
+A heterostructure joins layers of different materials or doping.
 Carriers and defects cross a layer boundary by drift and diffusion like
 anywhere else.  The mesh puts a node on every boundary and refines there.
 A layered wafer has both faces (no symmetric half) and no surface growth.
@@ -158,7 +178,10 @@ internal barriers.
 Interface files
 ---------------
 
-An interface file (format ``KROGER interface 1``,
+The same pair of materials can meet in different ways (another
+orientation, another process), with different dipoles, states and
+transport.  So each specific interface is described by its own file.  An
+interface file (format ``KROGER interface 1``,
 ``pykroger.d3rp.interface_files``; MATLAB ``D3RP_interface_*.m``) describes
 one specific interface: the materials on either side (``materials``, front
 then back; at a contact the outer side is the metal or the ambient), its

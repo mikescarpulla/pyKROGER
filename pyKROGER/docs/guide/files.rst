@@ -1,13 +1,22 @@
 Files and structures
 ====================
 
-A KROGER problem is a few structures in memory, each of which can be kept
-in its own plain-text JSON file.  Every input lives in one place only, and
-the solvers never write their working values back into it.  MATLAB and
-Python read the same files.
+This page describes the inputs of a KROGER problem: the structures that
+hold them in memory, the files that keep them, and how they combine to
+specify a problem fully.
+
+Every problem, from one equilibrium to a heterostructure device, is made
+of the same few structures, each of which can be kept in its own
+plain-text JSON file.  Every input lives in one place only, and the
+solvers never write their working values back into it, so a set of files
+always describes exactly one problem.  MATLAB and Python read the same
+files.
 
 The three structures
 --------------------
+
+Every calculation needs three things: which defects exist and their
+energies, how they react, and the conditions to solve under.
 
 ``defects``, the defect database
     Every defect and its charge states: formation energies at the
@@ -38,8 +47,10 @@ devices need all three.
 The files of a device problem
 -----------------------------
 
-A 1D wafer or device can be split further, so that each kind of input has
-its own file:
+A device is more than one material: it has layers, contacts and
+interfaces, each with values that a study may want to change or reuse.  So
+a 1D wafer or device is split further, and each kind of input has its own
+file:
 
 .. list-table::
    :header-rows: 1
@@ -93,8 +104,8 @@ the layers on either side.
 Layers
 ------
 
-``conditions.layers`` lists the layers from the front face to the back.  A
-layer holds only what is its own: ``name``, ``thickness_um``, mesh, doping
+Layers say what is where in depth.  ``conditions.layers`` lists them from
+the front face to the back, and a layer holds only what is its own: ``name``, ``thickness_um``, mesh, doping
 (``acceptor_density_cm3``, ``donor_density_cm3``) and defect totals,
 ``material`` (or ``[front, back]`` with ``grading = 'linear'`` for a graded
 layer), and optionally ``defect_database`` and ``reaction_database``.  A
@@ -103,7 +114,10 @@ layer with ``insulator_flag = 'On'`` is an insulator (MOS capacitor).
 Materials and band offsets
 --------------------------
 
-The band offset between two layers comes only from their materials: the
+A material file holds the values of one semiconductor (gap, electron
+affinity, permittivity, densities of states, mobilities), so that it can be
+used in many devices.  The band offset between two layers comes only from
+their materials: the
 conduction band steps by the difference of the electron affinities, the
 valence band by that plus the difference of the gaps, both at the run
 temperature.  Interface dipoles in an interface file add their step.  There
@@ -121,7 +135,10 @@ conditions.  Ga\ :sub:`2`\ O\ :sub:`3` ships as ``Ga2O3.json``.
 Databases per layer
 -------------------
 
-A layer that names no database uses the problem's.  A layer that names one
+Defects in different layers of a heterostructure need not be the same, and
+a study may want to compare two databases for one material.  So databases
+are assigned to layers, not to materials.  A layer that names no database
+uses the problem's.  A layer that names one
 uses it there, so a heterostructure can give a dopant another level, or
 leave it out, in one layer; and because a material names no database, one
 material can be tried with two databases.  In a script the run takes one
@@ -158,8 +175,8 @@ Contacts and interfaces keep the problem's databases.
 Changing inputs in memory
 -------------------------
 
-Materials, interfaces and databases are ordinary structures in memory.  A
-sweep changes a value and runs again under the same name, with no files
+Studies change inputs and compare runs.  Materials, interfaces and
+databases are ordinary structures in memory, so a sweep changes a value and runs again under the same name, with no files
 written; ``save_material`` and ``save_interface`` write a changed one as a
 new file and refuse to overwrite unless asked (``overwrite=True``; MATLAB a
 third argument ``true``).  ``run_problem`` and ``run_problem_results``
@@ -170,7 +187,8 @@ of the files.  Step 6 of the quick start shows a sweep.
 Stages, temperature and self-heating
 ------------------------------------
 
-A problem runs its stages one after another, each from the last profile of
+An experiment is a sequence: an anneal, a bias step, a cooldown.  Stages
+describe that sequence.  A problem runs its stages one after another, each from the last profile of
 the one before.  A stage holds its drive (bias, light and defect
 generation tables, times from the start of the stage), its output times,
 and optionally its own temperature: ``T_anneal``, or a piecewise-linear

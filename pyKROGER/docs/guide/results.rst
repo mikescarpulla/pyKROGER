@@ -1,13 +1,20 @@
 Examining the results
 =====================
 
-What each solver returns, how to pick out a quantity and plot it, how to
-read the checks, and how a run is saved and repeated.
+This page describes what a KROGER run returns and how to examine it.
+
+A run produces far more than one number: concentrations of every charge
+state at every depth and time, currents, fields and checks on its own
+accuracy.  The sections below say where each quantity is, how to plot it,
+how to tell whether the run can be trusted, and how a run is saved so that
+it can be repeated.
 
 Equilibrium and quench results
 ------------------------------
 
-``EQ`` and ``FQ`` return one row per temperature: ``EFn`` and ``EFp``,
+Equilibrium and full-quench runs (0D.EQ) give one state per temperature,
+so their results are tables.  ``EQ`` and ``FQ`` return one row per
+temperature: ``EFn`` and ``EFp``,
 ``n`` and ``p``, ``defects`` (temperatures by defects, cm\ :sup:`-3`),
 ``cs`` (by charge states), ``mu``, ``element_totals``, the formation
 energies ``dG_defects`` and ``dG_cs``, and the balance errors
@@ -34,7 +41,9 @@ calculation and its viewer (``pykroger.loops``; MATLAB
 1D results
 ----------
 
-``D3RP1D`` and ``D3RP1D_TD`` return one structure:
+A wafer or device run (1D) gives profiles in depth at each output time,
+plus the currents through it.  ``D3RP1D`` and ``D3RP1D_TD`` return one
+structure:
 
 .. list-table::
    :header-rows: 1
@@ -101,7 +110,9 @@ and videos.  Both versions also have a window for each solver
 The checks
 -----------
 
-Every 1D run prints and stores a table of checks, each with a name, a
+A run that converged can still be wrong, if an input was inconsistent or
+a step was too long.  So every 1D run tests its own answer and prints and
+stores a table of checks, each with a name, a
 status (pass, fail, info, not checked), a value, its tolerance and a note:
 
 .. code-block:: python
@@ -134,8 +145,9 @@ What a failure means:
 The results record
 ------------------
 
-``run_problem_results`` (MATLAB ``D3RP_problem_run_results``) returns one
-record, format ``KROGER D3RP results 1``, with complete copies of
+A result is only useful later if you know exactly what produced it, even
+after the input files change.  ``run_problem_results`` (MATLAB
+``D3RP_problem_run_results``) therefore returns one record, format ``KROGER D3RP results 1``, with complete copies of
 everything the run used: ``problem``, ``materials``, ``interfaces``,
 ``defect_database``, ``reaction_database`` and ``runs``, one per run, each
 with its ``result`` and ``conditions``.  Given a file name it also saves

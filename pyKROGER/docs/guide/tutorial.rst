@@ -1,9 +1,14 @@
 Quick start
 ===========
 
-Six steps, from a one-line equilibrium calculation to a device built from
-files and swept in memory.  Each step shows the Python and the MATLAB code;
-the two give the same numbers.  Steps 1 to 3 use Ga\ :sub:`2`\ O\ :sub:`3`;
+This tutorial walks through setting up and running KROGER problems, from
+the simplest to the hardest, in six steps.
+
+Each step adds one idea to the last, so that by the end you can build a
+device from files and sweep its inputs.  Steps 1 to 3 are uniform crystals
+(the 0D problems), steps 4 to 6 a device in depth (1D); the page "Problem
+classes and solvers" explains those terms.  Each step shows the Python and
+the MATLAB code, which give the same numbers.  Steps 1 to 3 use Ga\ :sub:`2`\ O\ :sub:`3`;
 steps 4 to 6 use the made-up semiconductor AB (band gap 2 eV, one donor,
 one acceptor), which runs in a second.
 
@@ -39,8 +44,9 @@ set the chemical potentials directly and do not need them.
 1. Defect equilibrium
 ---------------------
 
-Every defect and carrier in equilibrium at fixed chemical potentials, at a
-list of temperatures.  Here O-rich Ga\ :sub:`2`\ O\ :sub:`3`:
+The simplest problem: every defect and carrier in equilibrium at fixed
+chemical potentials, at a list of temperatures.  It is what a crystal
+holds after a long anneal in a given atmosphere.  Here O-rich Ga\ :sub:`2`\ O\ :sub:`3`:
 :math:`\mu_\mathrm{O} = 0` and
 :math:`2\mu_\mathrm{Ga} + 3\mu_\mathrm{O} = -10.22` eV.
 
@@ -72,8 +78,10 @@ See the examples "Defect equilibrium" and "Chemical potential sweep".
 2. Freeze it: the full quench
 -----------------------------
 
-Cool so fast that no defect moves: each defect total stays at its anneal
-value and only the charge states and carriers change.
+A crystal measured at room temperature holds the defects it had at its
+anneal temperature if it was cooled too fast for them to move.  The full
+quench models that: each defect total stays at its anneal value and only
+the charge states and carriers change.
 
 .. code-block:: python
 
@@ -88,8 +96,9 @@ value and only the charge states and carriers change.
 3. Hold a total fixed
 ---------------------
 
-Fix the Sn content at 1e18 cm\ :sup:`-3` instead of its chemical potential;
-KROGER finds the :math:`\mu_\mathrm{Sn}` that gives it.
+Often you know a dopant's concentration, not its chemical potential.  Fix
+the Sn content at 1e18 cm\ :sup:`-3` instead, and KROGER finds the
+:math:`\mu_\mathrm{Sn}` that gives it.
 
 .. code-block:: python
 
@@ -120,7 +129,9 @@ see the quenching examples.
 4. A device in depth
 --------------------
 
-A pn diode of AB: 1 um p-type on 2 um n-type, ohmic contacts.  The run
+A device varies with depth, so its charges set an electric field through
+Poisson's equation, and that field moves them.  This step runs a pn diode
+of AB: 1 um p-type on 2 um n-type, ohmic contacts.  The run
 starts from the steady state at 0 V, then steps to 1 V reverse bias.  Every
 charge state, electron and hole drifts and diffuses in the field of
 Poisson's equation.
@@ -168,7 +179,9 @@ continuity and more); "Examining the results" explains them.
 5. The same device from files
 -----------------------------
 
-A problem file holds everything needed to repeat a run: the layers, the
+Written as a script, a device is hard to share or repeat.  KROGER can
+keep it as small files instead.  A problem file holds everything needed to
+repeat a run: the layers, the
 files of the material and databases, and the stages (the drive over time).
 The material values move to a material file; the bias moves to a stage.
 
@@ -230,8 +243,8 @@ an existing file.
 6. Change values in memory, and repeat a run
 --------------------------------------------
 
-A sweep changes a value in memory and runs again under the same name; no
-file is written.  A changed material is saved as a new file only when you
+Studies vary inputs to see what they change.  A sweep changes a value in
+memory and runs again under the same name; no file is written.  A changed material is saved as a new file only when you
 ask.  A saved record repeats its run with nothing else.
 
 .. code-block:: python
@@ -281,4 +294,5 @@ Next
   files: the 1D examples.
 * What each file holds and how the files fit together: "Files and
   structures" and "Faces, contacts and interfaces".
-* How the solvers work: "Under the hood".
+* The kinds of problem and the solver for each: "Problem classes and
+  solvers"; how the solvers work: "Under the hood".

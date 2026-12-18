@@ -2,25 +2,17 @@
 Choosing a solver, and chaining runs
 ====================================
 
-``pykroger.solvers.solve(name, conditions, defects, rxns, start=...)`` runs
-a problem by its solver name.  Each name runs an existing engine, so the
-result is exactly what the engine gives when called directly:
+This example shows how KROGER picks the solver for a problem, and how runs
+of different classes are chained so that each starts from the state the
+last one left.
 
-=========  ====================  ============================================
-Name       Engine                Problem
-=========  ====================  ============================================
-``0D.EQ``  ``EQ``                defect equilibrium (``T_equilibrium``)
-``0D.SS``  ``qfl_steady_state``  chargestates at fixed quasi-Fermi levels
-``0D.TR``  ``DK``                0D kinetics, one temperature, constant drive
-``0D.TD``  ``DK`` or ``SQ``      0D kinetics with a temperature history,
-                                 timed generation or light
-``1D.EQ``  (not built yet)       the wafer in equilibrium
-``1D.SS``  ``D3RP1D_TD``         the wafer's steady state under the drive at
-                                 t = 0 (``conditions.steady_state``)
-``1D.TR``  ``D3RP1D`` or         a wafer under constant drive (an anneal, or
-           ``D3RP1D_TD``         constant bias and light)
-``1D.TD``  ``D3RP1D_TD``         bias, light or generation that change in time
-=========  ====================  ============================================
+KROGER sorts problems by dimension (0D, a uniform crystal; 1D, a wafer in
+depth) and by class: equilibrium (EQ), non-equilibrium steady state (SS),
+a transient under constant conditions (TR) and time-dependent conditions
+(TD).  Each of the eight combinations has a solver named after it, such as
+``1D.TR``; the page "Problem classes and solvers" explains the classes and
+which engine runs each.  Real histories mix classes (an anneal, then a
+bias step), so runs are chained.
 
 ``solver_choice(conditions)`` reads the conditions and names the solver that
 fits them; ``solve`` checks the name you give against the conditions and

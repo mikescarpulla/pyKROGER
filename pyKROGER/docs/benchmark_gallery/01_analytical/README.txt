@@ -1,8 +1,10 @@
 1. Analytical benchmarks of the 1D device solver
 -------------------------------------------------
 
-``D3RP1D_TD`` (steady state and transient) against textbook problems with
-closed-form answers.
+The 1D device solver, ``D3RP1D_TD``, in steady state and in transients,
+against textbook problems with closed-form answers.  Each one isolates a
+piece of the physics (drift, diffusion, a contact, a trap, a reaction) in
+a limit where the exact answer is known.
 
 =====================================  =========================================  ===================================
 Problem                                Closed form                                Agreement

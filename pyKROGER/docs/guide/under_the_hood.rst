@@ -1,58 +1,26 @@
 Under the hood
 ==============
 
-How KROGER solves each kind of problem: which solver runs, what its
-unknowns are, and the strategies that keep it converging.  The MATLAB and
-Python versions use the same algorithms and agree to round-off.
+This page describes the numerical methods that KROGER uses to solve each
+class of problem.
 
-The eight solvers
------------------
+Defect problems are hard numerically for three reasons: concentrations
+span 40 orders of magnitude, reactions can be far faster than transport,
+and charge couples every species to every other.  A method that works for
+one class of problem fails for another, so each class on the page
+"Problem classes and solvers" has its own method.  The sections below
+follow those classes: root finding for equilibrium and the 0D steady
+state, stiff ODEs in time for a uniform crystal, and the discretized
+equations in depth for wafers and devices.  The MATLAB and Python versions
+use the same algorithms and agree to round-off.
 
-Every problem is a uniform crystal (0D) or a wafer in depth (1D), solved
-for equilibrium (EQ), a steady state (SS), a transient under constant drive
-(TR) or a drive that changes in time (TD).
+Root finding: equilibrium (0D.EQ) and the full quench
+------------------------------------------------------
 
-.. list-table::
-   :header-rows: 1
-   :widths: 10 24 66
-
-   * - Name
-     - Engine
-     - What it solves
-   * - 0D.EQ
-     - ``EQ`` (then ``FQ``)
-     - defect equilibrium at each temperature; the full quench
-   * - 0D.SS
-     - ``qfl_steady_state``
-     - charge states at fixed quasi-Fermi levels
-   * - 0D.TR
-     - ``DK``
-     - kinetics at one temperature under constant generation
-   * - 0D.TD
-     - ``DK`` or ``SQ``
-     - kinetics with a temperature history, timed generation or light;
-       ``SQ`` for sequential quenching
-   * - 1D.EQ
-     - not built yet
-     - the wafer in equilibrium
-   * - 1D.SS
-     - ``D3RP1D_TD``
-     - the steady state under the drive at t = 0 (``steady_state``)
-   * - 1D.TR
-     - ``D3RP1D`` or ``D3RP1D_TD``
-     - drift, diffusion, reaction and Poisson's equation under constant
-       drive (an anneal, or constant bias and light)
-   * - 1D.TD
-     - ``D3RP1D_TD``
-     - bias, light or generation that change in time
-
-``solver_choice(conditions)`` names the solver that fits the conditions;
-``solve(name, ...)`` checks that the conditions fit the name and runs the
-engine, so its result is the engine's own (MATLAB ``KROGER.solve``).  See
-the example "Choosing a solver, and chaining runs".
-
-Equilibrium (EQ) and the full quench (FQ)
------------------------------------------
+Equilibrium in a uniform crystal is a set of nonlinear algebraic
+equations: mass action for every defect, and charge neutrality.  The
+methods below turn it into a search with one solution and guaranteed
+convergence.
 
 **At fixed chemical potentials** the only unknown is the Fermi level.  The
 charge balance Q(E\ :sub:`F`) is strictly decreasing, so it has one root.
@@ -78,8 +46,13 @@ solution at the one before.
 and finds the charge states and E\ :sub:`F` at the quench temperature with
 the same bracketed solver.
 
-Kinetics in 0D (DK, SQ) and the 0D steady state
------------------------------------------------
+ODEs in time: kinetics of a uniform crystal (0D.TR, 0D.TD) and 0D.SS
+--------------------------------------------------------------------
+
+Out of equilibrium, a uniform crystal is described by one rate equation
+per species.  The equations are stiff: capture of a carrier can take
+nanoseconds while a defect anneals over hours, so an explicit integrator
+would need impossibly small steps.
 
 ``DK`` integrates the reaction network of one uniform crystal in time:
 capture and emission, complexes, Frenkel pairs, generation, light, and
@@ -92,13 +65,19 @@ The step adapts so that no relevant ln c changes by more than
 switch time of the sources.  ``SQ`` is the same problem for a crystal
 cooling from equilibrium.
 
-``qfl_steady_state`` holds the band carriers at given quasi-Fermi levels
+The 0D steady state is again root finding.  ``qfl_steady_state`` holds the band carriers at given quasi-Fermi levels
 and solves the charge states of every defect.  Each balance is written as
 ln(inflow) - ln(outflow), so Newton converges in 4 to 8 iterations even
 when charge states span hundreds of decades.
 
-The 1D solver (D3RP1D, D3RP1D_TD)
----------------------------------
+PDEs in time and depth: the 1D solver (1D.TR, 1D.TD)
+----------------------------------------------------
+
+A wafer or device needs Poisson's equation and a continuity equation for
+every species, with drift, diffusion and reactions.  These are discretized
+in depth and integrated in time by one fully coupled method, described
+here part by part.  The steady-state solver below uses the same
+discretization.
 
 **Unknowns.**  At every node, the potential :math:`\psi/kT` and, for every
 species, :math:`w = \ln(c + c_0)`.  The shifted logarithm keeps every
@@ -140,8 +119,13 @@ energy, so every node keeps detailed balance with its own bands and
 values.  An abrupt band step is taken over the first cell past the
 boundary, or by thermionic emission over it when switched on.
 
-The steady state (1D.SS)
-------------------------
+ODEs in depth: the 1D steady state (1D.SS)
+------------------------------------------
+
+Without time, the 1D equations become a boundary-value problem in x.
+Newton's method on the discretized equations solves it directly, but
+needs a start close to the answer, so the solver falls back on more robust
+routes when Newton fails.
 
 With ``steady_state`` the run first finds the steady state under the drive
 at t = 0.  The conserved combinations of species (the left null space of
@@ -161,6 +145,10 @@ equations, so Newton solves them directly.
 Stages, temperature changes and self-heating
 --------------------------------------------
 
+A temperature that changes in time, either imposed or from the device's
+own heating, enters the 1D solver from outside its Newton iteration, so
+that each piece of the run is at one temperature.
+
 A problem runs its stages in order, each from the end of the last.  A
 stage whose temperature changes runs as consecutive pieces at one
 temperature each, short enough that T moves by at most
@@ -176,6 +164,10 @@ of :math:`AJV` as heat, which is exact in a steady state.
 
 Checks before and after every run
 ---------------------------------
+
+A solver can converge to the wrong problem if the inputs are wrong, or to
+an inaccurate answer if it took too long a step.  Every device run is
+therefore checked twice.
 
 **Before**, the problem checker reads the conditions and returns errors
 (the run stops, with every problem and its fix in one message), warnings

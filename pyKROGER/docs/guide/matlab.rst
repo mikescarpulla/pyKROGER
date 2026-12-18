@@ -1,6 +1,9 @@
 MATLAB and Python
 =================
 
+This page lists how the MATLAB and Python versions of KROGER correspond,
+so that code and examples written for one can be read in the other.
+
 KROGER has a MATLAB version (the `KROGER repository
 <https://github.com/mikescarpulla/KROGER>`_, which also runs in Octave) and a
 Python version (the ``pykroger`` package in the `pyKROGER repository
@@ -51,6 +54,9 @@ has a Python twin with the same number in ``pyKROGER/examples``.
 
 Building this site
 ------------------
+
+This site is built from the ``docs`` folder of pyKROGER, and its examples
+are run while it is built, so every plot comes from the current code.
 
 ::
 
