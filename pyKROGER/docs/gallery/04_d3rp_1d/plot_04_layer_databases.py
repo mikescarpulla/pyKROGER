@@ -7,8 +7,9 @@ database (``pykroger.d3rp.layer_databases``; MATLAB
 ``D3RP_layer_database_*.m``), as a heterostructure needs: a defect can
 have another level in the other material, or not exist there at all.  A
 layer names its databases with ``defect_database`` and
-``reaction_database`` (a material file may name them too); a layer that
-names none uses the problem's.  The run takes one set of the databases,
+``reaction_database`` (a material file names none, so one material can
+be run with different databases); a layer that names none uses the
+problem's.  The run takes one set of the databases,
 ``layer_database_set``, in place of the defect and reaction databases.
 
 The species are the union by name over the layers' databases.  A level

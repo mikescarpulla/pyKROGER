@@ -10,10 +10,10 @@ material properties with their conditions names (MATERIAL_FIELDS: the band
 edges and their temperature dependence, the electron affinity, the
 permittivity, the lattice and its sites, the carriers).  Index fields
 (carrier_site_index, site_exclusion_site_types) are 1-based in the file, as
-in MATLAB, and 0-based in pyKROGER.  It may also name the defect and
-reaction databases of the material (defect_database, reaction_database:
-file names only); a layer that names the material uses them unless it names
-its own (pykroger.d3rp.layer_databases).
+in MATLAB, and 0-based in pyKROGER.  A material file names no defect or
+reaction database: the layers name them (defect_database,
+reaction_database of each layer, pykroger.d3rp.layer_databases), so two
+databases can be tried on one material, and each name has one place.
 
 A script loads a material into a variable (:func:`load_material`), may
 change any of its values in memory (a sweep of the band gap, Nc, ...) and
@@ -65,7 +65,9 @@ MATERIAL_FIELDS = ('TRef', 'EgRef', 'EvRef', 'NcRef', 'NvRef', 'T_dep_bands_flag
                    'carrier_hop_Em', 'carrier_vsat_cm_s', 'carrier_vsat_beta', 'band_gap_fit_T_range_K',
                    'breakdown_field_V_cm')
 # the fields of a material file that are not material properties
-DESCRIPTION_FIELDS = ('format', 'name', 'description', 'sources', 'defect_database', 'reaction_database')
+DESCRIPTION_FIELDS = ('format', 'name', 'description', 'sources')
+# databases are named by the layers (and interfaces), never by a material
+DATABASE_FIELDS = ('defect_database', 'reaction_database')
 # fields that follow each layer's own material (the bands and permittivity);
 # the others are taken from the reference material in every layer
 BAND_MATERIAL_FIELDS = ('TRef', 'EgRef', 'EvRef', 'NcRef', 'NvRef', 'T_dep_bands_flag', 'Eg0', 'varshini_a',
@@ -102,6 +104,14 @@ def material_path(path):
     raise FileNotFoundError(f'material file {path} not found (nor in the pyKROGER data folder data/materials)')
 
 
+def _refuse_databases(material, where):
+    given = [field for field in DATABASE_FIELDS if field in material]
+    if given:
+        raise ValueError(f'{where}: a material names no database ({" and ".join(given)}): name the databases on '
+                         f'the layer (conditions.layers[k].defect_database, reaction_database), so that one material '
+                         f'can be run with different databases')
+
+
 def load_material(path):
     """Load a material file into a Struct (index fields 0-based)."""
     path = material_path(path)
@@ -110,6 +120,7 @@ def load_material(path):
         raise ValueError(f'{path} is not a material file (format "{MATERIAL_FORMAT}")')
     if _empty(material.get('name')):
         raise ValueError(f'{path}: a material file needs a name')
+    _refuse_databases(material, path)
     unknown = [field for field in material if field not in MATERIAL_FIELDS + DESCRIPTION_FIELDS]
     if unknown:
         raise ValueError(f'{path}: {", ".join(unknown)} '
@@ -135,6 +146,7 @@ def save_material(path, material, overwrite=False):
                               f'overwrite=True to replace it')
     if _empty(_get(material, 'name')):
         raise ValueError('save_material: the material needs a name (material.name)')
+    _refuse_databases(material, 'save_material')
     out = Struct(format=MATERIAL_FORMAT)
     for field in DESCRIPTION_FIELDS[1:] + MATERIAL_FIELDS:
         value = _get(material, field)
@@ -200,29 +212,6 @@ def layer_material_names(layer, k):
         if str(grading) not in GRADINGS:
             raise ValueError(f"conditions.layers[{k}].grading must be {' or '.join(GRADINGS)}")
     return names
-
-
-def material_database_names(layers, table):
-    """The databases the materials of the layers name, one [defect database,
-    reaction database] pair of names per layer ('' where the material names
-    none or the layer names its own; pykroger.d3rp.layer_databases reads the
-    layer's own name first).  The two materials of a graded layer must name
-    the same database, or the layer names its own."""
-    out = []
-    for k, layer in enumerate(layers):
-        names = [name for name in layer_material_names(layer, k) if name in table]
-        pair = []
-        for field in ('defect_database', 'reaction_database'):
-            given = [str(_get(table[name], field) or '') for name in names]
-            if _get(layer, field) is not None or not given:
-                pair.append('')
-                continue
-            if len(set(given)) > 1:
-                raise ValueError(f'conditions.layers[{k}]: the materials {" and ".join(names)} name different '
-                                 f'{field} files; name the {field} of the graded layer on the layer itself')
-            pair.append(given[0])
-        out.append(pair)
-    return out
 
 
 def layers_name_materials(conditions):
@@ -309,7 +298,6 @@ def _strip_resolution(conditions):
         layers.append(layer)
     conditions.layers = layers
     del conditions['layer_materials_T_K']
-    conditions.pop('layer_material_databases', None)
     # and what pykroger.d3rp.interface_files added after it
     for field in ('interface_defects', 'interfaces'):
         entries = conditions.get(field)
@@ -423,10 +411,6 @@ def material_conditions(conditions, materials):
                 layer[field] = converted[0] if len(converted) == 1 else converted
         layers.append(layer)
     out.layers = layers
-    # the databases the materials name, for the layers that name none themselves
-    database_names = material_database_names(layers, table)
-    if any(name for pair in database_names for name in pair):
-        out.layer_material_databases = database_names
     out.layer_materials_T_K = T
     return out
 

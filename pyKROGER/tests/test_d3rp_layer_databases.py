@@ -189,26 +189,36 @@ def test_a_mobile_species_with_each_layers_diffusion(setup):
     assert np.all(profile.C[x > 1.0, donor] == 0) and np.all(profile.C[x < 0.9, donor] > 1e14)
 
 
-def test_a_material_names_the_databases_of_its_layers(setup, tmp_path):
-    """A layer that names a material whose file names a defect database uses
-    it (the layer's own name first); the run then needs the set of databases;
-    in a problem the set is built from the files."""
-    from pykroger.d3rp.material_files import MATERIAL_FIELDS, material_conditions, material_from_conditions
+def test_two_databases_on_one_material(setup, tmp_path):
+    """Databases are named by the layers, never by a material: a material
+    file or a material in memory that names one is refused; two layers of
+    one material can use two databases, and the same layer can be run with
+    either; in a problem the set is built from the files the layers name."""
+    from pykroger.d3rp.material_files import (MATERIAL_FIELDS, load_material, material_conditions,
+                                              material_from_conditions, save_material)
     conditions, defects, rxns, _folder = setup
     material = material_from_conditions(conditions, 'AB', 'hypothetical AB')
-    without = copy.deepcopy(material)
-    without.name = 'AB without donor'
-    without.defect_database = 'no_donor.json'
+    named_database = copy.deepcopy(material)
+    named_database.defect_database = 'no_donor.json'
+    with pytest.raises(ValueError, match='name the databases on the layer'):
+        save_material(tmp_path / 'AB with database.json', named_database)
+    save_material(tmp_path / 'AB.json', material)
+    from pykroger.io import read_kroger_json, write_kroger_json
+    raw = read_kroger_json(str(tmp_path / 'AB.json'))
+    raw.reaction_database = 'rxns.json'
+    write_kroger_json(str(tmp_path / 'old AB.json'), raw)
+    with pytest.raises(ValueError, match='a material names no database'):
+        load_material(tmp_path / 'old AB.json')
     plain = Struct(conditions)
     for field in MATERIAL_FIELDS:
         plain.pop(field, None)
     named = copy.deepcopy(plain)
     named.layers[0]['material'] = 'AB'
-    named.layers[1]['material'] = 'AB without donor'
-    run_conditions = material_conditions(named, {'AB': material, 'AB without donor': without})
+    named.layers[1]['material'] = 'AB'
+    named.layers[1]['defect_database'] = 'no_donor.json'
+    run_conditions = material_conditions(named, {'AB': material})
     from pykroger.d3rp.layer_databases import layer_database_names
     assert layer_database_names(run_conditions)[0] == ['', 'no_donor.json']
-    assert 'defect_database' not in run_conditions.layers[1]       # the layers keep only their own fields
     with pytest.raises(ValueError, match='pass the set'):
         resolve_layer_databases(run_conditions, defects, rxns)
     database_set = layer_database_set({'': defects, 'no_donor.json': defects_db_select(defects, ['X_{B}'])},
@@ -217,7 +227,7 @@ def test_a_material_names_the_databases_of_its_layers(setup, tmp_path):
     donor = list(result.names).index('M_{i}^{+1}')
     x = np.asarray(_last(result).x_um)
     assert np.all(_last(result).C[x > 1.0, donor] == 0)
-    # a problem: the set comes from the files
+    # a problem: the set comes from the files the layers name
     for field in ('t_out', 'bias_times_s', 'bias_voltages_V', 'steady_state', 'bias_series_resistance_ohm'):
         named.pop(field, None)
     _quiet(save_defects, str(tmp_path / 'defects.json'), defects)
@@ -226,7 +236,6 @@ def test_a_material_names_the_databases_of_its_layers(setup, tmp_path):
     stage = Struct(name='steady', output_times_s=[1e-9, 1e-6], bias_times_s=[0.0], bias_voltages_V=[0.0],
                    steady_state=True, bias_series_resistance_ohm=0.0)
     problem = problem_from_conditions(named, [stage], 'defects.json', 'rxns.json')
-    record = _quiet(run_problem_results, problem, str(tmp_path), None, True,
-                    materials={'AB': material, 'AB without donor': without})
+    record = _quiet(run_problem_results, problem, str(tmp_path), None, True, materials={'AB': material})
     assert record.defect_database.defect_names == ['', 'no_donor.json']
     assert np.array_equal(record.runs[0].result.prof[-1].psi, _last(result).psi)

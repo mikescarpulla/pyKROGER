@@ -84,15 +84,11 @@ def layers_name_databases(conditions):
 
 def layer_database_names(conditions):
     """(defect database names, reaction database names) of the layers, one per
-    layer: the name a layer gives, else the name its material gives
-    (conditions.layer_material_databases, d3rp.material_files), else ''
-    (the problem's database)."""
+    layer: the name a layer gives, else '' (the problem's database).  A
+    material file names no database (d3rp.material_files)."""
     source = conditions.layers
-    from_materials = conditions.get('layer_material_databases') or [['', '']] * len(source)
-    defect_names = [str(_get(layer, 'defect_database') or from_materials[k][0] or '')
-                    for k, layer in enumerate(source)]
-    rxns_names = [str(_get(layer, 'reaction_database') or from_materials[k][1] or '')
-                  for k, layer in enumerate(source)]
+    defect_names = [str(_get(layer, 'defect_database') or '') for layer in source]
+    rxns_names = [str(_get(layer, 'reaction_database') or '') for layer in source]
     return defect_names, rxns_names
 
 

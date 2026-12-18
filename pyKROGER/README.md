@@ -207,8 +207,9 @@ Differences from MATLAB:
   materials, the databases and every run, from which the run can be repeated
   (`load_results`).
 * Each layer can use its own defect and reaction databases
-  (`pykroger.d3rp.layer_databases`; layer or material fields
-  `defect_database`, `reaction_database`): the species are the union over
+  (`pykroger.d3rp.layer_databases`; layer fields `defect_database`,
+  `reaction_database`; a material file names none, so one material can be
+  run with different databases): the species are the union over
   the layers, a level that differs between layers enters the position-
   dependent shifts so each layer keeps detailed balance, and a species a
   layer's database leaves out is held at zero there.  Off unless a layer

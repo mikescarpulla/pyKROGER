@@ -138,8 +138,9 @@ instead of the conditions (``pykroger.d3rp.material_files``; MATLAB
 ``NcRef``, ``NvRef``) and their temperature dependence
 (``T_dep_bands_flag``, ``Eg0``, ``varshini_a``, ``varshini_b``,
 ``EcT_fraction``), ``electron_affinity_eV``, ``eps_r``, the carrier,
-lattice and site fields, and ``name``, ``description``, ``sources``,
-``defect_database`` and ``reaction_database``.  Run settings such as
+lattice and site fields, and ``name``, ``description`` and ``sources``.
+It names no defect or reaction database: the layers do, so one material
+can be run with different databases.  Run settings such as
 ``T_anneal`` and the statistics flags stay in the conditions.  Ga2O3 ships
 as ``data/materials/Ga2O3.json`` (MATLAB ``materials/Ga2O3.json``).
 
@@ -219,8 +220,8 @@ database (``pykroger.d3rp.layer_databases``; MATLAB
 native defect has another level, or does not exist, in the other material.
 A layer names its databases with ``defect_database`` and
 ``reaction_database``; a layer that names none uses the problem's
-databases, and a material file may name them too (the layer's own name
-comes first, then its material's).  In a problem the names are database
+databases.  A material file names none, so two layers of one material, or
+two runs of one layer, can use different databases.  In a problem the names are database
 files in the problem's folder; in a script the run takes one set of the
 databases in memory in place of the defect and reaction databases:
 

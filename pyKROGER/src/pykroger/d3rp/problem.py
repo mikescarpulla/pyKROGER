@@ -48,7 +48,7 @@ from ..struct import Struct
 from .common import set_solver_defaults
 from .layer_databases import (is_layer_database_set, layer_database_names, layer_database_set, layers_name_databases,
                               resolve_layer_databases)
-from .material_files import load_material, material_database_names, material_conditions, materials_used
+from .material_files import load_material, material_conditions, materials_used
 from .interface_files import (check_interface_materials, interface_conditions, interfaces_used, load_interface,
                               _interface_dict)
 from .problem_check import check_files, check_materials, check_stages, decide
@@ -285,18 +285,17 @@ def problem_conditions(problem, folder='.', materials=None, defects=None, rxns=N
     conditions = interface_conditions(conditions, table, interface_table)
     if is_layer_database_set(defects):
         return conditions, defects, defects
-    defects, rxns = problem_databases(problem, folder, defects, rxns, table)
+    defects, rxns = problem_databases(problem, folder, defects, rxns)
     if is_layer_database_set(defects):
         return conditions, defects, defects
     rxns = rxns_load(copy.deepcopy(rxns), defects, conditions)
     return conditions, defects, rxns
 
 
-def problem_databases(problem, folder='.', defects=None, rxns=None, materials=None):
+def problem_databases(problem, folder='.', defects=None, rxns=None):
     """(defects, rxns) of a problem: its databases (those given in memory,
     else read from its files); with layers that name their own databases
-    (d3rp.layer_databases; a layer's own name, else that of its material in
-    the table materials) one set of every database the layers use, as
+    (d3rp.layer_databases) one set of every database the layers use, as
     defects and as rxns, the problem's under the name ''.  A set given as
     defects is returned as it is."""
     if is_layer_database_set(defects):
@@ -309,8 +308,6 @@ def problem_databases(problem, folder='.', defects=None, rxns=None, materials=No
     if _empty(layer_list):
         return defects, rxns
     named = Struct(layers=list(layer_list))
-    if materials:
-        named.layer_material_databases = material_database_names(named.layers, materials)
     if not layers_name_databases(named):
         return defects, rxns
     defect_table = {'': defects}
@@ -635,7 +632,7 @@ def run_problem_results(problem, folder=None, save_file=None, accept_warnings=Fa
         raise FileExistsError(f'run_problem_results: {save_file} already exists; save under a new name, or pass '
                               f'overwrite=True to replace it')
     table = problem_materials(problem, folder, materials)
-    defects, rxns = problem_databases(problem, folder, defects, rxns, table)
+    defects, rxns = problem_databases(problem, folder, defects, rxns)
     interface_table = problem_interfaces(problem, folder, interfaces)
     record = Struct(format=RESULTS_FORMAT, description=description, problem=copy.deepcopy(problem),
                     materials={}, interfaces={}, defect_database=copy.deepcopy(defects),
