@@ -142,5 +142,5 @@ fig.tight_layout()
 # states.  Each run reads its own ``conditions``, so the drive, the times
 # and the temperature are set fresh for each step.  Chains in 0D work the
 # same way through ``DK_init = 'user'`` and ``DK_init_c`` (the
-# concentrations a previous run ended with); the Sn-vacancy example of
-# section 2 does this.
+# concentrations a previous run ended with); the Sn-vacancy example among
+# the quenching examples does this.

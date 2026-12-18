@@ -1,9 +1,7 @@
-3. D3RP in 0D: carriers out of equilibrium
-------------------------------------------
+3. Carriers out of equilibrium in a uniform crystal (D3RP 0D)
+-------------------------------------------------------------
 
-D3RP (drift, diffusion, defect reactions and Poisson's equation) starts here
-without space: one uniform piece of crystal whose defects exchange electrons
-and holes with the bands by capture and emission, with every reverse rate
-set by detailed balance.  First a steady state at fixed quasi-Fermi levels
-(solver ``0D.SS``), then a pulse of electron-hole pairs followed in time
+Defects that capture and emit electrons and holes, with every reverse rate
+set by detailed balance: a steady state at fixed quasi-Fermi levels
+(``0D.SS``), then a pulse of electron-hole pairs followed in time
 (``0D.TD``).

@@ -1,9 +1,8 @@
 Examples
 ========
 
-Every example on these pages runs when the site is built, so each plot
-comes from the code beside it.  They are ordered from the simplest
-calculation to the device simulations; each one says which part of KROGER
-it uses.  Download any example with the link at its foot and run it from a
-clone of the Python version (``docs/gallery`` must be on the Python path for the
-small ``docs_problems`` helper).
+Runnable examples, from the simplest calculation to device simulations.
+Every plot is made by the code beside it when the site is built.  Each page
+ends with a link to its script; run it from ``docs/gallery`` of a clone of
+pyKROGER (which holds the small helper ``docs_problems.py``).  The MATLAB
+names of every function are on the page "MATLAB and Python".

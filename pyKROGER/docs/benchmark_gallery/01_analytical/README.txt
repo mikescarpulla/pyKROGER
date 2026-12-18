@@ -1,11 +1,8 @@
-9. Analytical benchmarks of the 1D device solver
+1. Analytical benchmarks of the 1D device solver
 -------------------------------------------------
 
-How close does D3RP (``D3RP1D_TD``, steady state and transient) come to the
-problems whose answers are known in closed form?  Each page sets up one
-textbook problem in the made-up semiconductor of
-``pykroger.d3rp.hypothetical_ab`` (band gap 2 eV, round-number parameters),
-solves it, and prints and plots the difference from the closed form.
+``D3RP1D_TD`` (steady state and transient) against textbook problems with
+closed-form answers.
 
 =====================================  =========================================  ===================================
 Problem                                Closed form                                Agreement

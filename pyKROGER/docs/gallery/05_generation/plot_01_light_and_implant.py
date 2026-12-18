@@ -5,7 +5,7 @@ Light and an implanted dose
 Two sources in the 1D solvers, each checked against a number that follows
 from the inputs alone.
 
-**1. A pn junction in the light.**  The junction of section 5 (5 um of
+**1. A pn junction in the light.**  The pn junction of the device benchmarks (5 um of
 p-type on 5 um of n-type, 1e16 cm\\ :sup:`-3` each, ohmic contacts) is lit
 through the p side: a photon flux :math:`\\Phi` with absorption coefficient
 :math:`\\alpha` = 1e4 cm\\ :sup:`-1`, so the pairs are made at
@@ -174,7 +174,7 @@ fig.tight_layout()
 # %%
 # An implant during a stage
 # -------------------------
-# The default AB wafer (section 4's problem) with a slow donor (mobility
+# The default AB wafer (the problem of the 1D examples) with a slow donor (mobility
 # 1e-9 cm\ :sup:`2`/Vs) and the implant.  ``times_s`` / ``factors`` switch
 # the source off at 10 s (a time listed twice is a step).  A source that
 # changes in time makes this the ``1D.TD`` solver.

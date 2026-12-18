@@ -7,85 +7,74 @@ KROGER
 
    <div class="kroger-hero">
      <p class="kroger-tagline">Point defects and carriers in semiconductors, from equilibrium to devices</p>
-     <p>KROGER computes the concentrations of point defects, dopants and
-     carriers from defect formation energies and thermochemistry: full and
-     constrained equilibrium, what survives quenching, defect reactions in
-     time, and drift, diffusion and reaction in wafers and devices.</p>
-     <p>It is one program in two versions. The MATLAB version and the Python
-     version (the <code>pykroger</code> package) take the same inputs and give
-     the same results to round-off. The examples on this site are in Python,
-     and the MATLAB page lists the matching MATLAB names.</p>
+     <p>KROGER computes how many point defects, dopants, electrons and holes a
+     semiconductor holds, starting from defect formation energies and
+     thermochemistry, and follows them as they react, move and carry current.
+     It is one program in two versions, MATLAB and Python, which read the
+     same files and give the same results to round-off.</p>
      <div class="kroger-versions">
-       <a class="kroger-pill solid" href="guide/getting_started.html">Get started</a>
+       <a class="kroger-pill solid" href="guide/tutorial.html">Quick start</a>
        <a class="kroger-pill" href="https://github.com/mikescarpulla/KROGER">MATLAB version</a>
        <a class="kroger-pill" href="https://github.com/mikescarpulla/pyKROGER">Python version</a>
      </div>
    </div>
 
    <div class="kroger-cards">
-     <a class="kroger-card" href="guide/getting_started.html">
-       <span class="kroger-card-title">Getting started</span>
-       <span class="kroger-card-text">Install the Python version and run a first calculation.</span>
-     </a>
-     <a class="kroger-card" href="guide/problem.html">
-       <span class="kroger-card-title">How a problem is set up</span>
-       <span class="kroger-card-text">The defect database, the reactions and the conditions that every solver reads.</span>
-     </a>
      <a class="kroger-card" href="examples/index.html">
        <span class="kroger-card-title">Examples</span>
-       <span class="kroger-card-text">Runnable examples with plots, from equilibrium to device benchmarks.</span>
+       <span class="kroger-card-text">What KROGER can do, from one equilibrium to a heterostructure device.</span>
      </a>
-     <a class="kroger-card" href="guide/matlab.html">
-       <span class="kroger-card-title">KROGER in MATLAB</span>
-       <span class="kroger-card-text">The MATLAB names of the same functions, fields and examples.</span>
+     <a class="kroger-card" href="guide/tutorial.html">
+       <span class="kroger-card-title">Quick start</span>
+       <span class="kroger-card-text">Six steps from a first calculation to a device built from files.</span>
      </a>
-     <a class="kroger-card" href="guide/interfaces.html">
-       <span class="kroger-card-title">Interfaces and contacts</span>
-       <span class="kroger-card-text">How carriers and defects cross faces, contacts and layer boundaries.</span>
+     <a class="kroger-card" href="guide/files.html">
+       <span class="kroger-card-title">Files and structures</span>
+       <span class="kroger-card-text">The inputs, the file of each, and how they make a problem.</span>
      </a>
-     <a class="kroger-card" href="guide/references.html">
-       <span class="kroger-card-title">References</span>
-       <span class="kroger-card-text">The sources of the data and the published benchmarks.</span>
+     <a class="kroger-card" href="guide/under_the_hood.html">
+       <span class="kroger-card-title">Under the hood</span>
+       <span class="kroger-card-text">The eight solvers and the algorithms behind them.</span>
+     </a>
+     <a class="kroger-card" href="guide/results.html">
+       <span class="kroger-card-title">Examining the results</span>
+       <span class="kroger-card-text">What a run returns, the checks, and the results record.</span>
+     </a>
+     <a class="kroger-card" href="benchmarks/index.html">
+       <span class="kroger-card-title">Benchmarks</span>
+       <span class="kroger-card-text">Against closed-form answers and published results.</span>
      </a>
    </div>
 
-What the documentation covers
------------------------------
-
-The pages follow the order in which the calculations build on each other:
+What KROGER does
+----------------
 
 .. rst-class:: kroger-path
 
-1. **Equilibrium**: defects and carriers at fixed chemical potentials; fixed
-   dopant or defect totals; a fixed host composition and the uniqueness of
-   its solution.
-2. **Quenching and kinetics**: what survives cooling; diffusion to sinks
-   and sources; reactions that make mobile complexes; Frenkel, Schottky and
-   antisite pairs.
-3. **D3RP in 0D**: defect reactions with carriers out of equilibrium, at
-   fixed quasi-Fermi levels and in time.
-4. **D3RP in 1D**: drift, diffusion, reaction and Poisson's equation in
-   depth.
-5. **Device benchmarks**: pn junctions and Schottky barriers against
-   published results (MOS capacitors need insulator layers, which are not
-   built yet).
-6. **Defect reaction and migration benchmarks** from the literature.
-7. **The eight solvers**, alone and chained.
-8. **Interfaces and contacts**: how carriers and defects cross them.
-9. **Generation**: photons and particles making electron-hole pairs and
-   defect pairs.
+1. **Equilibrium.**  Every defect charge state and carrier at fixed
+   chemical potentials, or with fixed element totals, fixed defects or a
+   fixed host composition, over a range of temperatures.
+2. **Quenching.**  What survives cooling: frozen totals (the full quench),
+   or defects that keep reacting and diffusing to sinks as the crystal
+   cools.
+3. **Kinetics in a uniform crystal.**  Capture and emission, complexes,
+   Frenkel pairs, light and particle generation, followed in time or held
+   at fixed quasi-Fermi levels.
+4. **Wafers and devices in depth.**  Drift, diffusion, reactions and
+   Poisson's equation for every species at once: anneals, pn and Schottky
+   diodes, MOS capacitors, heterostructures of several materials, with
+   their own defect databases, interface states and dipoles, and contacts
+   with thermionic emission and tunneling.
+5. **Benchmarks.**  Each solver checked against closed-form answers and
+   published results.
+
+Each calculation is a few structures (the defect database, the reactions
+and the conditions), and a device can be kept as small files: materials,
+interfaces, databases and a problem file that names them.  Values can be
+changed in memory and run again without writing files, and every device
+run can be saved with complete copies of what it used.
 
 KROGER is developed by Mike Scarpulla's group at the University of Utah.
-
-.. toctree::
-   :maxdepth: 2
-   :caption: Using KROGER
-   :hidden:
-
-   guide/getting_started
-   guide/problem
-   guide/interfaces
-   guide/matlab
 
 .. toctree::
    :maxdepth: 2
@@ -95,8 +84,27 @@ KROGER is developed by Mike Scarpulla's group at the University of Utah.
    examples/index
 
 .. toctree::
+   :maxdepth: 2
+   :caption: Using KROGER
+   :hidden:
+
+   guide/tutorial
+   guide/files
+   guide/interfaces
+   guide/under_the_hood
+   guide/results
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Benchmarks
+   :hidden:
+
+   benchmarks/index
+
+.. toctree::
    :maxdepth: 1
    :caption: Reference
    :hidden:
 
+   guide/matlab
    guide/references

@@ -7,9 +7,10 @@ values (``pykroger.d3rp.material_files``; MATLAB ``D3RP_material_*.m``).
 A material file is plain JSON (format ``KROGER material 1``) with the band
 fields (``EgRef``, ``EvRef``, ``NcRef``, ``NvRef`` at ``TRef``, the
 temperature dependence, ``electron_affinity_eV``, ``eps_r``), the carrier,
-lattice and site fields, a description, its sources and the defect and
-reaction databases it goes with.  A layer then holds only what is its own:
-its name, thickness, mesh, doping and ``material``.
+lattice and site fields, a description and its sources.  It names no
+database: the layers do.  A layer holds only what is its own: its name,
+thickness, mesh, doping, ``material`` and, if it needs them, its own
+databases.
 
 The band offset between two layers comes only from the two materials: the
 conduction band steps by the difference of their electron affinities and

@@ -1,3 +1,4 @@
 _build/
 examples/
 sg_execution_times.rst
+benchmarks/

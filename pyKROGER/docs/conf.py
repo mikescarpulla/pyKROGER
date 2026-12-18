@@ -1,7 +1,7 @@
 """Sphinx configuration of the KROGER documentation (MATLAB and Python versions).
 
 Build from this folder with ``sphinx-build -b html . _build/html``.  The
-examples in ``gallery/`` are run during the build (sphinx-gallery), so every
+examples in ``gallery/`` and ``benchmark_gallery/`` are run during the build (sphinx-gallery), so every
 plot on the site comes from the code shown beside it.
 """
 
@@ -25,8 +25,8 @@ extensions = [
 ]
 
 sphinx_gallery_conf = {
-    'examples_dirs': ['gallery'],
-    'gallery_dirs': ['examples'],
+    'examples_dirs': ['gallery', 'benchmark_gallery'],
+    'gallery_dirs': ['examples', 'benchmarks'],
     'filename_pattern': r'/plot_',
     'ignore_pattern': r'docs_problems\.py',
     'within_subsection_order': 'FileNameSortKey',
@@ -36,7 +36,7 @@ sphinx_gallery_conf = {
     'image_scrapers': ('matplotlib',),
 }
 
-exclude_patterns = ['_build', 'gallery/README.txt', 'MATLAB_to_Python.md', 'PORTING_STATUS.md']
+exclude_patterns = ['_build', 'gallery/README.txt', 'benchmark_gallery/README.txt', 'MATLAB_to_Python.md', 'PORTING_STATUS.md']
 html_theme = 'pydata_sphinx_theme'
 html_title = 'KROGER'
 html_static_path = ['_static']

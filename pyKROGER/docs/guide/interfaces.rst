@@ -1,11 +1,10 @@
-Interfaces and contacts
-=======================
+Faces, contacts and interfaces
+==============================
 
-This page collects the rules for how carriers and defects cross the
-boundaries of a D3RP wafer: the two faces (contacts or free surfaces) and
-the boundaries between layers.  Every option below is off unless its field
-is set, so an older problem gives the same run.  The full reference, with
-every field, is ``D3RP/README_D3RP.md`` in the KROGER repository.
+How carriers and defects cross the faces of a wafer (contacts or free
+surfaces) and the boundaries between its layers.  Every option is off until
+its field is set.  The full field reference is ``D3RP/README_D3RP.md`` in
+the KROGER repository.
 
 Free surfaces in an anneal
 --------------------------
@@ -49,7 +48,7 @@ Contacts in a device run (D3RP1D_TD)
 * **Schottky contacts** (``EFs_ref = 'Ec'`` or ``'Ev'``) pin the band edge
   at the barrier height.  With ``schottky_thermionic_emission_contact`` the
   band carriers there cross by thermionic emission (Crowell and Sze; see
-  the Schottky example of section 5), with image-force lowering from
+  the Schottky diode benchmark), with image-force lowering from
   ``schottky_ifl_eps_r``.  Localized carriers cannot enter the metal and
   keep an explicit velocity.
 * **Barriers for either carrier at either face**: ``schottky_barriers``
@@ -119,13 +118,13 @@ States and species on faces and layer boundaries
 Boundaries between layers
 -------------------------
 
-All layers of ``conditions.layers`` have the same defects and reactions.
 Carriers and defects cross a layer boundary by drift and diffusion like
-anywhere else; the fixed doping and the defect totals change from layer to
-layer.  The mesh puts a node on every boundary and refines there.  A
-layered wafer has both faces (no symmetric half) and no surface growth.
+anywhere else.  The mesh puts a node on every boundary and refines there.
+A layered wafer has both faces (no symmetric half) and no surface growth.
+Layers usually name materials ("Files and structures"), and each may use
+its own databases.
 
-Each layer may also give its own bands and permittivity:
+A layer may also give its own bands and permittivity directly:
 ``electron_affinity_eV``, ``band_gap_eV``, ``Nc_cm3``, ``Nv_cm3`` and
 ``eps_r``, each a number or a ``[front, back]`` pair for a graded layer
 (linear in depth; ``Nc`` and ``Nv`` linear in their logarithm).  A layer
@@ -217,14 +216,3 @@ The problem names its files in ``problem.interface_files`` (or a script
 passes them in memory as ``interfaces``), and the results record holds a
 copy of every interface used.  See the gallery page "Interface files: one
 pair of materials, two orientations".
-
-Checks
-------
-
-Before every run the problem checker stops on errors (missing or
-conflicting inputs, a barrier outside the gap, an unbalanced interface
-reaction) and asks about warnings (``accept_warnings=True`` goes on).
-After every run ``result.checks`` holds a pass/fail table: Poisson
-residual, charge balance, element and charge conservation, current
-continuity, contact conditions, site occupancy, detailed balance and the
-step statistics.

@@ -1,5 +1,5 @@
-KROGER in MATLAB
-================
+MATLAB and Python
+=================
 
 KROGER has a MATLAB version (the `KROGER repository
 <https://github.com/mikescarpulla/KROGER>`_, which also runs in Octave) and a
@@ -48,3 +48,15 @@ The first example on this site, in MATLAB::
 
 Every regression example in the KROGER repository (``examples/E01 ...``)
 has a Python twin with the same number in ``pyKROGER/examples``.
+
+Building this site
+------------------
+
+::
+
+    pip install -r docs/requirements.txt
+    cd docs
+    sphinx-build -b html . _build/html
+
+The examples and benchmarks run during the build.  GitHub builds and
+publishes the site from the ``main`` branch of pyKROGER.
