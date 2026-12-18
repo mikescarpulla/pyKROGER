@@ -34,10 +34,15 @@ own.  Its fields:
                                their location
   sites, sheet_species,        sheet species that exist only on the
   reactions, reservoir,        interface, their reactions with the species
-  metal_mu_eV                  at the face, the metal and the ambient: the
-                               fields of a conditions.interfaces entry
+  metal_mu_eV,                 at the face (X@face), on either side of a
+  blocked_species              boundary between layers (X@front, X@back),
+                               the metal and the ambient, and the species
+                               that cross a boundary only by those
+                               reactions: the fields of a
+                               conditions.interfaces entry
                                (pykroger.d3rp.interface_reactions) without
-                               its location; contacts only for now
+                               its location.  front and back are the sides
+                               of the file's materials pair
   transport                    how the carriers cross the interface:
     model                      between two layers 'thermionic' (default:
                                thermionic emission of the band carriers over
@@ -115,12 +120,14 @@ pykroger.d3rp.material_conditions, then for each placed interface
                   contact node).  The conditions must not give that contact's
                   transport too.
   between layers  its states as conditions.interface_defects at the
-                  boundary; its dipoles step the electron affinity of every
+                  boundary; its sheet species, reactions and blocked species
+                  as one conditions.interfaces entry at the boundary (placed
+                  the other way round, X@front and X@back swap); its dipoles
+                  step the electron affinity of every
                   layer on the far side of the interface from the reference
                   layer; with transport 'thermionic' the band carriers cross
                   the boundary by thermionic emission
-                  (conditions.heterojunction_thermionic_boundaries).  Sheet
-                  species and reactions between layers are not built.
+                  (conditions.heterojunction_thermionic_boundaries).
 The entries it adds carry from_interface (the interface name), and the
 contact transport fields it adds are listed in
 conditions.contact_transport_fields_added, so a later call removes them
@@ -142,10 +149,10 @@ from .thermionic_contact import SWITCH_FIELD, is_schottky_side, thermionic_conta
 INTERFACE_FORMAT = 'KROGER interface 1'
 DESCRIPTION_FIELDS = ('format', 'name', 'description', 'sources', 'orientation', 'termination')
 CONTENT_FIELDS = ('materials', 'dipoles', 'states', 'sites', 'sheet_species', 'reactions', 'reservoir',
-                  'metal_mu_eV', 'transport')
+                  'metal_mu_eV', 'blocked_species', 'transport')
 INTERFACE_FIELDS = DESCRIPTION_FIELDS + CONTENT_FIELDS
 DIPOLE_FIELDS = ('name', 'count_cm2', 'separation_nm', 'charge_e', 'eps_r')
-REACTION_FIELDS = ('sites', 'sheet_species', 'reactions', 'reservoir', 'metal_mu_eV')
+REACTION_FIELDS = ('sites', 'sheet_species', 'reactions', 'reservoir', 'metal_mu_eV', 'blocked_species')
 TRANSPORT_MODELS = ('thermionic', 'drift_diffusion')
 CONTACT_TRANSPORT_MODELS = ('thermionic', 'equilibrium', 'surface_velocity')
 TRANSPORT_FIELDS = ('model', 'surface_velocity_cm_s', 'richardson_A_cm2K2', 'richardson_hole_A_cm2K2',
@@ -532,10 +539,8 @@ def interface_conditions(conditions, materials, interfaces):
         for m, state in enumerate(states):
             if _get(state, 'location') is not None:
                 raise ValueError(f'{label}: states[{m}] gives a location; the placement says where it is')
-        if 0 < b < count and any(_get(interface, field) is not None
-                                 for field in ('sites', 'sheet_species', 'reactions')):
-            raise ValueError(f'{label}: sheet species and reactions between two layers are not built (they are '
-                             f'built at the contacts)')
+        if b in (0, count) and _get(interface, 'blocked_species') is not None:
+            raise ValueError(f'{label}: blocked_species is for an interface between two layers')
         location = LEFT if b == 0 else (RIGHT if b == count else b)
         for state in states:
             entry = Struct(copy.deepcopy(dict(state)))
@@ -569,6 +574,15 @@ def interface_conditions(conditions, materials, interfaces):
                         entry[field] = copy.deepcopy(reaction_parts[field])
                 faces_added.append(entry)
         else:
+            if any(reaction_parts.get(field) is not None
+                   for field in ('sites', 'sheet_species', 'reactions', 'blocked_species')):
+                entry = Struct(name=placed.interface, location=location, from_interface=placed.interface)
+                for field in REACTION_FIELDS:
+                    if reaction_parts.get(field) is not None:
+                        entry[field] = copy.deepcopy(reaction_parts[field])
+                if sign < 0 and entry.get('reactions') is not None:
+                    entry.reactions = [_swap_sides(reaction) for reaction in _as_list(entry.reactions)]
+                faces_added.append(entry)
             back_eps_r = _layer_eps_r(out, b) if sign > 0 else _layer_eps_r(out, b - 1)
             steps[b] = _dipole_step_eV(dipoles, sign, back_eps_r, out)
             if model == 'thermionic':
@@ -600,6 +614,23 @@ def interface_conditions(conditions, materials, interfaces):
         out.layers = layers
     out[RESOLVED] = True
     return out
+
+
+def _swap_sides(reaction):
+    """A reaction of an interface placed the other way round: X@front and
+    X@back swap."""
+    reaction = Struct(copy.deepcopy(dict(reaction)))
+    for field in ('reactant_names', 'product_names'):
+        names = _get(reaction, field)
+        if names is None:
+            continue
+        swapped = []
+        for text in ([names] if isinstance(names, str) else list(names)):
+            name, _, place = str(text).rpartition('@')
+            tag = place.strip().lower()
+            swapped.append(f'{name}@back' if tag == 'front' else f'{name}@front' if tag == 'back' else str(text))
+        reaction[field] = swapped
+    return reaction
 
 
 def _reference_index(conditions):

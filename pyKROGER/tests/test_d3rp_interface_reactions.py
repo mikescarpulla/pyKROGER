@@ -218,7 +218,7 @@ def test_jacobian_matches_finite_differences(dipole_nm):
     (lambda e: e.reactions[0].update(reactant_names=['M_{i}^{+1}@face']), 'site M_site does not balance'),
     (lambda e: e.reactions[1].update(reactant_names=['M_{s}^{+1}@sheet', 'e^{-}@ambient']), 'not an element'),
     (lambda e: e.reactions[0].update(kb_mode='irreversible'), 'irreversible'),
-    (lambda e: e.update(location='middle'), "location must be 'left' or 'right'"),
+    (lambda e: e.update(location='middle'), "location must be 'left'"),
 ])
 def test_checker_messages(change, text):
     entry = _M_trap()

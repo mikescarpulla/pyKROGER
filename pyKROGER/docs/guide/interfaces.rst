@@ -139,13 +139,59 @@ on a plane.
   the other end (tests/test_d3rp_back_face_interfaces.py; MATLAB
   ``examples/E44_back_face_interfaces.m``).  An interfacial layer stays at
   the left contact only.
-* ``interfaces``: chemical species on a face, made and removed by reactions
-  with the bulk species at the face (``X@face``), the band carriers there
-  (``e^{-}@face``), the sheet itself (``S@sheet``) and the reservoir beyond
-  it (``El@metal``, ``El@ambient``, ``e^{-}@metal``).  Every reaction must
-  balance atoms, sites and charge; the checker names what does not.  Back
-  rates follow from the standard energies by detailed balance unless a
-  reaction is marked ``irreversible``.
+* ``interfaces``: chemical species on a face or a layer boundary, made and
+  removed by reactions with the bulk species at the face (``X@face``), the
+  band carriers there (``e^{-}@face``), the sheet itself (``S@sheet``) and
+  the reservoir beyond it (``El@metal``, ``El@ambient``, ``e^{-}@metal``).
+  Every reaction must balance atoms, sites and charge; the checker names
+  what does not.  Back rates follow from the standard energies by detailed
+  balance unless a reaction is marked ``irreversible``.  On a boundary
+  between layers the bulk species of each side are named separately (next
+  section).
+
+Sheet species and reactions at a layer boundary
+-----------------------------------------------
+
+An ``interfaces`` entry can also sit on the boundary between two layers,
+with sheet species, reactions and rules for which species may cross.
+
+A heterojunction can hold adsorbed or segregated species, traps that
+exchange carriers with both sides, or a barrier that some defects cannot
+cross by plain diffusion.  These need the bulk species on each side to be
+named separately, because the two sides have different bands and, with
+layer databases, different species.
+
+* **Where.**  ``location = k`` puts the entry on the boundary between layers
+  k and k+1 (counted from the front, from 1).  The reservoir must be
+  ``'none'``.
+* **Which side.**  A reaction names a bulk species of the front layer as
+  ``X@front`` and one of the back layer as ``X@back``; ``X@face`` is for the
+  faces only.  ``h^{+}@front`` is the hole density in the last node of the
+  front layer, ``h^{+}@back`` that in the first node of the back layer.
+  Each term takes the bands and the database of its own side, so a trap
+  that exchanges holes with the front layer, the back layer or both reaches
+  the same equilibrium: the band offset enters both sides consistently.
+* **Crossing rules.**  ``blocked_species`` lists bulk species that cross the
+  boundary only through the entry's reactions: drift and diffusion across
+  the boundary face are switched off for them.  A velocity reaction
+  ``X@front -> X@back`` then sets the crossing rate.  A fast one gives the
+  same result as unblocked drift and diffusion; a slow one keeps each
+  layer's amount.  Species that move by mediated diffusion cannot be
+  blocked.
+* **Currents.**  What the reactions move across the boundary is added to
+  the flux of that face in the results, so the currents and the
+  conservation checks see a continuous current.
+* **Not allowed here.**  Dipole sheet species (a dipole between two layers
+  is given in an interface file and steps the electron affinity), carriers
+  at the metal, and the image potential together with interface reactions.
+  The steady state with blocked species falls back to pseudo-transient
+  time integration and says why.
+
+Checks: tests/test_d3rp_layer_boundary_interfaces.py and MATLAB
+``examples/E45_layer_boundary_interfaces.m`` (the Jacobian against finite
+differences; the same equilibrium from either side; fast and slow
+crossing; continuous currents; the checker's messages; interface files on
+a boundary; MATLAB and Python agree to 5e-10).
 
 Boundaries between layers
 -------------------------
@@ -180,13 +226,12 @@ analytical benchmarks.
 Trap-assisted tunneling, field-enhanced emission and Poole-Frenkel
 lowering use the local trap levels.  Interface states at a boundary follow
 the bands of their node: each depth is measured from the conduction band
-there.  Position-dependent bands do not work yet with precipitates,
-interface reactions or surface growth; the run stops and names the
-feature.  Interface files (next section) are the usual way to put states,
+there, and the reactions of an interface entry on a boundary follow the
+bands of each side.  Position-dependent bands do not work yet with
+precipitates or surface growth; the run stops and names the feature.  Interface files (next section) are the usual way to put states,
 dipoles and a transport model on a boundary.  A layer with
 ``insulator_flag = 'On'`` is an insulator (see the MOS capacitor page).
-Not yet available: reactions at a layer boundary and tunneling through
-internal barriers.
+Not yet available: tunneling through internal barriers.
 
 Interface files
 ---------------
@@ -199,9 +244,9 @@ interface file (format ``KROGER interface 1``,
 one specific interface: the materials on either side (``materials``, front
 then back; at a contact the outer side is the metal or the ambient), its
 ``orientation`` and ``termination``, its fixed ``dipoles``, its electronic
-``states`` (entries of ``interface_defects`` without a location), sheet
-species and reactions at a contact (the fields of an ``interfaces`` entry),
-and its ``transport``.  The same two materials
+``states`` (entries of ``interface_defects`` without a location), its sheet
+species, reactions and ``blocked_species`` (the fields of an ``interfaces``
+entry; ``blocked_species`` between layers only), and its ``transport``.  The same two materials
 with another orientation or termination are another interface, with a file
 of its own.
 
@@ -224,7 +269,10 @@ materials of each interface are checked against those of the layers on
 either side before the run (an interface placed the other way round is used
 with its dipoles reversed).  Between two layers the default transport is
 thermionic emission over the band step, only across that boundary;
-``transport = {'model': 'drift_diffusion'}`` turns it off.  At either
+``transport = {'model': 'drift_diffusion'}`` turns it off.  Its sheet
+species, reactions and blocked species become one ``interfaces`` entry at
+that boundary; placed the other way round, ``X@front`` and ``X@back`` swap
+in its reactions.  At either
 contact the states and dipoles go on that contact (a fixed dipole is a
 dipole sheet species with no reactions; its permittivity defaults to that
 of the semiconductor at the contact).
@@ -247,8 +295,6 @@ same contact's transport too, and a Richardson constant or image-force
 permittivity is one value for both contacts.  A contact interface without
 ``transport`` keeps the transport of the conditions, and the barrier
 height stays in the conditions (``EFs_left_eV``, ``EFs_right_eV``).
-Not built yet: sheet species and reactions between two layers; the run
-stops and says so.
 The problem names its files in ``problem.interface_files`` (or a script
 passes them in memory as ``interfaces``), and the results record holds a
 copy of every interface used.  See the gallery page "Interface files: one

@@ -315,9 +315,11 @@ def test_refusals(setup):
         interface_conditions(_placed(plain), [material, wide], [_interface(materials=('AB', 'XY'))])
     with pytest.raises(ValueError, match='not among the interfaces given'):
         interface_conditions(_placed(plain), [material, wide], [])
-    with pytest.raises(ValueError, match='not built'):
-        interface_conditions(_placed(plain), [material, wide],
-                             [_interface(sites=[Struct(name='s', density_cm2=1e14)])])
+    with pytest.raises(ValueError, match='blocked_species is for an interface between two layers'):
+        named = copy.deepcopy(plain)
+        named.layer_interfaces = [Struct(interface='Ni/AB', location='left')]
+        interface_conditions(named, [material, wide], [_interface(name='Ni/AB', materials=('Ni', 'AB'),
+                                                                  blocked_species=['M_{i}^{+1}'])])
     with pytest.raises(ValueError, match='not neighbours'):
         named = copy.deepcopy(plain)
         named.layer_interfaces = [Struct(interface='AB/AB-wide (001)', location=['n', 'p'])]

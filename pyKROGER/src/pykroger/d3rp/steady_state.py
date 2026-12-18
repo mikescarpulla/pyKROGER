@@ -84,7 +84,7 @@ def interface_laws(interface, model):
     faces = interface.get('faces', None)
     sheet_first = interface.n_unknowns
     if faces is not None:
-        if np.size(faces.r_entry):
+        if np.size(faces.r_entry) or np.size(faces.get('blocked_species', [])):
             return None
         sheet_first = faces.first_unknown
     laws = []
@@ -516,7 +516,9 @@ def steady_state(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=
                   converged=False, pseudo_transient_steps=0)
     reasons = []
     if state_laws is None:
-        reasons.append('interface reactions' if np.size(interface.get('faces', Struct()).get('r_entry', []))
+        faces = interface.get('faces', Struct())
+        reasons.append('interface reactions' if np.size(faces.get('r_entry', []))
+                       else 'species blocked at a layer boundary' if np.size(faces.get('blocked_species', []))
                        else 'interface states with a capture carrier that does not diffuse')
         state_laws = []
     if model.get('precips_index', None) is not None and np.size(model.precips_index) > 0:

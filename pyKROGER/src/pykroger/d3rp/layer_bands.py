@@ -339,9 +339,9 @@ def attach_band_profile(model, conditions, mesh):
     unsupported = []
     if 'precips_index' in model:
         unsupported.append('precipitates')
-    # interface states follow the bands of their node (d3rp.interface_states);
-    # interface reactions (and the image potential) do not yet, but sheet
-    # species without reactions (such as fixed dipoles) need no bands
+    # interface states follow the bands of their node (d3rp.interface_states),
+    # and interface reactions the bands and layer databases of each term's
+    # node (d3rp.interface_reactions); neither follows the image potential yet
     from .image_potential import image_potential_on
     bands_only = layer_band_inputs(conditions) is not None and not image_potential_on(conditions) \
         and model.get('layer_species', None) is None
@@ -350,9 +350,7 @@ def attach_band_profile(model, conditions, mesh):
     face_entries = conditions.get('interfaces', []) or []
     if isinstance(face_entries, dict):
         face_entries = [face_entries]
-    with_reactions = [entry for entry in face_entries
-                      if len((entry.get('reactions', None) if isinstance(entry, dict) else None) or []) > 0]
-    if (with_reactions if bands_only else face_entries):
+    if face_entries and image_potential_on(conditions):
         unsupported.append('interface reactions (interfaces)')
     if conditions.get('surface_growth_flag', 'Off') == 'On':
         unsupported.append('surface growth')

@@ -291,6 +291,13 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         # no species crosses a face that touches a node where it is absent
         absent_face = database.species_absent[:, :-1] | database.species_absent[:, 1:]
         Dh = np.where(absent_face, 0.0, Dh)
+    # species blocked at a boundary between layers (conditions.interfaces
+    # blocked_species, d3rp.interface_reactions): they cross the face from
+    # the boundary node to the next node only by the interface's reactions
+    faces_between = interface.get('faces', None) if interface is not None else None
+    if faces_between is not None and faces_between.get('blocked_species', np.zeros(0)).size:
+        Dh = np.array(Dh, dtype=float, copy=True)
+        Dh[faces_between.blocked_species, faces_between.blocked_faces] = 0.0
     cL = c[:, :-1]
     cR = c[:, 1:]
     Flux = Dh * (Bp * cL - Bm * cR)
@@ -572,6 +579,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
 
     aux.c = c
     aux.Flux = Flux
+    if interface is not None and np.any(states.crossing != 0):
+        # what the reactions of an interface between layers move across its
+        # boundary counts as flux across the boundary face
+        aux.Flux = Flux + states.crossing
     aux.rate = rate
     aux.Rp = Rp
     aux.rho = rho

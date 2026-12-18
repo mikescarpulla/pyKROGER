@@ -1089,7 +1089,7 @@ def _check_warnings(conditions, start, report):
 
 
 INTERFACES_FIELDS = ('name', 'location', 'reservoir', 'sites', 'sheet_species', 'reactions', 'metal_mu_eV',
-                     'interfacial_layer_nm', 'interfacial_layer_eps_r', 'from_interface')
+                     'interfacial_layer_nm', 'interfacial_layer_eps_r', 'blocked_species', 'from_interface')
 SHEET_SPECIES_FIELDS = ('name', 'charge', 'site', 'elements', 'standard_energy_eV', 'initial_cm2',
                         'dipole_separation_nm', 'dipole_charge_e', 'dipole_eps_r')
 INTERFACE_REACTION_FIELDS = ('name', 'reactant_names', 'product_names', 'reactant_stoichiometry',
@@ -1147,18 +1147,47 @@ def _check_interfaces(conditions, defects, solver, report):
             for k in range(int(np.ravel(defects.cs_indices_lo)[d]), int(np.ravel(defects.cs_indices_hi)[d]) + 1):
                 species[list(defects.cs_names)[k]] = (float(cs_q[k]), cs_dm[k].copy())
     all_sheet = set()
+    num_layers = len(_layers(conditions))
+    mediated = set()
+    if defects is not None and str(conditions.get('mediated_diffusion_flag', 'Off')) == 'On':
+        mediator_names = list(defects.get('cs_diffusion_mediator_name', []) or [])
+        mediated = set(str(name) for name, mediator in zip(list(defects.cs_names), mediator_names) if mediator)
     for e_index, entry in enumerate(entries):
         label = f"interfaces({e_index + 1})"
         for field in _fields_of(entry):
             if field not in INTERFACES_FIELDS:
                 warnings.append(f'{label}.{field} is not a field of an interfaces entry (ignored); the fields are '
                                 f"{', '.join(INTERFACES_FIELDS)}")
-        location = str(_entry_value(entry, 'location') or '').strip().lower()
+        raw_location = _entry_value(entry, 'location')
+        location = str(raw_location if raw_location is not None else '').strip().lower()
+        between = False
+        location_known = True
         if location not in ('left', 'right'):
-            errors.append(f"{label}: location must be 'left' or 'right' (internal interfaces are not built yet)")
+            boundary = _entry_number(entry, 'location')
+            if np.isfinite(boundary) and boundary == round(boundary) and 1 <= boundary <= num_layers - 1:
+                between = True
+                location = int(round(boundary))
+            else:
+                location_known = False
+                where = (f'1 to {num_layers - 1} for these layers' if num_layers >= 2
+                         else 'these conditions have one layer, so no boundary')
+                errors.append(f"{label}: location must be 'left' (the left contact), 'right' (the back face) or a "
+                              f"layer boundary k (between layers k and k+1; {where})")
         reservoir = str(_entry_value(entry, 'reservoir') or 'none').strip().lower()
         if reservoir not in RESERVOIRS:
             errors.append(f'{label}: reservoir must be one of {", ".join(RESERVOIRS)}')
+        elif between and reservoir != 'none':
+            errors.append(f'{label}: an interface between two layers has no reservoir (none)')
+        blocked = _entry_value(entry, 'blocked_species') or []
+        blocked = [blocked] if isinstance(blocked, str) else [str(name) for name in list(blocked)]
+        if blocked and not between and location_known:
+            errors.append(f'{label}: blocked_species is for an interface between two layers')
+        for name in blocked:
+            if element_names is not None and name not in species:
+                errors.append(f'{label}: blocked_species {name} is not a species of the run')
+            if name in mediated:
+                errors.append(f'{label}: blocked_species {name} moves by mediated diffusion, which cannot be blocked '
+                              f'at a boundary')
         layer_nm = _entry_number(entry, 'interfacial_layer_nm')
         if np.isfinite(layer_nm):
             if location != 'left':
@@ -1202,6 +1231,9 @@ def _check_interfaces(conditions, defects, solver, report):
                     else:
                         elements[element_names.index(element)] = float(count)
             d_nm = _entry_number(sp, 'dipole_separation_nm')
+            if between and np.isfinite(d_nm) and d_nm != 0:
+                errors.append(f'{label} sheet species {name} is a dipole; a dipole between two layers is given in the '
+                              f'interface file (dipoles), which steps the electron affinity')
             if np.isfinite(d_nm) and d_nm != 0:
                 eps = _entry_number(sp, 'dipole_eps_r')
                 if np.isfinite(eps) and not eps > 0:
@@ -1247,7 +1279,8 @@ def _check_interfaces(conditions, defects, solver, report):
                 for text, count in zip(names, nu):
                     text = str(text).strip()
                     if '@' not in text:
-                        errors.append(f'{rlabel}: the name {text} has no place tag (@face, @sheet, @metal, @ambient)')
+                        errors.append(f'{rlabel}: the name {text} has no place tag (@face, @front, @back, @sheet, '
+                                      f'@metal, @ambient)')
                         balance_ok = False
                         continue
                     name, place = text.rsplit('@', 1)
@@ -1256,7 +1289,15 @@ def _check_interfaces(conditions, defects, solver, report):
                         errors.append(f'{rlabel}: unknown place tag @{place}')
                         balance_ok = False
                         continue
-                    if place == 'face':
+                    if place in ('face', 'front', 'back'):
+                        if not location_known:
+                            pass
+                        elif between and place == 'face':
+                            errors.append(f'{rlabel}: {name}@face is for a face; between two layers name '
+                                          f'{name}@front (the front layer) or {name}@back (the back layer)')
+                        elif not between and place != 'face':
+                            errors.append(f'{rlabel}: {name}@{place} is for an interface between two layers; at a face '
+                                          f'name {name}@face')
                         if sign < 0:
                             bulk_reactants += count
                             if name in carriers:

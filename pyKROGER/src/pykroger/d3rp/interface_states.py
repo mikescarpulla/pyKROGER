@@ -448,6 +448,7 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     faces = interface.get('faces', None)
     face = None
     species_gross = np.zeros((Ns, J))
+    crossing = np.zeros((Ns, J - 1))
     step = 0.0
     dstep_dz = np.zeros(0)
     step_right = 0.0
@@ -456,12 +457,14 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
         f0 = faces.first_unknown
         sheet = slice(f0, f0 + faces.n_sheet)
         lnc = np.log(np.maximum(c, 1e-300))
+        from .layer_bands import node_shift
         face = face_terms(faces, n[sheet], dn_dz[sheet], phi, c, dc_dw, lnc, dlnc_dw, delta, ddelta, kT, Ns, J, nv,
-                          need_jacobian)
+                          need_jacobian, node_shift(model, kT))
         production[sheet] += face.production
         gross[sheet] += face.gross
         carrier_loss += face.species_loss
         species_gross = face.species_gross
+        crossing = face.crossing
         step, dstep_dz = dipole_step(faces, n[sheet], dn_dz[sheet])
         step_right, dstep_right_dz = dipole_step(faces, n[sheet], dn_dz[sheet], RIGHT)
 
@@ -473,7 +476,7 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     F = (a0 * n + H) / dt - production
     scale = 1 / (a0 * dn_dz / dt + gross + 1e-300)
     out = Struct(n=n, F=F, scale=scale, carrier_loss=carrier_loss, charge=node_charge(interface, n, J),
-                 rows=None, cols=None, values=None, species_gross=species_gross,
+                 rows=None, cols=None, values=None, species_gross=species_gross, crossing=crossing,
                  face_rate=face.rate if face is not None else np.zeros(0),
                  dipole_step=step, dipole_columns=np.zeros(0, dtype=np.int64), dipole_values=np.zeros(0),
                  dipole_step_right=step_right, dipole_right_values=np.zeros(0))

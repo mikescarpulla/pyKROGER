@@ -154,9 +154,10 @@ tight `rtol` whose steps the floor's small jumps would otherwise keep small),
 the total current in the step control
 (`conditions.solver.current_step_control`) and defect states on either
 contact or on layer boundaries (`conditions.interface_defects`, plots in
-`pykroger.d3rp.plots.plot_interface_states`), chemical species on a face made
-and removed by interface reactions with the bulk, the band carriers and the
-metal or ambient, with interface dipoles (`conditions.interfaces`, also a
+`pykroger.d3rp.plots.plot_interface_states`), chemical species on a face or a
+layer boundary made and removed by interface reactions with the bulk (on
+either side of a boundary, with species that cross it only by those
+reactions), the band carriers and the metal or ambient, with interface dipoles (`conditions.interfaces`, also a
 problem stage field; `pykroger.d3rp.interface_reactions`), traps near the Schottky contact
 that exchange electrons with the metal by tunneling
 (`schottky_trap_tunneling_reactions`) and field-enhanced trap emission and
