@@ -144,12 +144,58 @@ higher side instead.  See the heterojunction and graded-gap pages of the
 analytical benchmarks.
 
 Trap-assisted tunneling, field-enhanced emission and Poole-Frenkel
-lowering use the local trap levels.  Position-dependent bands do not work
-yet with precipitates, interface states, interface reactions or surface
-growth; the run stops and names the feature.  A layer with
+lowering use the local trap levels.  Interface states at a boundary follow
+the bands of their node: each depth is measured from the conduction band
+there.  Position-dependent bands do not work yet with precipitates,
+interface reactions or surface growth; the run stops and names the
+feature.  Interface files (next section) are the usual way to put states,
+dipoles and a transport model on a boundary.  A layer with
 ``insulator_flag = 'On'`` is an insulator (see the MOS capacitor page).
 Not yet available: reactions at a layer boundary and tunneling through
 internal barriers.
+
+Interface files
+---------------
+
+An interface file (format ``KROGER interface 1``,
+``pykroger.d3rp.interface_files``; MATLAB ``D3RP_interface_*.m``) describes
+one specific interface: the materials on either side (``materials``, front
+then back; at a contact the outer side is the metal or the ambient), its
+``orientation`` and ``termination``, its fixed ``dipoles``, its electronic
+``states`` (entries of ``interface_defects`` without a location), sheet
+species and reactions at a contact (the fields of an ``interfaces`` entry),
+and between two layers its ``transport`` model.  The same two materials
+with another orientation or termination are another interface, with a file
+of its own.
+
+There is no band offset field.  The band offset between two layers is the
+difference of the electron affinities of their materials plus the step of
+the interface's fixed dipoles.  Each dipole entry gives the number of
+dipoles per area (``count_cm2``) and the length of each (``separation_nm``,
+positive with the positive charge toward the back side) as separate inputs,
+with the charge of each end (``charge_e``, default 1) and the permittivity
+across it (``eps_r``, default that of the back side).  One dipole is one
+positive and one negative charge, and the step is
+:math:`N q q_e d/(\varepsilon_0\varepsilon_r)`, electrons on the side of
+the positive charges being lower.  The running offset also moves with the
+charge of the interface states.
+
+``conditions.layer_interfaces`` places interfaces: each entry names one
+(``interface``) and its ``location``: ``'left'``, ``'right'`` or a pair of
+neighbouring layer names.  The layers must name materials, and the
+materials of each interface are checked against those of the layers on
+either side before the run (an interface placed the other way round is used
+with its dipoles reversed).  Between two layers the default transport is
+thermionic emission over the band step, only across that boundary;
+``transport = {'model': 'drift_diffusion'}`` turns it off.  At the front
+contact the states and dipoles go on the contact (a fixed dipole is a
+dipole sheet species with no reactions) and the contact's transport stays
+in the conditions.  Not built yet: states and dipoles at the back face, and
+sheet species and reactions between two layers; the run stops and says so.
+The problem names its files in ``problem.interface_files`` (or a script
+passes them in memory as ``interfaces``), and the results record holds a
+copy of every interface used.  See the gallery page "Interface files: one
+pair of materials, two orientations".
 
 Checks
 ------

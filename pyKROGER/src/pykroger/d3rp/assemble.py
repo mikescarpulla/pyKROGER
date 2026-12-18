@@ -254,8 +254,15 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     # otherwise (x: the driving force dW, v_R the Richardson velocity), which
     # is zero at equal quasi-Fermi levels; written as Bp, Bm so that the
     # Jacobian terms below are those of the Scharfetter-Gummel flux
-    if band_shift is not None and str(conditions.get('heterojunction_thermionic_flag', 'Off')) == 'On':
+    # (or only across the boundaries of conditions.heterojunction_thermionic_boundaries,
+    # set by d3rp.interface_files for interfaces with thermionic transport)
+    thermionic_boundaries = conditions.get('heterojunction_thermionic_boundaries', None)
+    if band_shift is not None and (str(conditions.get('heterojunction_thermionic_flag', 'Off')) == 'On'
+                                   or thermionic_boundaries is not None):
         faces = model.band_profile.interface_faces
+        if str(conditions.get('heterojunction_thermionic_flag', 'Off')) != 'On':
+            chosen = np.isin(model.band_profile.interface_face_boundaries, np.atleast_1d(thermionic_boundaries))
+            faces = faces[chosen]
         if faces.size:
             carriers = model.icar[model.car_is_band]
             lnN_nodes = node_lnN(model, carriers)

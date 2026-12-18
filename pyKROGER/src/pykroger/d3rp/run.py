@@ -32,7 +32,9 @@ def build_model(conditions, defects, rxns, precips=None, layer_databases=None):
     when the layers name their own databases (d3rp.layer_databases,
     resolve_layer_databases; defects and rxns are then the union databases)."""
     from .material_files import check_materials_resolved
+    from .interface_files import check_interfaces_resolved
     check_materials_resolved(conditions)
+    check_interfaces_resolved(conditions)
     T = conditions.T_anneal
     is_anisotropic = conditions.get('diffusion_anisotropy_flag', 'Off') == 'On'
     if is_anisotropic and not conditions.get('depth_direction', ''):

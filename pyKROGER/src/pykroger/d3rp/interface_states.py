@@ -287,10 +287,25 @@ def build_interface(conditions, model, mesh, bcL, bcR=None, element_names=None):
     interface.metal_EF_eV = metal_EF_eV
     interface.faces = faces
     interface.Ec = float(model.bands.Ec)
+    # the bands at every node: with position-dependent bands
+    # (d3rp.layer_bands) each state's depth is measured from the conduction
+    # band at its own node, and its carriers have the levels and densities of
+    # states of that node
+    interface.node_Ec, interface.node_lnN, interface.node_car_E = _node_band_values(model, mesh.J)
     interface.layer = layer
     interface.phi_metal = np.nan
     interface.phi_start = float(bcL.phi)
     return interface
+
+
+def _node_band_values(model, J):
+    """Ec (J), ln N of every species (Ns x J) and the carrier levels (K x J)
+    at the nodes."""
+    from .layer_bands import node_bands, node_carrier_energies, node_lnN
+    Ec = np.broadcast_to(np.asarray(node_bands(model)[0], dtype=float), (J,)).copy()
+    lnN = np.broadcast_to(node_lnN(model, np.arange(model.Ns)), (model.Ns, J)).copy()
+    car_E = np.broadcast_to(node_carrier_energies(model), (len(model.icar), J)).copy()
+    return Ec, lnN, car_E
 
 
 def _expit(x):
@@ -310,10 +325,10 @@ def equilibrium_densities(interface, phi, E_ref, kT):
     and d(density)/d(phi of its node)."""
     n = np.zeros(interface.n_unknowns)
     dn = np.zeros(interface.n_unknowns)
-    Ec = interface.Ec
     for info in interface.entries:
         if info.get('sheet', False):
             continue
+        Ec = interface.node_Ec[info.node]
         charges = info.charges
         S = charges.size
         for b in range(info.depths_eV.shape[0]):
@@ -379,7 +394,8 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     k = carrier_of_species[s]
     # density of the carrier with its Fermi level at the level: ln c1 =
     # ln N + sgn (Ec - d - E_k)/kBT - delta (independent of phi)
-    ln_c1 = (model.lnN[s] + model.car_sgn[k] * (interface.Ec - interface.t_depth[m] - model.car_E[k]) / kT
+    ln_c1 = (interface.node_lnN[s, j]
+             + model.car_sgn[k] * (interface.node_Ec[j] - interface.t_depth[m] - interface.node_car_E[k, j]) / kT
              - delta[s, j])
     c1 = np.exp(ln_c1)
     carrier = c[s, j]
@@ -400,7 +416,7 @@ def interface_terms(interface, y, nv, J, phi, c, dc_dw, delta, ddelta, dlnc_dw, 
     has_metal = interface.t_metal > 0
     t_m = np.flatnonzero(has_metal)
     if t_m.size:
-        x = (interface.metal_EF_eV - (interface.Ec - interface.t_depth[t_m]) + kT * phi[node[t_m]]) / kT
+        x = (interface.metal_EF_eV - (interface.node_Ec[node[t_m]] - interface.t_depth[t_m]) + kT * phi[node[t_m]]) / kT
         share = _expit(x)       # occupied (lower state) share in equilibrium with the metal
         rate = interface.t_metal[t_m]
         R_metal = rate * (A[t_m] * share - B[t_m] * (1 - share))
@@ -559,7 +575,7 @@ def interface_outputs(interface, Yc, Xc, nv, conditions, model):
         for e_index in range(len(interface.entries)):
             members = interface.u_entry == e_index
             out.charge_C_cm2[e_index, k] = conditions.q * np.sum(interface.u_charge[members] * n[members])
-        out.barrier_eV[k] = interface.Ec - interface.metal_EF_eV - kT * Yc[k][0]
+        out.barrier_eV[k] = interface.node_Ec[0] - interface.metal_EF_eV - kT * Yc[k][0]
     # sheet species of conditions.interfaces (d3rp.interface_reactions): their
     # densities, the atoms they hold (cm^-2, per element) and the potential
     # step of the dipole species at the left contact (V)

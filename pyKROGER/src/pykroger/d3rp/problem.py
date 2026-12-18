@@ -49,6 +49,8 @@ from .common import set_solver_defaults
 from .layer_databases import (is_layer_database_set, layer_database_names, layer_database_set, layers_name_databases,
                               resolve_layer_databases)
 from .material_files import load_material, material_database_names, material_conditions, materials_used
+from .interface_files import (check_interface_materials, interface_conditions, interfaces_used, load_interface,
+                              _interface_dict)
 from .problem_check import check_files, check_materials, check_stages, decide
 from .start_changes import change_start
 from .self_heating import FIELDS as SELF_HEATING_FIELDS
@@ -115,7 +117,7 @@ def _shift(value, shift):
 
 
 def problem_from_conditions(conditions, stages, defects_file, rxns_file, name='', description='',
-                            material_files=None):
+                            material_files=None, interface_files=None):
     """A problem definition (Struct) from a conditions Struct, the stages (list of
     Structs or dicts) and the database files, for :func:`save_problem`.
 
@@ -125,15 +127,20 @@ def problem_from_conditions(conditions, stages, defects_file, rxns_file, name=''
     light_*) belong in the stages and are refused.  material_files
     (optional, layers that name materials, d3rp.material_files): {material
     name: material file}, stored as problem.material_files; the conditions
-    are those before material_conditions.
+    are those before material_conditions.  interface_files (optional,
+    d3rp.interface_files): {interface name: interface file}, stored as
+    problem.interface_files; conditions.layer_interfaces (where they go) is
+    stored as problem.layer_interfaces.
     """
-    if 'layer_materials_T_K' in conditions:
+    if 'layer_materials_T_K' in conditions or conditions.get('layer_interfaces_resolved', False):
         raise ValueError('problem_from_conditions: give the conditions before material_conditions (their layers '
                          'name the materials; the material values stay in the materials)')
     problem = Struct(format=PROBLEM_FORMAT, name=name, description=description, solver='D3RP1D_TD',
                      defects_file=defects_file, rxns_file=rxns_file)
     if material_files:
         problem.material_files = Struct(material_files)
+    if interface_files:
+        problem.interface_files = Struct(interface_files)
     for section in _SECTION_NAMES:
         problem[section] = Struct()
     problem.layers = []
@@ -144,6 +151,9 @@ def problem_from_conditions(conditions, stages, defects_file, rxns_file, name=''
             continue
         if field == 'layers':
             problem.layers = [Struct(layer) for layer in value]
+            continue
+        if field == 'layer_interfaces':
+            problem.layer_interfaces = [Struct(entry) for entry in value]
             continue
         if field == 'solver':
             problem.solver_settings = Struct(value)
@@ -224,7 +234,23 @@ def problem_materials(problem, folder='.', materials=None):
     return out
 
 
-def problem_conditions(problem, folder='.', materials=None, defects=None, rxns=None):
+def problem_interfaces(problem, folder='.', interfaces=None):
+    """{name: interface} of a problem: the interfaces given (a dict or a
+    list, in memory), else those of the files of problem.interface_files
+    (read from folder when relative; each interface is known by its own name,
+    interface.name); {} without either."""
+    if interfaces is not None:
+        return _interface_dict(interfaces)
+    out = {}
+    for name, file in problem.get('interface_files', Struct()).items():
+        path = file if os.path.isabs(file) or not os.path.exists(os.path.join(folder, file)) \
+            else os.path.join(folder, file)
+        interface = load_interface(path)
+        out[str(interface.name)] = interface
+    return out
+
+
+def problem_conditions(problem, folder='.', materials=None, defects=None, rxns=None, interfaces=None):
     """(conditions, defects, rxns) of a problem: physical constants + every
     section + the layers + the solver settings over set_solver_defaults; the
     databases are read from folder when their names are relative.
@@ -234,20 +260,29 @@ def problem_conditions(problem, folder='.', materials=None, defects=None, rxns=N
     {name: material} or a list), the defect database (as load_defects reads
     it) and the reaction database (as load_rxns reads it).  With layers that
     name materials, the conditions are those of material_conditions at the
-    problem's T_anneal."""
+    problem's T_anneal; with interfaces placed (problem.layer_interfaces,
+    d3rp.interface_files) those of interface_conditions, after the check of
+    the materials on either side of every interface.  interfaces (optional):
+    the interfaces in memory (a dict {name: interface} or a list)."""
     conditions = physical_constants()
     for section in _SECTION_NAMES + ('other',):
         for field, value in problem.get(section, Struct()).items():
             conditions[field] = _condition_value(field, value)
     if not _empty(problem.get('layers')):
         conditions.layers = _condition_value('layers', problem.layers)
+    if not _empty(problem.get('layer_interfaces')):
+        conditions.layer_interfaces = [Struct(entry) for entry in problem.layer_interfaces]
     set_solver_defaults(conditions)
     for field, value in problem.get('solver_settings', Struct()).items():
         if field in _INTEGER_SOLVER_FIELDS and isinstance(value, float) and value.is_integer():
             value = int(value)
         conditions.solver[field] = value
     table = problem_materials(problem, folder, materials)
-    conditions = material_conditions(conditions, table)
+    interface_table = problem_interfaces(problem, folder, interfaces)
+    messages = check_interface_materials(conditions, interface_table)
+    if messages:
+        raise ValueError('the interfaces do not fit the layers:\n  ' + '\n  '.join(messages))
+    conditions = interface_conditions(conditions, table, interface_table)
     if is_layer_database_set(defects):
         return conditions, defects, defects
     defects, rxns = problem_databases(problem, folder, defects, rxns, table)
@@ -406,7 +441,7 @@ PROBLEM_SOLVERS = ('D3RP1D_TD', '1D.TR', '1D.TD')
 
 
 def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, resume=False, materials=None,
-                defects=None, rxns=None):
+                defects=None, rxns=None, interfaces=None):
     """Run a problem definition (a file name or a problem Struct): its stages one
     after the other with D3RP1D_TD, each from the last profile of the one
     before (the first from the initial state of the conditions).
@@ -440,7 +475,10 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
     that name materials (d3rp.material_files) the conditions of every run
     (every piece of a temperature table or of self-heating) are built by
     material_conditions at that run's temperature, and every saved file also
-    holds the materials used.
+    holds the materials used.  interfaces (optional): the interfaces in
+    memory (d3rp.interface_files) in place of problem.interface_files; the
+    conditions of every run are then those of interface_conditions, and
+    every saved file also holds the interfaces used.
     """
     if isinstance(problem, str):
         problem, folder = load_problem(problem)
@@ -450,11 +488,16 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
     if problem.get('solver', 'D3RP1D_TD') not in PROBLEM_SOLVERS:
         raise ValueError('run_problem: problem.solver must be 1D.TD, 1D.TR or D3RP1D_TD (the stages are runs of D3RP1D_TD)')
     in_memory = [field for field, value in (('defects_file', defects), ('rxns_file', rxns),
-                                             ('material_files', materials)) if value is not None]
+                                             ('material_files', materials),
+                                             ('interface_files', interfaces)) if value is not None]
     file_report = check_files(problem, folder, in_memory=in_memory) if in_memory else check_files(problem, folder)
     decide(file_report, 'run_problem', accept_warnings)
     material_table = problem_materials(problem, folder, materials)
-    if material_table or defects is not None or rxns is not None:
+    interface_table = problem_interfaces(problem, folder, interfaces)
+    if interface_table:
+        conditions, defects, rxns = problem_conditions(problem, folder, material_table, defects, rxns,
+                                                       interface_table)
+    elif material_table or defects is not None or rxns is not None:
         conditions, defects, rxns = problem_conditions(problem, folder, material_table, defects, rxns)
     else:
         conditions, defects, rxns = problem_conditions(problem, folder)
@@ -463,6 +506,7 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
     # for the checks of the stages and the start changes; the runs get the set
     checked_defects, checked_rxns, _layer_info = resolve_layer_databases(conditions, defects, rxns)
     used = materials_used(conditions, material_table)
+    used_interfaces = interfaces_used(conditions, interface_table)
     decide(check_stages(problem, conditions, checked_defects, checked_rxns), 'run_problem', accept_warnings)
     stages = problem.stages if isinstance(problem.stages, list) else [problem.stages]
     results = []
@@ -476,7 +520,8 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
         if T_K is not None:
             run_conditions.T_anneal = T_K
             print(f'\n--- {run_stage.name}: from t = {stage_start + t_from:g} s ---')
-        run_conditions = material_conditions(run_conditions, material_table)
+        run_conditions = interface_conditions(run_conditions, material_table, interface_table) \
+            if interface_table else material_conditions(run_conditions, material_table)
         path = f'{save_prefix}_stage{k + 1}{suffix}.json' if save_prefix else None
         stage_name = run_stage.get('name') or name
         loaded = _resumed(path, stage_name, run_conditions, run_stage) if state.loading else None
@@ -515,6 +560,8 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
             saved = Struct(D3RP_sol=result, conditions=run_conditions, problem=problem)
             if used:
                 saved.materials = used
+            if used_interfaces:
+                saved.interfaces = used_interfaces
             save_json(path, saved,
                       f'pyKROGER.D3RP1D-TD problem {problem.get("name", "")}, {result.stage_name}')
             print(f'Saved {path}')
@@ -551,7 +598,8 @@ RESULTS_FORMAT = 'KROGER D3RP results 1'
 
 
 def run_problem_results(problem, folder=None, save_file=None, accept_warnings=False, materials=None, defects=None,
-                        rxns=None, save_prefix=None, resume=False, overwrite=False, description=''):
+                        rxns=None, save_prefix=None, resume=False, overwrite=False, description='',
+                        interfaces=None):
     """Run a problem (:func:`run_problem`) and return its results record: one
     Struct holding complete copies of everything the run used and every run
     it made, so that a calculation can be repeated, or a later one built,
@@ -561,13 +609,15 @@ def run_problem_results(problem, folder=None, save_file=None, accept_warnings=Fa
     - ``problem``: the problem definition (sections, layers, stages)
     - ``materials``: {name: material} of the materials the layers name
       (d3rp.material_files; {} without them)
+    - ``interfaces``: {name: interface} of the interfaces the layers place
+      (d3rp.interface_files; {} without them)
     - ``defect_database``, ``reaction_database``: the databases (as
       load_defects and load_rxns read them)
     - ``runs``: one Struct per run (stage, or piece of a stage with a
       temperature table or self-heating) with ``result`` (the D3RP1D_TD
       result) and ``conditions`` (the conditions of that run)
 
-    materials, defects, rxns: variables in memory used in place of the files
+    materials, defects, rxns, interfaces: variables in memory used in place of the files
     the problem names (read from folder otherwise).  save_file (optional):
     also saves the record as one pyKROGER JSON file (:func:`load_results`
     reads it), refusing an existing file unless overwrite=True.  save_prefix
@@ -575,7 +625,8 @@ def run_problem_results(problem, folder=None, save_file=None, accept_warnings=Fa
 
     Repeating a run:  ``again = run_problem_results(results.problem,
     materials=results.materials, defects=results.defect_database,
-    rxns=results.reaction_database, accept_warnings=True)``.
+    rxns=results.reaction_database, interfaces=results.interfaces,
+    accept_warnings=True)``.
     """
     if isinstance(problem, str):
         problem, folder = load_problem(problem)
@@ -585,13 +636,17 @@ def run_problem_results(problem, folder=None, save_file=None, accept_warnings=Fa
                               f'overwrite=True to replace it')
     table = problem_materials(problem, folder, materials)
     defects, rxns = problem_databases(problem, folder, defects, rxns, table)
+    interface_table = problem_interfaces(problem, folder, interfaces)
     record = Struct(format=RESULTS_FORMAT, description=description, problem=copy.deepcopy(problem),
-                    materials={}, defect_database=copy.deepcopy(defects), reaction_database=copy.deepcopy(rxns))
+                    materials={}, interfaces={}, defect_database=copy.deepcopy(defects),
+                    reaction_database=copy.deepcopy(rxns))
     given = {name: copy.deepcopy(material) for name, material in table.items()}
+    given_interfaces = {name: copy.deepcopy(interface) for name, interface in interface_table.items()}
     runs, all_conditions, _defects, _rxns = run_problem(problem, folder, save_prefix, accept_warnings, resume,
-                                                         table or None, defects, rxns)
+                                                         table or None, defects, rxns, interface_table or None)
     if all_conditions:
         record.materials = materials_used(all_conditions[0], given)
+        record.interfaces = interfaces_used(all_conditions[0], given_interfaces)
     record.runs = [Struct(result=result, conditions=conditions) for result, conditions in zip(runs, all_conditions)]
     if save_file:
         save_json(str(save_file), record, description or f'pyKROGER D3RP results of problem {problem.get("name", "")}')
@@ -605,4 +660,5 @@ def load_results(path):
     if not str(record.get('format', '')).startswith('KROGER D3RP results'):
         raise ValueError(f'{path} is not a D3RP results record (format "{RESULTS_FORMAT}")')
     record.materials = {str(name): material for name, material in record.get('materials', {}).items()}
+    record.interfaces = {str(name): interface for name, interface in record.get('interfaces', {}).items()}
     return record

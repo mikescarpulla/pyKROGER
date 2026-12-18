@@ -584,7 +584,7 @@ def _check_velocity_saturation(conditions, report):
 INTERFACE_FIELDS = ('name', 'location', 'kind', 'sheet_density_cm2', 'density_per_eV_cm2', 'neutral_level_below_Ec_eV',
                     'center_below_Ec_eV', 'U_eV', 'width_eV', 'bins', 'capture_carriers', 'capture_cross_section_cm2',
                     'capture_coefficient_cm3_s', 'metal_exchange_rate_s', 'interfacial_layer_nm',
-                    'interfacial_layer_eps_r')
+                    'interfacial_layer_eps_r', 'from_interface')
 
 
 def _entry_value(entry, field):
@@ -1082,7 +1082,7 @@ def _check_warnings(conditions, start, report):
 
 
 INTERFACES_FIELDS = ('name', 'location', 'reservoir', 'sites', 'sheet_species', 'reactions', 'metal_mu_eV',
-                     'interfacial_layer_nm', 'interfacial_layer_eps_r')
+                     'interfacial_layer_nm', 'interfacial_layer_eps_r', 'from_interface')
 SHEET_SPECIES_FIELDS = ('name', 'charge', 'site', 'elements', 'standard_energy_eV', 'initial_cm2',
                         'dipole_separation_nm', 'dipole_charge_e', 'dipole_eps_r')
 INTERFACE_REACTION_FIELDS = ('name', 'reactant_names', 'product_names', 'reactant_stoichiometry',
@@ -1351,7 +1351,7 @@ def check_files(problem, folder, report=None, in_memory=()):
     """Checks of a problem before its databases are loaded: database files it
     names that do not exist, and per-carrier inputs whose length differs from
     carrier_names (the databases cannot be loaded then).  in_memory: the
-    fields ('defects_file', 'rxns_file', 'material_files') whose files are
+    fields ('defects_file', 'rxns_file', 'material_files', 'interface_files') whose files are
     replaced by variables in memory (run_problem), not checked."""
     from .problem import _database_path
     if report is None:
@@ -1387,6 +1387,18 @@ def check_files(problem, folder, report=None, in_memory=()):
             except FileNotFoundError:
                 report.errors.append(f'the material file {file} of {name} does not exist (looked for {local} and in '
                                      f'the pyKROGER data folder data/materials)')
+    if 'interface_files' not in in_memory:
+        from .interface_files import interface_path
+        for name, file in problem.get('interface_files', Struct()).items():
+            local = file if os.path.isabs(file) else os.path.join(folder, file)
+            try:
+                interface_path(local if os.path.exists(local) else file)
+            except FileNotFoundError:
+                report.errors.append(f'the interface file {file} of {name} does not exist (looked for {local} and in '
+                                     f'the pyKROGER data folder data/interfaces)')
+    placed = problem.get('layer_interfaces', None)
+    if placed is not None and len(placed) and not problem.get('interface_files') and 'interface_files' not in in_memory:
+        report.errors.append('the problem places interfaces (layer_interfaces) and names no interface_files')
     return report
 
 

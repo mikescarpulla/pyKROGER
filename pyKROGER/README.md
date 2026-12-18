@@ -213,6 +213,15 @@ Differences from MATLAB:
   dependent shifts so each layer keeps detailed balance, and a species a
   layer's database leaves out is held at zero there.  Off unless a layer
   names a database.
+* Interface definition files (`pykroger.d3rp.interface_files`, format
+  "KROGER interface 1") describe one specific interface: the materials on
+  either side (checked against the layers before a run), orientation and
+  termination, fixed dipoles (number per area and length as separate
+  inputs), electronic states, sheet species and reactions at a contact, and
+  the transport across a layer boundary (thermionic emission by default).
+  There is no band offset field: the offset is the affinity difference plus
+  the dipole step.  `conditions.layer_interfaces` places them; the results
+  record holds copies of the interfaces used.
 * Results are saved as pyKROGER JSON (or `.mat` with `pykroger.io.save_mat`).
 * The legacy global searches for fixed element totals ('particleswarm_*',
   'grid_fminsearch') use SciPy stand-ins; the default Newton solver is the

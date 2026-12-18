@@ -260,9 +260,27 @@ How the layers share one model:
   own databases.
 
 The carrier, lattice and site fields are still those of the run conditions
-in every layer, and contacts and interfaces keep the problem's databases
-(interface files come next).  Layers that all use copies of the problem's
+in every layer, and contacts and interfaces keep the problem's databases.  Layers that all use copies of the problem's
 databases run exactly as without layer databases.  The results record holds
 the whole set as its ``defect_database`` and ``reaction_database``, so a
 run is repeated from it as before.  See the gallery page "A defect database
 for each layer".
+
+Interface files in a problem
+----------------------------
+
+A problem places interfaces with ``layer_interfaces`` (stored beside
+``layers``) and names their files in ``interface_files`` (interface name to
+file name, read from the problem's folder or the pyKROGER data folder
+``data/interfaces``).  ``run_problem(..., interfaces=...)`` and
+``run_problem_results(..., interfaces=...)`` take them from memory instead,
+so a script can change a dipole count or a state density between runs
+without writing a file; ``save_interface(path, interface)`` writes a changed
+interface as a new file and refuses to overwrite one unless
+``overwrite=True``.  The checker stops on a missing file, a placed interface
+that is not given, and an interface whose materials are not those of the
+layers on either side.  The conditions of every run are built by
+``interface_conditions(conditions, materials, interfaces)`` after the
+material resolution, every saved file holds the interfaces used, and the
+results record holds them as ``interfaces``, so a run is repeated from it as
+before.  The interface file format is described on the interfaces page.

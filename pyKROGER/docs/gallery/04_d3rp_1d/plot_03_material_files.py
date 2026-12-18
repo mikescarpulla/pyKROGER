@@ -15,8 +15,9 @@ The band offset between two layers comes only from the two materials: the
 conduction band steps by the difference of their electron affinities and
 the valence band by that plus the difference of their gaps, both taken at
 the run temperature.  There is no band-offset input, so the offset cannot
-disagree with the materials.  Interface dipoles, when an interface defines
-them, add to this (a later part of this work).
+disagree with the materials.  Interface dipoles, when an interface file
+defines them, add to this (see "Interface files: one pair of materials, two
+orientations").
 
 The materials are kept in memory as ordinary structures, keyed by their
 names.  A sweep changes a value in memory and runs again under the same

@@ -310,6 +310,19 @@ def _strip_resolution(conditions):
     conditions.layers = layers
     del conditions['layer_materials_T_K']
     conditions.pop('layer_material_databases', None)
+    # and what pykroger.d3rp.interface_files added after it
+    for field in ('interface_defects', 'interfaces'):
+        entries = conditions.get(field)
+        if entries is None:
+            continue
+        entries = [entries] if isinstance(entries, dict) else list(entries)
+        kept = [entry for entry in entries if _get(entry, 'from_interface') is None]
+        if kept:
+            conditions[field] = kept
+        else:
+            del conditions[field]
+    conditions.pop('heterojunction_thermionic_boundaries', None)
+    conditions.pop('layer_interfaces_resolved', None)
 
 
 def material_conditions(conditions, materials):

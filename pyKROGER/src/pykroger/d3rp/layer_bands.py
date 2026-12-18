@@ -53,6 +53,9 @@ emission, flux v_R*[c_L*exp(-x) - c_R] when the right side is higher for the
 carrier and v_R*[c_L - c_R*exp(x)] otherwise (x the driving force, v_R =
 v_th/sqrt(6 pi) = sqrt(kT/(2 pi m*)); Perlman and Feucht, Solid-State
 Electron. 7, 911 (1964), https://doi.org/10.1016/0038-1101(64)90070-X).
+conditions.heterojunction_thermionic_boundaries (a list of boundaries, each
+the number of layers in front of it; set by pykroger.d3rp.interface_files for
+interfaces with thermionic transport): the same, across those boundaries only.
 """
 
 import numpy as np
@@ -274,6 +277,8 @@ def _layer_band_profile(model, conditions, mesh):
                                                         profile.lnNc_ratio, profile.lnNv_ratio)
     # faces across a layer interface (the step of an abrupt heterojunction)
     profile.interface_faces = np.flatnonzero(node_layer[:-1] != face_layer)
+    # the boundary of each such face: the number of layers in front of it
+    profile.interface_face_boundaries = face_layer[profile.interface_faces]
     profile.symmetric = symmetric
     if image_g is not None:
         profile.image_g = image_g
@@ -292,6 +297,7 @@ def _flat_profile(model, conditions, mesh):
     profile.shift_g = np.zeros((model.Ns, J))
     profile.shift_lnN = np.zeros((model.Ns, J))
     profile.interface_faces = np.zeros(0, dtype=int)
+    profile.interface_face_boundaries = np.zeros(0, dtype=int)
     return profile
 
 
@@ -333,9 +339,20 @@ def attach_band_profile(model, conditions, mesh):
     unsupported = []
     if 'precips_index' in model:
         unsupported.append('precipitates')
-    if len(conditions.get('interface_defects', []) or []) > 0:
+    # interface states follow the bands of their node (d3rp.interface_states);
+    # interface reactions (and the image potential) do not yet, but sheet
+    # species without reactions (such as fixed dipoles) need no bands
+    from .image_potential import image_potential_on
+    bands_only = layer_band_inputs(conditions) is not None and not image_potential_on(conditions) \
+        and model.get('layer_species', None) is None
+    if len(conditions.get('interface_defects', []) or []) > 0 and not bands_only:
         unsupported.append('interface states (interface_defects)')
-    if len(conditions.get('interfaces', []) or []) > 0:
+    face_entries = conditions.get('interfaces', []) or []
+    if isinstance(face_entries, dict):
+        face_entries = [face_entries]
+    with_reactions = [entry for entry in face_entries
+                      if len((entry.get('reactions', None) if isinstance(entry, dict) else None) or []) > 0]
+    if (with_reactions if bands_only else face_entries):
         unsupported.append('interface reactions (interfaces)')
     if conditions.get('surface_growth_flag', 'Off') == 'On':
         unsupported.append('surface growth')
