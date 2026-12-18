@@ -37,12 +37,36 @@ own.  Its fields:
                                fields of a conditions.interfaces entry
                                (pykroger.d3rp.interface_reactions) without
                                its location; contacts only for now
-  transport                    {model}: between two layers 'thermionic'
-                               (default: thermionic emission of the band
-                               carriers over the band step,
-                               pykroger.d3rp.assemble) or 'drift_diffusion';
-                               the transport of a contact stays in the
-                               conditions (its barrier and leakage options)
+  transport                    how the carriers cross the interface:
+    model                      between two layers 'thermionic' (default:
+                               thermionic emission of the band carriers over
+                               the band step, pykroger.d3rp.assemble) or
+                               'drift_diffusion'.  At a contact
+                               'thermionic' (default; a Schottky contact
+                               only, EFs_ref 'Ec' or 'Ev' at that side: the
+                               band carriers cross by thermionic emission
+                               over the image-force lowered barrier,
+                               pykroger.d3rp.thermionic_contact),
+                               'equilibrium' (the carriers at the contact
+                               node are held at their equilibrium with the
+                               metal) or 'surface_velocity' (each carrier
+                               exchanges with the metal at the velocity in
+                               surface_velocity_cm_s)
+    surface_velocity_cm_s      at a contact, one velocity (cm/s) per carrier
+                               (or one for all): for 'surface_velocity', and
+                               for the localized carriers under 'thermionic'
+                               (NaN for the band carriers there; 0 for a
+                               carrier that cannot cross)
+    richardson_A_cm2K2,        at a 'thermionic' contact, the Richardson
+    richardson_hole_A_cm2K2    constants of the band electrons and holes
+                               (A/cm2/K2; default 120.17 * carrier_mstar_th)
+    image_force_eps_r          at a 'thermionic' contact, the relative
+                               permittivity of the image-force lowering
+                               (needed there, here or in the conditions)
+                               A contact without transport keeps the
+                               transport of the conditions.  The barrier
+                               height of a contact stays in the conditions
+                               (EFs_left_eV / EFs_right_eV).
 
 There is no band offset field.  The band offset of an interface between two
 layers is the difference of the electron affinities of the two materials
@@ -78,6 +102,15 @@ pykroger.d3rp.material_conditions, then for each placed interface
                   filled)
   back face       its sheet species and reactions as a conditions.interfaces
                   entry at 'right' (states and dipoles there are not built)
+  either contact  its transport: 'thermionic' turns
+                  conditions.schottky_thermionic_emission_contact on at that
+                  contact (a [left, right] pair) and sets the shared
+                  schottky_richardson_A_cm2K2, schottky_richardson_hole_A_cm2K2
+                  and schottky_ifl_eps_r it gives; surface_velocity_cm_s goes
+                  to carrier_surface_velocity_<side>_cm_s; 'equilibrium'
+                  leaves the contact velocities out (equilibrium at the
+                  contact node).  The conditions must not give that contact's
+                  transport too.
   between layers  its states as conditions.interface_defects at the
                   boundary; its dipoles step the electron affinity of every
                   layer on the far side of the interface from the reference
@@ -85,8 +118,10 @@ pykroger.d3rp.material_conditions, then for each placed interface
                   the boundary by thermionic emission
                   (conditions.heterojunction_thermionic_boundaries).  Sheet
                   species and reactions between layers are not built.
-The entries it adds carry from_interface (the interface name), so a later
-call removes them before it builds the conditions again.  Without
+The entries it adds carry from_interface (the interface name), and the
+contact transport fields it adds are listed in
+conditions.contact_transport_fields_added, so a later call removes them
+before it builds the conditions again.  Without
 conditions.layer_interfaces nothing changes.
 """
 
@@ -97,7 +132,9 @@ import numpy as np
 
 from ..io import data_path, read_kroger_json, write_kroger_json
 from ..struct import Struct
-from .material_files import layer_material_names, layers_name_materials, material_conditions
+from .material_files import (CONTACT_TRANSPORT_ADDED, CONTACT_TRANSPORT_SWITCH_BEFORE, layer_material_names,
+                             layers_name_materials, material_conditions, strip_contact_transport)
+from .thermionic_contact import SWITCH_FIELD, is_schottky_side, thermionic_contact_sides
 
 INTERFACE_FORMAT = 'KROGER interface 1'
 DESCRIPTION_FIELDS = ('format', 'name', 'description', 'sources', 'orientation', 'termination')
@@ -107,6 +144,14 @@ INTERFACE_FIELDS = DESCRIPTION_FIELDS + CONTENT_FIELDS
 DIPOLE_FIELDS = ('name', 'count_cm2', 'separation_nm', 'charge_e', 'eps_r')
 REACTION_FIELDS = ('sites', 'sheet_species', 'reactions', 'reservoir', 'metal_mu_eV')
 TRANSPORT_MODELS = ('thermionic', 'drift_diffusion')
+CONTACT_TRANSPORT_MODELS = ('thermionic', 'equilibrium', 'surface_velocity')
+TRANSPORT_FIELDS = ('model', 'surface_velocity_cm_s', 'richardson_A_cm2K2', 'richardson_hole_A_cm2K2',
+                    'image_force_eps_r')
+CONTACT_ONLY_TRANSPORT_FIELDS = TRANSPORT_FIELDS[1:]
+# transport field of the interface file -> the shared conditions field it sets
+CONTACT_GLOBAL_FIELDS = (('richardson_A_cm2K2', 'schottky_richardson_A_cm2K2'),
+                         ('richardson_hole_A_cm2K2', 'schottky_richardson_hole_A_cm2K2'),
+                         ('image_force_eps_r', 'schottky_ifl_eps_r'))
 LEFT = 'left'
 RIGHT = 'right'
 RESOLVED = 'layer_interfaces_resolved'
@@ -168,9 +213,21 @@ def _check_fields(interface, where):
                              f'that of separation_nm)')
     transport = _get(interface, 'transport')
     if transport is not None:
+        bad = [field for field in transport if field not in TRANSPORT_FIELDS]
+        if bad:
+            raise ValueError(f'{where}: transport.{", transport.".join(bad)} '
+                             f'{"is not a field" if len(bad) == 1 else "are not fields"} of the transport (the '
+                             f'fields are {", ".join(TRANSPORT_FIELDS)})')
         model = str(_get(transport, 'model', 'thermionic'))
-        if model not in TRANSPORT_MODELS:
-            raise ValueError(f"{where}: transport.model must be {' or '.join(TRANSPORT_MODELS)}")
+        models = TRANSPORT_MODELS + CONTACT_TRANSPORT_MODELS[1:]
+        if model not in models:
+            raise ValueError(f"{where}: transport.model must be {', '.join(models[:-1])} or {models[-1]}")
+        for field in ('richardson_A_cm2K2', 'richardson_hole_A_cm2K2', 'image_force_eps_r'):
+            value = _get(transport, field)
+            if value is not None:
+                value = np.asarray(value, dtype=float).ravel()
+                if value.size != 1 or not np.isfinite(value[0]) or value[0] <= 0:
+                    raise ValueError(f'{where}: transport.{field} must be one positive number')
 
 
 def load_interface(path):
@@ -340,6 +397,73 @@ def _strip(conditions):
             del conditions[field]
     conditions.pop('heterojunction_thermionic_boundaries', None)
     conditions.pop(RESOLVED, None)
+    strip_contact_transport(conditions)
+
+
+def _same_value(a, b):
+    a = np.asarray(a, dtype=float).ravel()
+    b = np.asarray(b, dtype=float).ravel()
+    return a.shape == b.shape and bool(np.all((a == b) | (np.isnan(a) & np.isnan(b))))
+
+
+def _contact_transport(conditions, side, transport, label):
+    """Write the transport of an interface file at a contact into the
+    conditions (in place) and record what it added (strip_contact_transport
+    undoes it).  Each value has one place: a side whose transport the
+    conditions already give is an error."""
+    model = str(_get(transport, 'model', 'thermionic'))
+    if model not in CONTACT_TRANSPORT_MODELS:
+        raise ValueError(f"{label} is a contact: its transport.model must be "
+                         f"{', '.join(CONTACT_TRANSPORT_MODELS[:-1])} or {CONTACT_TRANSPORT_MODELS[-1]}")
+    added = list(_as_list(conditions.get(CONTACT_TRANSPORT_ADDED)))
+    velocity_field = f'carrier_surface_velocity_{side}_cm_s'
+    left_on, right_on = thermionic_contact_sides(conditions)
+    side_on = left_on if side == LEFT else right_on
+    if velocity_field in conditions or side_on:
+        given = velocity_field if velocity_field in conditions else f'{SWITCH_FIELD} (on at the {side} contact)'
+        raise ValueError(f'{label} gives the transport of the {side} contact, which the conditions also give '
+                         f'(conditions.{given}): give it in one place')
+    velocity = _get(transport, 'surface_velocity_cm_s')
+    if model == 'thermionic':
+        if not is_schottky_side(conditions, side):
+            raise ValueError(f"{label}: transport 'thermionic' needs a Schottky contact (EFs_ref 'Ec' or 'Ev' at "
+                             f'the {side} side)')
+    else:
+        for field in ('richardson_A_cm2K2', 'richardson_hole_A_cm2K2', 'image_force_eps_r'):
+            if _get(transport, field) is not None:
+                raise ValueError(f"{label}: transport.{field} belongs to the 'thermionic' transport, not to "
+                                 f"'{model}'")
+    if model == 'surface_velocity' and velocity is None:
+        raise ValueError(f"{label}: transport 'surface_velocity' needs surface_velocity_cm_s (one velocity per "
+                         f'carrier, or one for all)')
+    if model == 'equilibrium' and velocity is not None:
+        raise ValueError(f"{label}: transport 'equilibrium' takes no surface_velocity_cm_s")
+    if velocity is not None:
+        values = np.asarray(velocity, dtype=float).ravel()
+        conditions[velocity_field] = float(values[0]) if values.size == 1 else values.tolist()
+        added.append(velocity_field)
+    if model == 'thermionic':
+        if SWITCH_FIELD in conditions and CONTACT_TRANSPORT_SWITCH_BEFORE not in conditions \
+                and SWITCH_FIELD not in added:
+            conditions[CONTACT_TRANSPORT_SWITCH_BEFORE] = copy.deepcopy(conditions[SWITCH_FIELD])
+        elif SWITCH_FIELD not in conditions:
+            added.append(SWITCH_FIELD)
+        conditions[SWITCH_FIELD] = [True, right_on] if side == LEFT else [left_on, True]
+        for own, field in CONTACT_GLOBAL_FIELDS:
+            value = _get(transport, own)
+            if value is None:
+                continue
+            value = float(np.asarray(value, dtype=float).ravel()[0])
+            if field in conditions:
+                if not _same_value(conditions[field], value):
+                    raise ValueError(f'{label}: transport.{own} = {value:g} differs from conditions.{field} = '
+                                     f'{np.asarray(conditions[field], dtype=float).ravel()[0]:g} (one value for '
+                                     f'both contacts): give it in one place')
+                continue
+            conditions[field] = value
+            added.append(field)
+    if added:
+        conditions[CONTACT_TRANSPORT_ADDED] = added
 
 
 def _layer_eps_r(conditions, k):
@@ -379,9 +503,12 @@ def interface_conditions(conditions, materials, interfaces):
     defects_added = []
     faces_added = []
     thermionic = []
+    contact_transport = []
     steps = np.zeros(count + 1)        # electron energy step (front - back) at each boundary, eV
     for placed in interface_placements(out):
         interface = table[placed.interface]
+        _check_fields({key: value for key, value in dict(interface).items() if key != 'format'},
+                      f'the interface {placed.interface}')
         b = placed.boundary
         front, back = _side_materials(out, b)
         sign = _orientation(interface, front, back, b, count)
@@ -391,9 +518,14 @@ def interface_conditions(conditions, materials, interfaces):
         reaction_parts = {field: _get(interface, field) for field in REACTION_FIELDS if _get(interface, field) is not None}
         transport = _get(interface, 'transport')
         model = str(_get(transport, 'model', 'thermionic')) if transport is not None else 'thermionic'
+        if 0 < b < count and transport is not None:
+            given = [field for field in CONTACT_ONLY_TRANSPORT_FIELDS if _get(transport, field) is not None]
+            if model not in TRANSPORT_MODELS or given:
+                raise ValueError(f"{label} is between two layers: its transport is 'thermionic' or "
+                                 f"'drift_diffusion' with no other field"
+                                 + (f' ({", ".join(given)} are contact fields)' if given else ''))
         if b in (0, count) and transport is not None:
-            raise ValueError(f'{label} is a contact and gives transport: the transport of a contact stays in the '
-                             f'conditions for now (its barrier and leakage options)')
+            contact_transport.append((LEFT if b == 0 else RIGHT, transport, label))
         for m, state in enumerate(states):
             if _get(state, 'location') is not None:
                 raise ValueError(f'{label}: states[{m}] gives a location; the placement says where it is')
@@ -446,6 +578,8 @@ def interface_conditions(conditions, materials, interfaces):
         out.interfaces = _as_list(out.get('interfaces')) + faces_added
     if thermionic:
         out.heterojunction_thermionic_boundaries = sorted(thermionic)
+    for side, transport, label in contact_transport:
+        _contact_transport(out, side, transport, label)
     if np.any(steps != 0):
         # electron energy of each layer relative to layer 0 from the dipole
         # steps in front of it, then relative to the reference layer; a layer

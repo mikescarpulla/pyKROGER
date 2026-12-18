@@ -186,10 +186,127 @@ def test_contact_interfaces(setup):
     dipole = entry.sheet_species[0]
     assert dipole.charge == 0 and dipole.initial_cm2 == COUNT and dipole.dipole_separation_nm == LENGTH
     assert entry.sites[0].density_cm2 == COUNT and dipole.dipole_eps_r == EPS_DIPOLE
-    # the transport of a contact stays in the conditions
-    with pytest.raises(ValueError, match='transport of a contact'):
+    # thermionic transport needs a Schottky contact
+    with pytest.raises(ValueError, match='needs a Schottky contact'):
         interface_conditions(named, [material, wide], [_interface(name='Ni/AB', materials=('Ni', 'AB'),
                                                                   transport=Struct(model='thermionic'))])
+
+
+def _schottky(plain, left_EF_above_Ev_eV=1.0):
+    named = copy.deepcopy(plain)
+    named.EFs_ref = ['Ev', 'bulk']
+    named.EFs_left_eV = left_EF_above_Ev_eV
+    named.layer_interfaces = [Struct(interface='Ni/AB', location='left')]
+    return named
+
+
+def _without_markers(conditions):
+    out = copy.deepcopy(dict(conditions))
+    for field in ('contact_transport_fields_added', 'contact_transport_switch_before', 'layer_interfaces_resolved'):
+        out.pop(field, None)
+    return out
+
+
+def _equal(a, b):
+    assert set(a) == set(b), set(a) ^ set(b)
+    for field in a:
+        if isinstance(a[field], (str, bool)) or a[field] is None:
+            assert a[field] == b[field], field
+        elif field not in ('layers', 'interfaces', 'interface_defects', 'layer_interfaces'):
+            try:
+                np.testing.assert_array_equal(np.asarray(a[field], dtype=float), np.asarray(b[field], dtype=float),
+                                              err_msg=field)
+            except (TypeError, ValueError):
+                assert repr(a[field]) == repr(b[field]), field
+
+
+@pytest.mark.parametrize('model', ['thermionic', 'surface_velocity', 'equilibrium'])
+def test_contact_transport_from_the_interface_file(setup, model):
+    """The transport of a contact in the interface file gives the same
+    conditions as the same transport written in the conditions."""
+    from pykroger.d3rp.geometry import surface_bc
+    _parameters, conditions, plain, material, wide, defects, rxns = setup
+    named = _schottky(plain)
+    if model == 'thermionic':
+        transport = Struct(model='thermionic', richardson_A_cm2K2=40.0, image_force_eps_r=10.0)
+    elif model == 'surface_velocity':
+        transport = Struct(model='surface_velocity', surface_velocity_cm_s=[1e5, 0.0])
+    else:
+        transport = Struct(model='equilibrium')
+    contact = _interface(name='Ni/AB', materials=('Ni', 'AB'), transport=transport)
+    run = interface_conditions(named, [material, wide], [contact])
+    by_hand = copy.deepcopy(named)
+    if model == 'thermionic':
+        by_hand.schottky_thermionic_emission_contact = [True, False]
+        by_hand.schottky_richardson_A_cm2K2 = 40.0
+        by_hand.schottky_ifl_eps_r = 10.0
+    elif model == 'surface_velocity':
+        by_hand.carrier_surface_velocity_left_cm_s = [1e5, 0.0]
+    expected = interface_conditions(by_hand, [material, wide], [_interface(name='Ni/AB', materials=('Ni', 'AB'))])
+    _equal(_without_markers(run), _without_markers(expected))
+    model_run = _quiet(build_model, run, defects, rxns)
+    model_hand = _quiet(build_model, expected, defects, rxns)
+    bc_run = surface_bc(model_run.model, run, defects, 'left', 0.24)
+    bc_hand = surface_bc(model_hand.model, expected, defects, 'left', 0.24)
+    for field in ('type', 'c', 'v'):
+        np.testing.assert_array_equal(bc_run[field], bc_hand[field])
+    from pykroger.d3rp.problem_check import check_conditions
+    report = _quiet(check_conditions, run)
+    assert not report.errors, report.errors
+    assert not any('contact_transport' in message for message in report.warnings + report.notes)
+    types = {'thermionic': 2, 'surface_velocity': 2, 'equilibrium': 1}[model]
+    assert np.all(bc_run.type[np.asarray(model_run.model.icar)] == types)
+    # a second build from the built conditions gives the same conditions
+    again = interface_conditions(run, [material, wide], [contact])
+    _equal(_without_markers(again), _without_markers(run))
+    assert again.get('contact_transport_fields_added') == run.get('contact_transport_fields_added')
+
+
+def test_contact_transport_refusals_and_restore(setup):
+    _parameters, conditions, plain, material, wide, defects, rxns = setup
+    named = _schottky(plain)
+
+    def built(conditions_in, **transport):
+        contact = _interface(name='Ni/AB', materials=('Ni', 'AB'), transport=Struct(**transport))
+        return interface_conditions(conditions_in, [material, wide], [contact])
+
+    # one place for each value
+    twice = copy.deepcopy(named)
+    twice.schottky_thermionic_emission_contact = True
+    with pytest.raises(ValueError, match='give it in one place'):
+        built(twice, model='thermionic')
+    twice = copy.deepcopy(named)
+    twice.carrier_surface_velocity_left_cm_s = [1e5, 1e5]
+    with pytest.raises(ValueError, match='give it in one place'):
+        built(twice, model='equilibrium')
+    differ = copy.deepcopy(named)
+    differ.schottky_ifl_eps_r = 8.0
+    with pytest.raises(ValueError, match='differs from conditions.schottky_ifl_eps_r'):
+        built(differ, model='thermionic', image_force_eps_r=10.0)
+    same = built(differ, model='thermionic', image_force_eps_r=8.0)
+    assert same.schottky_ifl_eps_r == 8.0 and 'schottky_ifl_eps_r' not in same.contact_transport_fields_added
+    with pytest.raises(ValueError, match='needs surface_velocity_cm_s'):
+        built(named, model='surface_velocity')
+    with pytest.raises(ValueError, match="belongs to the 'thermionic' transport"):
+        built(named, model='equilibrium', image_force_eps_r=10.0)
+    with pytest.raises(ValueError, match='not a field of the transport'):
+        built(named, model='thermionic', barrier_eV=1.0)
+    with pytest.raises(ValueError, match='transport.model must be'):
+        built(named, model='tunneling')
+    with pytest.raises(ValueError, match='with no other field'):
+        interface_conditions(_placed(plain), [material, wide],
+                             [_interface(transport=Struct(model='thermionic', image_force_eps_r=10.0))])
+    # the switch off in the conditions is turned on at the left contact only,
+    # and its earlier value comes back when the contact transport is removed
+    off = copy.deepcopy(named)
+    off.schottky_thermionic_emission_contact = False
+    run = built(off, model='thermionic', image_force_eps_r=10.0)
+    assert list(run.schottky_thermionic_emission_contact) == [True, False]
+    assert run.contact_transport_switch_before is False
+    from pykroger.d3rp.material_files import strip_contact_transport
+    strip_contact_transport(run)
+    assert run.schottky_thermionic_emission_contact is False and 'schottky_ifl_eps_r' not in run
+    assert 'contact_transport_switch_before' not in run and 'contact_transport_fields_added' not in run
 
 
 def test_refusals(setup):
@@ -290,3 +407,19 @@ def test_interface_states_follow_the_bands_of_their_node(setup):
     reference = _quiet(D3RP1D_TD, single, defects, rxns)
     assert np.allclose(result.prof[-1].psi, reference.prof[-1].psi, rtol=0, atol=1e-9)
     assert np.allclose(result.interface_states.density_cm2, reference.interface_states.density_cm2, rtol=1e-7, atol=1.0)
+
+
+def test_thermionic_contact_from_the_interface_file_runs(setup):
+    """A run with the left contact's thermionic transport from the interface
+    file, pinned for MATLAB examples/E42_interface_files.m (h)."""
+    _parameters, conditions, plain, material, wide, defects, rxns = setup
+    named = _schottky(plain, 0.5)
+    named.bias_voltages_V = [-0.2]
+    contact = _interface(name='Ni/AB', materials=('Ni', 'AB'),
+                         transport=Struct(model='thermionic', richardson_A_cm2K2=36.0, image_force_eps_r=10.0))
+    run = interface_conditions(named, [material, wide], [contact])
+    result = _quiet(D3RP1D_TD, run, defects, rxns)
+    profile = result.prof[-1]
+    assert profile.psi[0] == pytest.approx(-1.2630279142750194, abs=1e-10)
+    assert profile.C[1, 0] == pytest.approx(8.186498234863393e-08, rel=1e-8)
+    assert profile.C[1, 1] == pytest.approx(61575292343.80462, rel=1e-8)

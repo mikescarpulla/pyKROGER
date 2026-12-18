@@ -323,6 +323,23 @@ def _strip_resolution(conditions):
             del conditions[field]
     conditions.pop('heterojunction_thermionic_boundaries', None)
     conditions.pop('layer_interfaces_resolved', None)
+    strip_contact_transport(conditions)
+
+
+CONTACT_TRANSPORT_ADDED = 'contact_transport_fields_added'
+CONTACT_TRANSPORT_SWITCH_BEFORE = 'contact_transport_switch_before'
+
+
+def strip_contact_transport(conditions):
+    """Undo (in place) the contact transport that
+    pykroger.d3rp.interface_files wrote from the interface files: remove the
+    fields it added and give the thermionic switch back its earlier value."""
+    added = conditions.pop(CONTACT_TRANSPORT_ADDED, None)
+    if added is not None:
+        for field in ([added] if isinstance(added, str) else list(added)):
+            conditions.pop(str(field), None)
+    if CONTACT_TRANSPORT_SWITCH_BEFORE in conditions:
+        conditions.schottky_thermionic_emission_contact = conditions.pop(CONTACT_TRANSPORT_SWITCH_BEFORE)
 
 
 def material_conditions(conditions, materials):

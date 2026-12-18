@@ -177,3 +177,25 @@ def test_checker_messages():
     ohmic.EFs_ref = ['bulk', 'bulk']
     report = check_conditions(ohmic)
     assert any('has no effect' in m for m in report.warnings)
+
+
+def test_switch_per_contact():
+    """A [left, right] pair sets the switch at each contact on its own."""
+    conditions, defects, rxns, model = _ab()
+    carriers = np.asarray(model.icar)
+    both = surface_bc(model, conditions, defects, 'left', 0.24)
+    left_only = copy.deepcopy(conditions)
+    left_only.schottky_thermionic_emission_contact = [True, False]
+    bc = surface_bc(model, left_only, defects, 'left', 0.24)
+    for field in ('type', 'c', 'v', 'image_force_charge'):
+        assert np.array_equal(bc[field], both[field])
+    assert not check_conditions(left_only).errors
+    right_only = copy.deepcopy(conditions)
+    right_only.schottky_thermionic_emission_contact = [False, True]
+    bc = surface_bc(model, right_only, defects, 'left', 0.24)
+    assert np.all(bc.type[carriers] == 1)
+    report = check_conditions(right_only)
+    assert any('on at the right contact, which is not a Schottky contact' in m for m in report.warnings)
+    bad = copy.deepcopy(conditions)
+    bad.schottky_thermionic_emission_contact = [True, False, True]
+    assert any('[left, right] pair' in m for m in check_conditions(bad).errors)

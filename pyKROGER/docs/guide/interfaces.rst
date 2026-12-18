@@ -166,7 +166,7 @@ then back; at a contact the outer side is the metal or the ambient), its
 ``orientation`` and ``termination``, its fixed ``dipoles``, its electronic
 ``states`` (entries of ``interface_defects`` without a location), sheet
 species and reactions at a contact (the fields of an ``interfaces`` entry),
-and between two layers its ``transport`` model.  The same two materials
+and its ``transport``.  The same two materials
 with another orientation or termination are another interface, with a file
 of its own.
 
@@ -191,8 +191,27 @@ with its dipoles reversed).  Between two layers the default transport is
 thermionic emission over the band step, only across that boundary;
 ``transport = {'model': 'drift_diffusion'}`` turns it off.  At the front
 contact the states and dipoles go on the contact (a fixed dipole is a
-dipole sheet species with no reactions) and the contact's transport stays
-in the conditions.  Not built yet: states and dipoles at the back face, and
+dipole sheet species with no reactions).
+
+At either contact ``transport`` says how the carriers cross into the metal.
+``'thermionic'`` (the default model when ``transport`` is given; a
+Schottky contact only, ``EFs_ref`` ``'Ec'`` or ``'Ev'`` at that side): the
+band carriers cross by thermionic emission over the image-force lowered
+barrier, with ``richardson_A_cm2K2`` and ``richardson_hole_A_cm2K2``
+(default :math:`120.17\,m^*_{th}` A/cm²/K²) and ``image_force_eps_r``
+(needed, here or in the conditions); localized carriers there take their
+velocity from ``surface_velocity_cm_s`` (NaN for the band carriers).
+``'equilibrium'``: the carriers at the contact node are held at their
+equilibrium with the metal.  ``'surface_velocity'``: each carrier
+exchanges with the metal at its velocity in ``surface_velocity_cm_s``.
+The file's transport turns ``schottky_thermionic_emission_contact`` on at
+that contact only (a ``[left, right]`` pair) or sets
+``carrier_surface_velocity_<side>_cm_s``; the conditions must not give the
+same contact's transport too, and a Richardson constant or image-force
+permittivity is one value for both contacts.  A contact interface without
+``transport`` keeps the transport of the conditions, and the barrier
+height stays in the conditions (``EFs_left_eV``, ``EFs_right_eV``).
+Not built yet: states and dipoles at the back face, and
 sheet species and reactions between two layers; the run stops and says so.
 The problem names its files in ``problem.interface_files`` (or a script
 passes them in memory as ``interfaces``), and the results record holds a

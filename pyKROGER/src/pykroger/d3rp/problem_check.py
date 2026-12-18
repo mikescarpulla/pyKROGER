@@ -93,7 +93,7 @@ from ..kinetics.rxns import rxns_reserved
 from ..struct import Struct
 from .interface_states import KINDS as INTERFACE_KINDS
 from .series_resistance import DEVICE_AREA_MISSING, device_area, series_resistance_problems
-from .thermionic_contact import thermionic_contact_problems
+from .thermionic_contact import thermionic_contact_on, thermionic_contact_problems
 
 # limits of the warnings, in one place
 CONTACT_CELL_MAX_NM = 0.2               # first cell at a Schottky contact whose leakage is computed
@@ -521,7 +521,7 @@ def _check_tunneling_feedback(conditions, solver, report):
                                    '(bias_series_resistance_ohm = 0): nothing in the circuit limits the tunneling '
                                    'current, which can reach very large values at a high contact field; give the '
                                    "circuit's resistance")
-    if not bool(conditions.get('schottky_thermionic_emission_contact', False)):
+    if not thermionic_contact_on(conditions, 'left'):
         report.notes.append(f'{TUNNELING_FEEDBACK_FIELD} adds only the tunneling below the barrier top; the current '
                             'over the barrier comes from the electron velocity at the contact, given by hand here '
                             '(schottky_thermionic_emission_contact = true derives it from thermionic emission)')

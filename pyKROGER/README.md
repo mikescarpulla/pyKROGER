@@ -218,7 +218,9 @@ Differences from MATLAB:
   either side (checked against the layers before a run), orientation and
   termination, fixed dipoles (number per area and length as separate
   inputs), electronic states, sheet species and reactions at a contact, and
-  the transport across a layer boundary (thermionic emission by default).
+  the transport across a layer boundary (thermionic emission by default) or
+  into the metal at a contact (thermionic emission, equilibrium or a
+  surface velocity).
   There is no band offset field: the offset is the affinity difference plus
   the dipole step.  `conditions.layer_interfaces` places them; the results
   record holds copies of the interfaces used.

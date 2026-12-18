@@ -8,7 +8,9 @@ With conditions.schottky_thermionic_emission_contact = true (boundary
 conditions section; default false, the contact velocities are then those of
 carrier_surface_velocity_<side>_cm_s as before), every band carrier at a
 Schottky contact (EFs_ref 'Ec' or 'Ev' at that side) exchanges with the metal
-by thermionic emission over the barrier (Crowell and Sze, Solid-State
+by thermionic emission; a pair [left, right] of true/false sets it for each
+contact on its own (an interface file's contact transport writes the pair,
+d3rp.interface_files) over the barrier (Crowell and Sze, Solid-State
 Electron. 9, 1035 (1966), https://doi.org/10.1016/0038-1101(66)90127-4):
 
     flux into the metal = v * exp(dphi/kT) * (c - c_s)
@@ -54,15 +56,27 @@ RICHARDSON_MISMATCH_WARNING = 0.1       # given A* vs A0*m* of the electrons
 SWITCH_FIELD = 'schottky_thermionic_emission_contact'
 
 
-def thermionic_contact_on(conditions):
-    """True when conditions.schottky_thermionic_emission_contact is set true."""
+def thermionic_contact_sides(conditions):
+    """(left, right): whether conditions.schottky_thermionic_emission_contact
+    is on at each contact (one true/false for both, or a [left, right] pair)."""
     value = conditions.get(SWITCH_FIELD, False)
     if value is None:
-        return False
+        return False, False
     value = np.asarray(value).ravel()
-    if value.size != 1:
-        return False
-    return bool(value[0])
+    if value.size == 1:
+        return bool(value[0]), bool(value[0])
+    if value.size == 2:
+        return bool(value[0]), bool(value[1])
+    return False, False
+
+
+def thermionic_contact_on(conditions, side=None):
+    """True when conditions.schottky_thermionic_emission_contact is on at side
+    ('left' or 'right'), or at either contact when side is None."""
+    left, right = thermionic_contact_sides(conditions)
+    if side is None:
+        return left or right
+    return left if side == 'left' else right
 
 
 def is_schottky_side(conditions, side):
@@ -79,7 +93,7 @@ def thermionic_contact_carriers(conditions, side):
     """Boolean mask over the carriers (carrier_list order): the band carriers whose
     contact velocity at side is derived from thermionic emission."""
     carriers = carrier_list(0.0, 0.0, 1.0, 1.0, conditions)
-    if not (thermionic_contact_on(conditions) and is_schottky_side(conditions, side)):
+    if not (thermionic_contact_on(conditions, side) and is_schottky_side(conditions, side)):
         return np.zeros(carriers.K, dtype=bool)
     return np.asarray(carriers.is_band, dtype=bool).copy()
 
@@ -174,14 +188,14 @@ def thermionic_contact_problems(conditions):
         return errors, warnings, notes
     names = list(carriers.names)
     is_band = np.asarray(carriers.is_band, dtype=bool)
-    sides = [side for side in ('left', 'right') if is_schottky_side(conditions, side)]
+    schottky_sides = [side for side in ('left', 'right') if is_schottky_side(conditions, side)]
     if switch is not None:
         value = np.asarray(switch).ravel()
-        if value.size != 1 or not (isinstance(value[0], (bool, np.bool_)) or value[0] in (0, 1)):
-            errors.append(f'conditions.{SWITCH_FIELD} must be true or false')
+        if value.size not in (1, 2) or not all(isinstance(v, (bool, np.bool_)) or v in (0, 1) for v in value):
+            errors.append(f'conditions.{SWITCH_FIELD} must be true or false, or a [left, right] pair of them')
             return errors, warnings, notes
-    if not thermionic_contact_on(conditions):
-        for side in sides:
+    for side in schottky_sides:
+        if not thermionic_contact_on(conditions, side):
             field = f'carrier_surface_velocity_{side}_cm_s'
             if field not in conditions:
                 continue
@@ -192,10 +206,18 @@ def thermionic_contact_problems(conditions):
                 notes.append(f'the band carrier velocities at the Schottky contact ({side}) are given by hand in '
                              f'conditions.{field} ({", ".join(given)}); {SWITCH_FIELD} = true derives them from '
                              'thermionic emission over the image-force lowered barrier')
+    if not thermionic_contact_on(conditions):
         return errors, warnings, notes
-    if not sides:
+    if not schottky_sides:
         warnings.append(f'conditions.{SWITCH_FIELD} is on but neither contact is a Schottky contact (EFs_ref Ec or '
                         'Ev): it has no effect')
+        return errors, warnings, notes
+    for side in ('left', 'right'):
+        if np.asarray(switch).size == 2 and thermionic_contact_on(conditions, side) and side not in schottky_sides:
+            warnings.append(f'conditions.{SWITCH_FIELD} is on at the {side} contact, which is not a Schottky contact '
+                            '(EFs_ref Ec or Ev): it has no effect there')
+    sides = [side for side in schottky_sides if thermionic_contact_on(conditions, side)]
+    if not sides:
         return errors, warnings, notes
     eps_r = np.asarray(conditions.get('schottky_ifl_eps_r', []), dtype=float).ravel()
     if eps_r.size != 1 or not np.isfinite(eps_r[0]) or eps_r[0] <= 0:
