@@ -34,6 +34,7 @@ each piece (result.stage_name '<name> (T ... K)'); a stage without its own
 T_anneal runs at the material's T_anneal.
 """
 
+import copy
 import json
 import os
 
@@ -45,7 +46,8 @@ from ..io import load_defects, load_json, load_rxns, read_kroger_json, save_json
 from ..kinetics.rxns import rxns_load
 from ..struct import Struct
 from .common import set_solver_defaults
-from .problem_check import check_files, check_stages, decide
+from .material_files import load_material, material_conditions, materials_used
+from .problem_check import check_files, check_materials, check_stages, decide
 from .start_changes import change_start
 from .self_heating import FIELDS as SELF_HEATING_FIELDS
 from .self_heating import MAX_HALVINGS as MAX_SELF_HEATING_HALVINGS
@@ -110,17 +112,26 @@ def _shift(value, shift):
     return array
 
 
-def problem_from_conditions(conditions, stages, defects_file, rxns_file, name='', description=''):
+def problem_from_conditions(conditions, stages, defects_file, rxns_file, name='', description='',
+                            material_files=None):
     """A problem definition (Struct) from a conditions Struct, the stages (list of
     Structs or dicts) and the database files, for :func:`save_problem`.
 
     The conditions fields are sorted into the sections of SECTIONS; fields of
     no section go in 'other'; the physical constants are left out; index
     fields become 1-based.  The run-time fields of a single run (t_out, bias_*,
-    light_*) belong in the stages and are refused.
+    light_*) belong in the stages and are refused.  material_files
+    (optional, layers that name materials, d3rp.material_files): {material
+    name: material file}, stored as problem.material_files; the conditions
+    are those before material_conditions.
     """
+    if 'layer_materials_T_K' in conditions:
+        raise ValueError('problem_from_conditions: give the conditions before material_conditions (their layers '
+                         'name the materials; the material values stay in the materials)')
     problem = Struct(format=PROBLEM_FORMAT, name=name, description=description, solver='D3RP1D_TD',
                      defects_file=defects_file, rxns_file=rxns_file)
+    if material_files:
+        problem.material_files = Struct(material_files)
     for section in _SECTION_NAMES:
         problem[section] = Struct()
     problem.layers = []
@@ -194,10 +205,34 @@ def _database_path(file, folder):
     return path
 
 
-def problem_conditions(problem, folder='.'):
+def problem_materials(problem, folder='.', materials=None):
+    """{name: material} of a problem: the materials given (a dict or a list,
+    in memory), else those of the files of problem.material_files (one entry
+    per material: the name of its file, read from folder when relative; each
+    material is known by its own name, material.name); {} without either."""
+    from .material_files import _material_dict
+    if materials is not None:
+        return _material_dict(materials)
+    out = {}
+    for name, file in problem.get('material_files', Struct()).items():
+        path = file if os.path.isabs(file) or not os.path.exists(os.path.join(folder, file)) \
+            else os.path.join(folder, file)
+        material = load_material(path)
+        out[str(material.name)] = material
+    return out
+
+
+def problem_conditions(problem, folder='.', materials=None, defects=None, rxns=None):
     """(conditions, defects, rxns) of a problem: physical constants + every
     section + the layers + the solver settings over set_solver_defaults; the
-    databases are read from folder when their names are relative."""
+    databases are read from folder when their names are relative.
+
+    materials, defects, rxns (optional): variables in memory used in place of
+    the files the problem names: the materials (d3rp.material_files, a dict
+    {name: material} or a list), the defect database (as load_defects reads
+    it) and the reaction database (as load_rxns reads it).  With layers that
+    name materials, the conditions are those of material_conditions at the
+    problem's T_anneal."""
     conditions = physical_constants()
     for section in _SECTION_NAMES + ('other',):
         for field, value in problem.get(section, Struct()).items():
@@ -209,8 +244,12 @@ def problem_conditions(problem, folder='.'):
         if field in _INTEGER_SOLVER_FIELDS and isinstance(value, float) and value.is_integer():
             value = int(value)
         conditions.solver[field] = value
-    defects = load_defects(_database_path(problem.defects_file, folder))
-    rxns = rxns_load(load_rxns(_database_path(problem.rxns_file, folder)), defects, conditions)
+    conditions = material_conditions(conditions, problem_materials(problem, folder, materials))
+    if defects is None:
+        defects = load_defects(_database_path(problem.defects_file, folder))
+    if rxns is None:
+        rxns = load_rxns(_database_path(problem.rxns_file, folder))
+    rxns = rxns_load(copy.deepcopy(rxns), defects, conditions)
     return conditions, defects, rxns
 
 
@@ -328,7 +367,8 @@ def _run_self_heating(stage, conditions, name, stage_start, k, T_wafer, run_piec
 PROBLEM_SOLVERS = ('D3RP1D_TD', '1D.TR', '1D.TD')
 
 
-def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, resume=False):
+def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, resume=False, materials=None,
+                defects=None, rxns=None):
     """Run a problem definition (a file name or a problem Struct): its stages one
     after the other with D3RP1D_TD, each from the last profile of the one
     before (the first from the initial state of the conditions).
@@ -355,6 +395,14 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
     database files and every stage: errors stop it with one message listing
     every problem; warnings are printed and the user is asked whether to go
     on, unless accept_warnings (scripts and batch runs, which otherwise stop).
+
+    materials, defects, rxns (optional): variables in memory used in place of
+    the files the problem names (:func:`problem_conditions`); a script can
+    change their values between runs without writing files.  With layers
+    that name materials (d3rp.material_files) the conditions of every run
+    (every piece of a temperature table or of self-heating) are built by
+    material_conditions at that run's temperature, and every saved file also
+    holds the materials used.
     """
     if isinstance(problem, str):
         problem, folder = load_problem(problem)
@@ -363,8 +411,17 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
         raise ValueError('run_problem: resume needs save_prefix (the files of the stages already run)')
     if problem.get('solver', 'D3RP1D_TD') not in PROBLEM_SOLVERS:
         raise ValueError('run_problem: problem.solver must be 1D.TD, 1D.TR or D3RP1D_TD (the stages are runs of D3RP1D_TD)')
-    decide(check_files(problem, folder), 'run_problem', accept_warnings)
-    conditions, defects, rxns = problem_conditions(problem, folder)
+    in_memory = [field for field, value in (('defects_file', defects), ('rxns_file', rxns),
+                                             ('material_files', materials)) if value is not None]
+    file_report = check_files(problem, folder, in_memory=in_memory) if in_memory else check_files(problem, folder)
+    decide(file_report, 'run_problem', accept_warnings)
+    material_table = problem_materials(problem, folder, materials)
+    if material_table or defects is not None or rxns is not None:
+        conditions, defects, rxns = problem_conditions(problem, folder, material_table, defects, rxns)
+    else:
+        conditions, defects, rxns = problem_conditions(problem, folder)
+    decide(check_materials(conditions, material_table), 'run_problem', accept_warnings)
+    used = materials_used(conditions, material_table)
     decide(check_stages(problem, conditions, defects, rxns), 'run_problem', accept_warnings)
     stages = problem.stages if isinstance(problem.stages, list) else [problem.stages]
     results = []
@@ -378,6 +435,7 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
         if T_K is not None:
             run_conditions.T_anneal = T_K
             print(f'\n--- {run_stage.name}: from t = {stage_start + t_from:g} s ---')
+        run_conditions = material_conditions(run_conditions, material_table)
         path = f'{save_prefix}_stage{k + 1}{suffix}.json' if save_prefix else None
         stage_name = run_stage.get('name') or name
         loaded = _resumed(path, stage_name, run_conditions, run_stage) if state.loading else None
@@ -413,7 +471,10 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
         all_conditions.append(run_conditions)
         if save_prefix:
             path = f'{save_prefix}_stage{k + 1}{path_suffix}.json'
-            save_json(path, Struct(D3RP_sol=result, conditions=run_conditions, problem=problem),
+            saved = Struct(D3RP_sol=result, conditions=run_conditions, problem=problem)
+            if used:
+                saved.materials = used
+            save_json(path, saved,
                       f'pyKROGER.D3RP1D-TD problem {problem.get("name", "")}, {result.stage_name}')
             print(f'Saved {path}')
         state.start = result
@@ -443,3 +504,67 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
             keep(result, run_conditions, suffix, k)
         stage_start += duration
     return results, all_conditions, defects, rxns
+
+
+RESULTS_FORMAT = 'KROGER D3RP results 1'
+
+
+def run_problem_results(problem, folder=None, save_file=None, accept_warnings=False, materials=None, defects=None,
+                        rxns=None, save_prefix=None, resume=False, overwrite=False, description=''):
+    """Run a problem (:func:`run_problem`) and return its results record: one
+    Struct holding complete copies of everything the run used and every run
+    it made, so that a calculation can be repeated, or a later one built,
+    by copying parts of it back:
+
+    - ``format``: 'KROGER D3RP results 1'; ``description``
+    - ``problem``: the problem definition (sections, layers, stages)
+    - ``materials``: {name: material} of the materials the layers name
+      (d3rp.material_files; {} without them)
+    - ``defect_database``, ``reaction_database``: the databases (as
+      load_defects and load_rxns read them)
+    - ``runs``: one Struct per run (stage, or piece of a stage with a
+      temperature table or self-heating) with ``result`` (the D3RP1D_TD
+      result) and ``conditions`` (the conditions of that run)
+
+    materials, defects, rxns: variables in memory used in place of the files
+    the problem names (read from folder otherwise).  save_file (optional):
+    also saves the record as one pyKROGER JSON file (:func:`load_results`
+    reads it), refusing an existing file unless overwrite=True.  save_prefix
+    and resume: as in run_problem (one file per stage as well).
+
+    Repeating a run:  ``again = run_problem_results(results.problem,
+    materials=results.materials, defects=results.defect_database,
+    rxns=results.reaction_database, accept_warnings=True)``.
+    """
+    if isinstance(problem, str):
+        problem, folder = load_problem(problem)
+    folder = folder or os.getcwd()
+    if save_file and os.path.exists(str(save_file)) and not overwrite:
+        raise FileExistsError(f'run_problem_results: {save_file} already exists; save under a new name, or pass '
+                              f'overwrite=True to replace it')
+    table = problem_materials(problem, folder, materials)
+    if defects is None:
+        defects = load_defects(_database_path(problem.defects_file, folder))
+    if rxns is None:
+        rxns = load_rxns(_database_path(problem.rxns_file, folder))
+    record = Struct(format=RESULTS_FORMAT, description=description, problem=copy.deepcopy(problem),
+                    materials={}, defect_database=copy.deepcopy(defects), reaction_database=copy.deepcopy(rxns))
+    given = {name: copy.deepcopy(material) for name, material in table.items()}
+    runs, all_conditions, _defects, _rxns = run_problem(problem, folder, save_prefix, accept_warnings, resume,
+                                                         table or None, defects, rxns)
+    if all_conditions:
+        record.materials = materials_used(all_conditions[0], given)
+    record.runs = [Struct(result=result, conditions=conditions) for result, conditions in zip(runs, all_conditions)]
+    if save_file:
+        save_json(str(save_file), record, description or f'pyKROGER D3RP results of problem {problem.get("name", "")}')
+        print(f'Saved {save_file}')
+    return record
+
+
+def load_results(path):
+    """Load a results record saved by :func:`run_problem_results`."""
+    record = load_json(path)
+    if not str(record.get('format', '')).startswith('KROGER D3RP results'):
+        raise ValueError(f'{path} is not a D3RP results record (format "{RESULTS_FORMAT}")')
+    record.materials = {str(name): material for name, material in record.get('materials', {}).items()}
+    return record

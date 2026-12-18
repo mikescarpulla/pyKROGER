@@ -1347,10 +1347,12 @@ def check_conditions(conditions, defects=None, rxns=None, solver='D3RP1D', start
     return report
 
 
-def check_files(problem, folder, report=None):
+def check_files(problem, folder, report=None, in_memory=()):
     """Checks of a problem before its databases are loaded: database files it
     names that do not exist, and per-carrier inputs whose length differs from
-    carrier_names (the databases cannot be loaded then)."""
+    carrier_names (the databases cannot be loaded then).  in_memory: the
+    fields ('defects_file', 'rxns_file', 'material_files') whose files are
+    replaced by variables in memory (run_problem), not checked."""
     from .problem import _database_path
     if report is None:
         report = new_report()
@@ -1359,6 +1361,8 @@ def check_files(problem, folder, report=None):
     if 'carrier_names' in settings:
         _check_lengths(settings, None, report)
     for field in ('defects_file', 'rxns_file'):
+        if field in in_memory:
+            continue
         file = problem.get(field, '')
         if not file:
             report.errors.append(f'the problem names no {field}: give the database file')
@@ -1366,6 +1370,42 @@ def check_files(problem, folder, report=None):
         path = _database_path(file, folder)
         if not os.path.exists(path):
             report.errors.append(f'{field} {file} does not exist (looked for {path})')
+    if 'material_files' not in in_memory:
+        from .material_files import material_path
+        for name, file in problem.get('material_files', Struct()).items():
+            local = file if os.path.isabs(file) else os.path.join(folder, file)
+            try:
+                material_path(local if os.path.exists(local) else file)
+            except FileNotFoundError:
+                report.errors.append(f'the material file {file} of {name} does not exist (looked for {local} and in '
+                                     f'the pyKROGER data folder data/materials)')
+    return report
+
+
+def check_materials(conditions, materials, report=None):
+    """Warnings for layers whose materials differ from the reference
+    material in fields that do not follow each layer yet (only the bands and
+    the permittivity do; the carriers, lattice and sites are the reference
+    material's in every layer)."""
+    from .material_files import (_material_dict, layer_material_names, layers_name_materials,
+                                 material_differences, reference_material_name)
+    if report is None:
+        report = new_report()
+    if not layers_name_materials(conditions):
+        return report
+    table = _material_dict(materials)
+    reference_name = reference_material_name(conditions)
+    seen = set()
+    for k, layer in enumerate(conditions.layers):
+        for name in layer_material_names(layer, k):
+            if name == reference_name or name in seen or name not in table:
+                continue
+            seen.add(name)
+            differ = material_differences(table[reference_name], table[name])
+            if differ:
+                report.warnings.append(f'the material {name} differs from the reference material {reference_name} '
+                                       f'in {", ".join(differ)}: only the bands and the permittivity follow each '
+                                       f'layer\'s material yet; these are taken from {reference_name} in every layer')
     return report
 
 

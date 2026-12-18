@@ -29,6 +29,8 @@ def build_model(conditions, defects, rxns, precips=None):
     E_ref, c_T_init, z0 (initial cells), has_precips and, for a layered wafer
     (conditions.layers), layer_bulk (c and EF of every layer's bulk state,
     initial_bulk; None otherwise)."""
+    from .material_files import check_materials_resolved
+    check_materials_resolved(conditions)
     T = conditions.T_anneal
     is_anisotropic = conditions.get('diffusion_anisotropy_flag', 'Off') == 'On'
     if is_anisotropic and not conditions.get('depth_direction', ''):

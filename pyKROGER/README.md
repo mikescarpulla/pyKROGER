@@ -197,6 +197,15 @@ Differences from MATLAB:
   from the heat balance with its heat sink, C dT/dt = A J V + P_other -
   (T - T_sink)/R_th, updated between short pieces of the run
   (`pykroger.d3rp.self_heating`; off by default).
+* Layers can name materials kept in material definition files
+  (`pykroger.d3rp.material_files`, format "KROGER material 1"; Ga2O3 ships in
+  `data/materials`).  Band offsets come only from the materials' electron
+  affinities and gaps at the run temperature.  Materials can be changed in
+  memory and run again under the same name, and saved as new files (never
+  over an existing file unless asked).  `run_problem_results` returns, and
+  saves as JSON, one record with complete copies of the problem, the
+  materials, the databases and every run, from which the run can be repeated
+  (`load_results`).
 * Results are saved as pyKROGER JSON (or `.mat` with `pykroger.io.save_mat`).
 * The legacy global searches for fixed element totals ('particleswarm_*',
   'grid_fminsearch') use SciPy stand-ins; the default Newton solver is the
