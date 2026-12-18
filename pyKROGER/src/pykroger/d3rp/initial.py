@@ -70,7 +70,39 @@ def _bulk_state(model, conditions, defects, rxns, T, init_mode, fixed_el, fixed_
     raise ValueError('init_mode must be equilibrium, fullquench, or user')
 
 
-def initial_bulk(model, conditions, defects, rxns, T, init_mode, with_layers=False):
+def _layer_database_bulk_state(model, conditions, layer_databases, k, T, init_mode, fixed_el, layer_info):
+    """The bulk state of layer k computed with its own databases
+    (d3rp.layer_databases), in the species order of the model."""
+    from .layer_databases import _species_conditions
+    name = layer_databases.defect_names[k]
+    db = layer_databases.defects[name]
+    own_rxns = layer_databases.own_rxns[(name, layer_databases.rxns_names[k])]
+    species_conditions = _species_conditions(conditions, db)
+    own_model = kinetic_network(db, species_conditions, T, own_rxns)
+    # an element that no species of this database holds is absent from the layer
+    totals = np.array(layer_info.fixed_element_concs[:, k], dtype=float)
+    element_names = list(db.element_names)
+    dm = np.asarray(db.cs_dm, dtype=float).reshape(-1, len(element_names))
+    rows_used = [i for i, name in enumerate(own_model.names) if name in list(db.cs_names)]
+    used = [list(db.cs_names).index(own_model.names[i]) for i in rows_used]
+    for m, element in enumerate(fixed_el):
+        e = element if isinstance(element, (int, np.integer)) else element_names.index(element)
+        if not np.any(dm[used, e] != 0):
+            totals[m] = 0.0
+    c_own, EF, c_init_own = _bulk_state(layer_band_model(own_model, conditions, k), species_conditions, db, own_rxns, T,
+                                        init_mode, fixed_el, totals, layer_info.net_doping[k])
+    names = list(model.names)
+    rows = np.array([names.index(n) for n in own_model.names], dtype=int)
+    c = np.zeros(model.Ns)
+    c[rows] = c_own
+    c_init = None
+    if c_init_own is not None:
+        c_init = np.zeros(model.Ns)
+        c_init[rows] = c_init_own
+    return c, EF, c_init
+
+
+def initial_bulk(model, conditions, defects, rxns, T, init_mode, with_layers=False, layer_databases=None):
     """Bulk (0D) state of the material at temperature T, for the model built at the same T.
 
     init_mode:
@@ -92,6 +124,11 @@ def initial_bulk(model, conditions, defects, rxns, T, init_mode, with_layers=Fal
     reference: cbulk and E_ref are its state.  with_layers=True adds a fourth
     value, layer_bulk (Struct with c (Ns x n) and EF (n) of every layer; None
     without layers).
+
+    layer_databases (d3rp.layer_databases, when the layers name their own
+    databases): each layer's bulk state is computed with its own databases
+    and its species are placed in the model's list (zero for the species its
+    database does not have).
     """
     fixed_el, fixed_tot = _fixed_elements(conditions, defects)
     layer_info = layers(conditions)
@@ -105,8 +142,13 @@ def initial_bulk(model, conditions, defects, rxns, T, init_mode, with_layers=Fal
     layer_bulk = Struct(c=np.zeros((model.Ns, n)), EF=np.zeros(n))
     for k in range(n):
         # the layer's own bands (d3rp.layer_bands; the material bands without them)
-        c, EF, c_init = _bulk_state(layer_band_model(model, conditions, k), conditions, defects, rxns, T, init_mode,
-                                    fixed_el, layer_info.fixed_element_concs[:, k], layer_info.net_doping[k])
+        if layer_databases is None:
+            c, EF, c_init = _bulk_state(layer_band_model(model, conditions, k), conditions, defects, rxns, T,
+                                        init_mode, fixed_el, layer_info.fixed_element_concs[:, k],
+                                        layer_info.net_doping[k])
+        else:
+            c, EF, c_init = _layer_database_bulk_state(model, conditions, layer_databases, k, T, init_mode, fixed_el,
+                                                       layer_info)
         layer_bulk.c[:, k] = c
         layer_bulk.EF[k] = EF
         if k == layer_info.reference:

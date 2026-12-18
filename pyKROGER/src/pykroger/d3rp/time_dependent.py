@@ -176,13 +176,15 @@ def D3RP1D_TD(conditions, defects, rxns, start=None, precips=None, accept_warnin
     runs, which otherwise stop).  check_problem=False skips the checker
     (run_problem checks the whole problem before its stages).
     """
+    from .layer_databases import resolve_layer_databases
+    defects, rxns, layer_databases = resolve_layer_databases(conditions, defects, rxns)
     if check_problem:
         decide(check_conditions(conditions, defects, rxns, 'D3RP1D_TD', start), 'D3RP1D_TD', accept_warnings)
     if conditions.get('surface_growth_flag', 'Off') == 'On':
         raise ValueError('D3RP1D_TD: surface growth is not supported with an applied bias')
     bias = BiasProtocol(conditions)
     light = LightSource(conditions) if has_light(conditions) else None
-    setup = build_model(conditions, defects, rxns, precips)
+    setup = build_model(conditions, defects, rxns, precips, layer_databases)
     model = setup.model
     E_ref = setup.E_ref
     # bulk Fermi level at each face (an ohmic face is held at it): that of the

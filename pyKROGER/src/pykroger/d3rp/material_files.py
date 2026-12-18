@@ -12,7 +12,8 @@ permittivity, the lattice and its sites, the carriers).  Index fields
 (carrier_site_index, site_exclusion_site_types) are 1-based in the file, as
 in MATLAB, and 0-based in pyKROGER.  It may also name the defect and
 reaction databases of the material (defect_database, reaction_database:
-file names only).
+file names only); a layer that names the material uses them unless it names
+its own (pykroger.d3rp.layer_databases).
 
 A script loads a material into a variable (:func:`load_material`), may
 change any of its values in memory (a sweep of the band gap, Nc, ...) and
@@ -201,6 +202,29 @@ def layer_material_names(layer, k):
     return names
 
 
+def material_database_names(layers, table):
+    """The databases the materials of the layers name, one [defect database,
+    reaction database] pair of names per layer ('' where the material names
+    none or the layer names its own; pykroger.d3rp.layer_databases reads the
+    layer's own name first).  The two materials of a graded layer must name
+    the same database, or the layer names its own."""
+    out = []
+    for k, layer in enumerate(layers):
+        names = [name for name in layer_material_names(layer, k) if name in table]
+        pair = []
+        for field in ('defect_database', 'reaction_database'):
+            given = [str(_get(table[name], field) or '') for name in names]
+            if _get(layer, field) is not None or not given:
+                pair.append('')
+                continue
+            if len(set(given)) > 1:
+                raise ValueError(f'conditions.layers[{k}]: the materials {" and ".join(names)} name different '
+                                 f'{field} files; name the {field} of the graded layer on the layer itself')
+            pair.append(given[0])
+        out.append(pair)
+    return out
+
+
 def layers_name_materials(conditions):
     """True when the layers of the conditions name materials."""
     source = conditions.get('layers') if isinstance(conditions, dict) else getattr(conditions, 'layers', None)
@@ -285,6 +309,7 @@ def _strip_resolution(conditions):
         layers.append(layer)
     conditions.layers = layers
     del conditions['layer_materials_T_K']
+    conditions.pop('layer_material_databases', None)
 
 
 def material_conditions(conditions, materials):
@@ -368,6 +393,10 @@ def material_conditions(conditions, materials):
                 layer[field] = converted[0] if len(converted) == 1 else converted
         layers.append(layer)
     out.layers = layers
+    # the databases the materials name, for the layers that name none themselves
+    database_names = material_database_names(layers, table)
+    if any(name for pair in database_names for name in pair):
+        out.layer_material_databases = database_names
     out.layer_materials_T_K = T
     return out
 

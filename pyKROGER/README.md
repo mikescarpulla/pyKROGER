@@ -206,6 +206,13 @@ Differences from MATLAB:
   saves as JSON, one record with complete copies of the problem, the
   materials, the databases and every run, from which the run can be repeated
   (`load_results`).
+* Each layer can use its own defect and reaction databases
+  (`pykroger.d3rp.layer_databases`; layer or material fields
+  `defect_database`, `reaction_database`): the species are the union over
+  the layers, a level that differs between layers enters the position-
+  dependent shifts so each layer keeps detailed balance, and a species a
+  layer's database leaves out is held at zero there.  Off unless a layer
+  names a database.
 * Results are saved as pyKROGER JSON (or `.mat` with `pykroger.io.save_mat`).
 * The legacy global searches for fixed element totals ('particleswarm_*',
   'grid_fminsearch') use SciPy stand-ins; the default Newton solver is the

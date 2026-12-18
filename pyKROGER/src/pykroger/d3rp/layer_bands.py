@@ -165,14 +165,18 @@ def layer_band_model(model, conditions, k):
     return shifted_model(model, conditions, dEc, dEv, lnNc_ratio, lnNv_ratio)
 
 
-def shifted_model(model, conditions, dEc, dEv, lnNc_ratio, lnNv_ratio):
+def shifted_model(model, conditions, dEc, dEv, lnNc_ratio, lnNv_ratio, database_g=None, database_lnN=None):
     """A copy of the model with uniform band offsets: bands, carrier levels,
     g and lnN shifted (for the bulk state of a layer and the boundary values
-    of a contact)."""
+    of a contact); database_g and database_lnN (Ns, optional) add the
+    differences of a layer database (d3rp.layer_databases)."""
     shift_g, shift_lnN = species_shifts(model, conditions, dEc, dEv, lnNc_ratio, lnNv_ratio)
     out = Struct(model)
     out.g = model.g + shift_g[:, 0]
     out.lnN = model.lnN + shift_lnN[:, 0]
+    if database_g is not None:
+        out.g = out.g + database_g
+        out.lnN = out.lnN + database_lnN
     bands = Struct(model.bands)
     bands.Ec = model.bands.Ec + dEc
     bands.Ev = model.bands.Ev + dEv
@@ -189,6 +193,34 @@ def shifted_model(model, conditions, dEc, dEv, lnNc_ratio, lnNv_ratio):
 
 
 def band_profile(model, conditions, mesh):
+    """The band profile of the mesh (_layer_band_profile) with the
+    differences of the layer databases (d3rp.layer_databases) added: then
+    the profile always exists and holds species_absent (Ns x J),
+    database_shift_g and database_shift_lnN (Ns x J, included in shift_g and
+    shift_lnN), D_depth_node (Ns x J) and rxn_active (R x J)."""
+    from .layer_databases import node_values
+    profile = _layer_band_profile(model, conditions, mesh)
+    if model.get('layer_species', None) is None:
+        return profile
+    layer_info = layers(conditions)
+    x = np.asarray(mesh.x, dtype=float)
+    if profile is None:
+        profile = _flat_profile(model, conditions, mesh)
+        profile.symmetric = bool(mesh.get('symmetric', False))
+    # the layer of each node (also with the flat profile of the image potential)
+    profile.node_layer = layer_node_index(layer_info, x)
+    values = node_values(model, profile.node_layer)
+    profile.species_absent = values.species_absent
+    profile.database_shift_g = values.shift_g
+    profile.database_shift_lnN = values.shift_lnN
+    profile.shift_g = profile.shift_g + values.shift_g
+    profile.shift_lnN = profile.shift_lnN + values.shift_lnN
+    profile.D_depth_node = values.D_depth
+    profile.rxn_active = values.rxn_active
+    return profile
+
+
+def _layer_band_profile(model, conditions, mesh):
     """Position-dependent bands at the nodes of the mesh, or None when the
     layers give no bands.
 
@@ -296,6 +328,8 @@ def attach_band_profile(model, conditions, mesh):
         return model
     what = 'the image potential (image_potential_flag) does' if layer_band_inputs(conditions) is None else \
         'position-dependent bands (conditions.layers band fields) do'
+    if model.get('layer_species', None) is not None:
+        what = 'layer databases (conditions.layers defect_database, reaction_database) do'
     unsupported = []
     if 'precips_index' in model:
         unsupported.append('precipitates')
@@ -420,5 +454,7 @@ def contact_model(model, conditions, side):
     if profile is None:
         return model
     j = 0 if side == 'left' else -1
+    database_g = profile.database_shift_g[:, j] if 'database_shift_g' in profile else None
+    database_lnN = profile.database_shift_lnN[:, j] if 'database_shift_lnN' in profile else None
     return shifted_model(model, conditions, profile.dEc[j], profile.dEv[j], profile.lnNc_ratio[j],
-                         profile.lnNv_ratio[j])
+                         profile.lnNv_ratio[j], database_g, database_lnN)

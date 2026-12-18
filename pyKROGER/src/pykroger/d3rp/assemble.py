@@ -78,6 +78,7 @@ from .barrier import device_face_current, device_face_flux, frame_energies, fram
 from .geometry import surface_concentrations
 from .interface_states import interface_terms, interfacial_surface_values
 from .layer_bands import face_permittivity, node_lnN, node_shift
+from .layer_databases import face_diffusion
 from .schottky_tunneling import floor_to_hold, tunneling_floor_eV, tunneling_source
 from .site_exclusion import site_exclusion_coupling, site_exclusion_excess
 from .thermionic_contact import image_force_factor
@@ -224,13 +225,22 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     Bp, dBp = kinetic_bernoulli(xarg)
     Bm, dBm = kinetic_bernoulli(-xarg)
     inv_h = 1 / h
-    Dh = model.D_depth[:, None] * inv_h[None, :]
+    # layer databases (d3rp.layer_databases): each layer's diffusion
+    # coefficients, the species it does not have and the reactions it lists
+    profile_now = model.get('band_profile', None)
+    database = profile_now if profile_now is not None and 'species_absent' in profile_now else None
+    if database is not None:
+        D_face = face_diffusion(database.D_depth_node)
+        Dh = D_face * inv_h[None, :]
+    else:
+        Dh = model.D_depth[:, None] * inv_h[None, :]
     med = model.med
     has_mediated = med.n > 0
     if has_mediated:
         activity = med.A @ c
         activity_face = 0.5 * (activity[:, :-1] + activity[:, 1:])
-        Dh[med.sp, :] = (model.D_depth[med.sp][:, None] * inv_h[None, :]) * activity_face
+        D_mediated = D_face[med.sp] if database is not None else model.D_depth[med.sp][:, None]
+        Dh[med.sp, :] = (D_mediated * inv_h[None, :]) * activity_face
     # velocity saturation of the carriers (d3rp.velocity_saturation): the face
     # diffusivity times mu(E)/mu0 with E the field at the face
     saturation = velocity_saturation_inputs(conditions, model)
@@ -270,6 +280,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
     if insulator is not None:
         Dh = Dh.copy()
         Dh[:, insulator.faces] = 0.0
+    if database is not None:
+        # no species crosses a face that touches a node where it is absent
+        absent_face = database.species_absent[:, :-1] | database.species_absent[:, 1:]
+        Dh = np.where(absent_face, 0.0, Dh)
     cL = c[:, :-1]
     cR = c[:, 1:]
     Flux = Dh * (Bp * cL - Bm * cR)
@@ -282,6 +296,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         # the backward (emission, generation) rates follow the local bands,
         # ln E_b + sum_i S_ir*s_i, so that detailed balance holds at every node
         Eb = Eb * np.exp(rx.S.T @ band_shift)
+        if database is not None:
+            # each reaction only where its layer's database lists it
+            Ef = Ef * database.rxn_active
+            Eb = Eb * database.rxn_active
         rate = Ef - Eb
         Rp = rx.S @ rate
         gross = rx.Sabs @ (Ef + Eb)
@@ -493,6 +511,10 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         scale_species[dirichlet_right, J - 1] = 1
         Fp[J - 1] = phi[J - 1] - bcR.phi + vR
         scale_poisson[J - 1] = 1
+    if database is not None:
+        # a species is held at c = 0 where its layer's database does not have it
+        Fs[database.species_absent] = w[database.species_absent] - np.log(c0)
+        scale_species[database.species_absent] = 1
     no_scale = bool(ts.get('noscale', False))
     scale_states = states.scale if interface is not None else np.zeros(0)
     if no_scale:
@@ -836,6 +858,9 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         is_dirichlet[insulator_rows.ravel()] = True
     is_dirichlet[0] = not (EF_free or interfacial)
     is_dirichlet[1 + np.flatnonzero(dirichlet_left)] = True
+    if database is not None:
+        absent_species, absent_nodes = np.nonzero(database.species_absent)
+        is_dirichlet[1 + absent_species + nv * absent_nodes] = True
     if has_right:
         is_dirichlet[nv * (J - 1)] = True
         is_dirichlet[1 + np.flatnonzero(dirichlet_right) + nv * (J - 1)] = True
@@ -852,7 +877,8 @@ def assemble(y, model, conditions, mesh, bcL, bcR, ts, need_jacobian):
         entry_values = np.concatenate([entry_values, -dipole_factor * states.dipole_values])
     if EF_free or interfacial or dipolar:
         # the Dirichlet values depend on the surface Fermi level (phi_0)
-        surface_species = np.flatnonzero(dirichlet_left)
+        surface_species = np.flatnonzero(dirichlet_left if database is None
+                                         else dirichlet_left & ~database.species_absent[:, 0])
         row_index = np.concatenate([row_index, 1 + surface_species])
         column_index = np.concatenate([column_index, np.zeros(surface_species.size, dtype=np.int64)])
         entry_values = np.concatenate([entry_values, -dlnc_surface_dphi[surface_species]])

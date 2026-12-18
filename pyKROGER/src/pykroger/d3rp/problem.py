@@ -46,7 +46,9 @@ from ..io import load_defects, load_json, load_rxns, read_kroger_json, save_json
 from ..kinetics.rxns import rxns_load
 from ..struct import Struct
 from .common import set_solver_defaults
-from .material_files import load_material, material_conditions, materials_used
+from .layer_databases import (is_layer_database_set, layer_database_names, layer_database_set, layers_name_databases,
+                              resolve_layer_databases)
+from .material_files import load_material, material_database_names, material_conditions, materials_used
 from .problem_check import check_files, check_materials, check_stages, decide
 from .start_changes import change_start
 from .self_heating import FIELDS as SELF_HEATING_FIELDS
@@ -244,13 +246,49 @@ def problem_conditions(problem, folder='.', materials=None, defects=None, rxns=N
         if field in _INTEGER_SOLVER_FIELDS and isinstance(value, float) and value.is_integer():
             value = int(value)
         conditions.solver[field] = value
-    conditions = material_conditions(conditions, problem_materials(problem, folder, materials))
+    table = problem_materials(problem, folder, materials)
+    conditions = material_conditions(conditions, table)
+    if is_layer_database_set(defects):
+        return conditions, defects, defects
+    defects, rxns = problem_databases(problem, folder, defects, rxns, table)
+    if is_layer_database_set(defects):
+        return conditions, defects, defects
+    rxns = rxns_load(copy.deepcopy(rxns), defects, conditions)
+    return conditions, defects, rxns
+
+
+def problem_databases(problem, folder='.', defects=None, rxns=None, materials=None):
+    """(defects, rxns) of a problem: its databases (those given in memory,
+    else read from its files); with layers that name their own databases
+    (d3rp.layer_databases; a layer's own name, else that of its material in
+    the table materials) one set of every database the layers use, as
+    defects and as rxns, the problem's under the name ''.  A set given as
+    defects is returned as it is."""
+    if is_layer_database_set(defects):
+        return defects, defects
     if defects is None:
         defects = load_defects(_database_path(problem.defects_file, folder))
     if rxns is None:
         rxns = load_rxns(_database_path(problem.rxns_file, folder))
-    rxns = rxns_load(copy.deepcopy(rxns), defects, conditions)
-    return conditions, defects, rxns
+    layer_list = problem.get('layers')
+    if _empty(layer_list):
+        return defects, rxns
+    named = Struct(layers=list(layer_list))
+    if materials:
+        named.layer_material_databases = material_database_names(named.layers, materials)
+    if not layers_name_databases(named):
+        return defects, rxns
+    defect_table = {'': defects}
+    rxns_table = {'': rxns}
+    defect_names, rxns_names = layer_database_names(named)
+    for name in defect_names:
+        if name and name not in defect_table:
+            defect_table[name] = load_defects(_database_path(name, folder))
+    for name in rxns_names:
+        if name and name not in rxns_table:
+            rxns_table[name] = load_rxns(_database_path(name, folder))
+    database_set = layer_database_set(defect_table, rxns_table)
+    return database_set, database_set
 
 
 def _field_place(field):
@@ -421,8 +459,11 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
     else:
         conditions, defects, rxns = problem_conditions(problem, folder)
     decide(check_materials(conditions, material_table), 'run_problem', accept_warnings)
+    # the union databases of layers that name their own (d3rp.layer_databases),
+    # for the checks of the stages and the start changes; the runs get the set
+    checked_defects, checked_rxns, _layer_info = resolve_layer_databases(conditions, defects, rxns)
     used = materials_used(conditions, material_table)
-    decide(check_stages(problem, conditions, defects, rxns), 'run_problem', accept_warnings)
+    decide(check_stages(problem, conditions, checked_defects, checked_rxns), 'run_problem', accept_warnings)
     stages = problem.stages if isinstance(problem.stages, list) else [problem.stages]
     results = []
     all_conditions = []
@@ -453,7 +494,7 @@ def run_problem(problem, folder=None, save_prefix=None, accept_warnings=False, r
             if begin is None:
                 raise ValueError('run_problem: the first stage cannot add concentrations (it starts from the '
                                  'initial state)')
-            begin = change_start(begin, additions, run_conditions, defects)
+            begin = change_start(begin, additions, run_conditions, checked_defects)
         # a start at another temperature: the ohmic faces take the bulk
         # Fermi level of this temperature
         same_temperature = state.T_previous is None or run_conditions.T_anneal == state.T_previous
@@ -543,10 +584,7 @@ def run_problem_results(problem, folder=None, save_file=None, accept_warnings=Fa
         raise FileExistsError(f'run_problem_results: {save_file} already exists; save under a new name, or pass '
                               f'overwrite=True to replace it')
     table = problem_materials(problem, folder, materials)
-    if defects is None:
-        defects = load_defects(_database_path(problem.defects_file, folder))
-    if rxns is None:
-        rxns = load_rxns(_database_path(problem.rxns_file, folder))
+    defects, rxns = problem_databases(problem, folder, defects, rxns, table)
     record = Struct(format=RESULTS_FORMAT, description=description, problem=copy.deepcopy(problem),
                     materials={}, defect_database=copy.deepcopy(defects), reaction_database=copy.deepcopy(rxns))
     given = {name: copy.deepcopy(material) for name, material in table.items()}

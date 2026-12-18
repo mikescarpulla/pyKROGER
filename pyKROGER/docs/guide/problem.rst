@@ -209,3 +209,60 @@ start a new one from it, pass its parts back:
 ``run_problem`` and ``run_problem_results`` also take ``defects`` and
 ``rxns`` in memory, so a database can be varied the same way.  See the
 gallery page "Material files, a heterojunction and the results record".
+
+A defect and reaction database for each layer
+---------------------------------------------
+
+Each layer of a 1D wafer may use its own defect database and reaction
+database (``pykroger.d3rp.layer_databases``; MATLAB
+``D3RP_layer_database_*.m``), which a heterostructure needs: a dopant or a
+native defect has another level, or does not exist, in the other material.
+A layer names its databases with ``defect_database`` and
+``reaction_database``; a layer that names none uses the problem's
+databases, and a material file may name them too (the layer's own name
+comes first, then its material's).  In a problem the names are database
+files in the problem's folder; in a script the run takes one set of the
+databases in memory in place of the defect and reaction databases:
+
+.. code-block:: python
+
+    from pykroger.d3rp.layer_databases import layer_database_set
+
+    conditions.layers = [dict(name='front', thickness_um=1.0),
+                         dict(name='back', thickness_um=1.0, defect_database='AlGaO')]
+    databases = layer_database_set({'': defects, 'AlGaO': algao_defects},   # '' = the problem's
+                                   {'': rxns})                              # raw reaction databases
+    result = D3RP1D_TD(conditions, databases, databases)
+
+How the layers share one model:
+
+* The species are the union by name over the layers' databases: those of
+  the reference layer (the last semiconductor layer) first, then the
+  defects only other layers have.  A defect found in several databases must
+  have the same charge states in each, and every database the same elements
+  in the same order, because the element chemical potentials are common to
+  the wafer.
+* Where a layer's database gives a species another formation energy,
+  degeneracy or site prefactor, the difference enters the same position-
+  dependent shifts as the band offsets, so every node keeps detailed
+  balance with its own layer's values.  Each database's formation energies
+  are referenced to its own material's valence-band maximum.
+* A species a layer's database leaves out is absent there: it is held at
+  zero at that layer's nodes and no flux of it crosses a face that touches
+  them.
+* A species that diffuses differently in two layers uses each layer's
+  coefficient; the face between two nodes with different values uses their
+  harmonic mean.
+* The reactions are the union by name; each acts only in the layers whose
+  reaction database lists it and where all its species are present.  A
+  reaction in several databases must be the same in each.
+* Each layer's bulk state, the start of a layered run, is computed with its
+  own databases.
+
+The carrier, lattice and site fields are still those of the run conditions
+in every layer, and contacts and interfaces keep the problem's databases
+(interface files come next).  Layers that all use copies of the problem's
+databases run exactly as without layer databases.  The results record holds
+the whole set as its ``defect_database`` and ``reaction_database``, so a
+run is repeated from it as before.  See the gallery page "A defect database
+for each layer".

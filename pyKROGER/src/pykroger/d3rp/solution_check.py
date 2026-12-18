@@ -565,8 +565,10 @@ def check_solution(result, conditions, defects, rxns, precips=None, print_summar
     not changed)."""
     from .geometry import mesh_from_nodes
     from .layer_bands import attach_band_profile, contact_surface_bc
+    from .layer_databases import resolve_layer_databases
     from .run import build_model
-    setup = build_model(conditions, defects, rxns, precips)
+    defects, rxns, layer_databases = resolve_layer_databases(conditions, defects, rxns)
+    setup = build_model(conditions, defects, rxns, precips, layer_databases)
     model = setup.model
     E_ref = float(result.E_ref)
     layer_EF = result.get('layer_EF_bulk', None)

@@ -147,6 +147,12 @@ def conservation_laws(model, mesh, bcL, bcR):
     if insulator is not None:
         # an insulator node holds no species (its rows hold c = 0)
         active[:, insulator.nodes] = False
+    profile = model.get('band_profile', None)
+    if profile is not None and 'species_absent' in profile:
+        # a law whose species are all absent at a node (d3rp.layer_databases)
+        for k in range(weights.shape[0]):
+            members = np.flatnonzero(in_law[k])
+            active[k, np.all(profile.species_absent[members], axis=0)] = False
     names = []
     for k in range(weights.shape[0]):
         terms = [(f'{weights[k, i]:g} ' if weights[k, i] != 1 else '') + model.names[i]

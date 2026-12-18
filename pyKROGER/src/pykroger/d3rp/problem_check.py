@@ -1370,6 +1370,14 @@ def check_files(problem, folder, report=None, in_memory=()):
         path = _database_path(file, folder)
         if not os.path.exists(path):
             report.errors.append(f'{field} {file} does not exist (looked for {path})')
+    if 'defects_file' not in in_memory:
+        # the databases that layers name (d3rp.layer_databases)
+        for k, layer in enumerate(problem.get('layers', None) or []):
+            for field in ('defect_database', 'reaction_database'):
+                file = layer.get(field, '') if isinstance(layer, dict) else ''
+                if file and not os.path.exists(_database_path(file, folder)):
+                    report.errors.append(f'layer {k + 1}: {field} {file} does not exist (looked for '
+                                         f'{_database_path(file, folder)})')
     if 'material_files' not in in_memory:
         from .material_files import material_path
         for name, file in problem.get('material_files', Struct()).items():

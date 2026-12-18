@@ -22,13 +22,15 @@ from .solution_check import store_checks
 from .reduced_solver import transient_frozen_defects
 
 
-def build_model(conditions, defects, rxns, precips=None):
+def build_model(conditions, defects, rxns, precips=None, layer_databases=None):
     """Steps 1-2 of D3RP1D: the model at conditions.T_anneal (with site
     exclusion and precipitate cells when requested) and the initial bulk
     state.  Returns a Struct with model, cbulk (with the precipitate cells),
     E_ref, c_T_init, z0 (initial cells), has_precips and, for a layered wafer
     (conditions.layers), layer_bulk (c and EF of every layer's bulk state,
-    initial_bulk; None otherwise)."""
+    initial_bulk; None otherwise).  layer_databases: what each layer uses
+    when the layers name their own databases (d3rp.layer_databases,
+    resolve_layer_databases; defects and rxns are then the union databases)."""
     from .material_files import check_materials_resolved
     check_materials_resolved(conditions)
     T = conditions.T_anneal
@@ -58,6 +60,11 @@ def build_model(conditions, defects, rxns, precips=None):
           f'{counts.frozen} frozen, {counts.zero_rate} zero rate, {counts.not_simulated} with species not simulated)')
     if counts.frozen_by_process:
         print(f'  {counts.frozen_by_process} reactions frozen by conditions.frozen_processes')
+    if layer_databases is not None:
+        from .layer_databases import layer_species
+        model.layer_species = layer_species(model, conditions, layer_databases, T)
+        print(f'Layer databases: {", ".join(n or "(problem)" for n in layer_databases.defect_names)} (defects), '
+              f'{", ".join(n or "(problem)" for n in layer_databases.rxns_names)} (reactions)')
     report_diffusion(model, defects, conditions, T)
     site_exclusion = site_exclusion_setup(model, conditions, defects)
     if site_exclusion is not None:
@@ -66,7 +73,7 @@ def build_model(conditions, defects, rxns, precips=None):
         print(f'Site exclusion on site {limited}: {", ".join(model.names[i] for i in site_exclusion.species)}')
 
     cbulk, E_ref, c_T_init, layer_bulk = initial_bulk(model, conditions, defects, rxns, T, conditions.init_mode,
-                                                      with_layers=True)
+                                                      with_layers=True, layer_databases=layer_databases)
     if layer_bulk is not None:
         layer_info = layers(conditions)
         for k in range(layer_info.count):
@@ -182,9 +189,11 @@ def D3RP1D(conditions, defects, rxns, precips=None, accept_warnings=False, check
     runs, which otherwise stop).  check_problem=False skips the checker (a
     caller that has already checked the problem).
     """
+    from .layer_databases import resolve_layer_databases
+    defects, rxns, layer_databases = resolve_layer_databases(conditions, defects, rxns)
     if check_problem:
         decide(check_conditions(conditions, defects, rxns, 'D3RP1D'), 'D3RP1D', accept_warnings)
-    setup = build_model(conditions, defects, rxns, precips)
+    setup = build_model(conditions, defects, rxns, precips, layer_databases)
     model = setup.model
     cbulk = setup.cbulk
     E_ref = setup.E_ref
