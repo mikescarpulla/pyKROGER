@@ -30,8 +30,15 @@ Solution path (conditions.solver.steady_state_*; steady_state_method
     Newton tried from the end of each piece (it stops at the first that
     converges: a time integration near a steady state wastes steps on
     round-off).
-Interface states, precipitates, surface growth and a free surface Fermi
-level use step 3 directly, in one piece with no Newton check.  The tunneling feedback's energy floor (held
+Interface states (conditions.interface_defects) and sheet species that no
+interface reaction touches (e.g. the fixed dipoles of an interface file) are
+unknowns of the steady residual: the total of each bin of states (the sum of
+its charge states) replaces the row of its first charge state, and a sheet
+species no reaction touches is held at its start density, as the
+conservation laws of the bulk species do (interface_laws).  Interface
+reactions, an immobile capture carrier of the states, precipitates, surface
+growth and a free surface Fermi level use step 3 directly, in one piece with
+no Newton check.  The tunneling feedback's energy floor (held
 fixed during a time step) is updated from each converged state until it no
 longer changes.
 
@@ -59,6 +66,36 @@ STEADY_STATE_DEFAULTS = Struct(steady_state_newton_maxit=60, steady_state_tol=1e
 
 def _setting(conditions, name):
     return conditions.solver.get(name, STEADY_STATE_DEFAULTS[name])
+
+
+def interface_laws(interface, model):
+    """Conserved totals of the interface unknowns in the steady state: one
+    per bin of states (the unknowns of its charge states) and one per sheet
+    species that no interface reaction touches.  Returns a list of member
+    index arrays (the first member is the unknown whose row the law
+    replaces), or None when the steady residual cannot hold the interface
+    (interface reactions, or a capture carrier with no diffusion, whose node
+    law the states would break)."""
+    if interface is None:
+        return []
+    mobile = np.asarray(model.D_depth, dtype=float).ravel() > 0
+    if np.size(interface.m_species) and not np.all(mobile[np.asarray(interface.m_species, dtype=int)]):
+        return None
+    faces = interface.get('faces', None)
+    sheet_first = interface.n_unknowns
+    if faces is not None:
+        if np.size(faces.r_entry):
+            return None
+        sheet_first = faces.first_unknown
+    laws = []
+    groups = {}
+    for u in range(sheet_first):
+        groups.setdefault((int(interface.u_entry[u]), int(interface.u_bin[u])), []).append(u)
+    for members in groups.values():
+        laws.append(np.array(members, dtype=int))
+    for u in range(sheet_first, interface.n_unknowns):
+        laws.append(np.array([u], dtype=int))
+    return laws
 
 
 def rref(A, tol=1e-10):
@@ -187,7 +224,8 @@ class _Drive:
 class _SteadyProblem:
     """Steady residual with the conservation rows, and its Newton solve."""
 
-    def __init__(self, model, conditions, mesh, bcL, bcR, laws, totals, totals_global, drive):
+    def __init__(self, model, conditions, mesh, bcL, bcR, laws, totals, totals_global, drive, interface=None,
+                 state_laws=(), state_totals=()):
         self.model = model
         self.conditions = conditions
         self.mesh = mesh
@@ -212,7 +250,10 @@ class _SteadyProblem:
         self.trap_EF_eV = [contact_metal_fermi_level(s.barrier, bcL if s.barrier.side == 'left' else bcR, kT)
                            for s in self.trap_setups]
         self.floor_eV = None
-        is_u, is_phi, _, N = _index_sets(model, mesh, bcL, bcR)
+        is_u, is_phi, _, N = _index_sets(model, mesh, bcL, bcR, interface)
+        self.interface = interface
+        self.state_laws = list(state_laws)
+        self.state_totals = np.asarray(state_totals, dtype=float)
         self.is_u = is_u
         self.is_phi = is_phi
         self.N = N
@@ -251,12 +292,15 @@ class _SteadyProblem:
         if self.tunneling_feedback:
             ts.tunneling = [Struct(barrier=b, metal_EF_eV=EF, floor_eV=float(f))
                             for b, EF, f in zip(self.barriers, self.barrier_EF_eV, self.floor_eV)]
+        if self.interface is not None:
+            ts.interface = self.interface
+            ts.H_interface = np.zeros(self.interface.n_unknowns)
         return self.drive.apply(ts, lam)
 
     def residual(self, y, lam, need_jacobian):
         F, Jm, aux = assemble(y, self.model, self.conditions, self.mesh, self.bcL, self.bcR, self.time_step(lam),
                               need_jacobian)
-        if self.law_rows.size == 0:
+        if self.law_rows.size == 0 and not self.state_laws:
             return F, Jm
         Y = node_matrix(y, self.nv, self.mesh.J)
         exp_w = np.exp(Y[1:])
@@ -287,9 +331,24 @@ class _SteadyProblem:
                     entries_rows.extend([row] * self.mesh.J)
                     entries_cols.extend(list(np.arange(self.mesh.J) * self.nv + 1 + i))
                     entries_values.extend(list(volume * weights[k, i] * exp_w[i] / scale))
+        # interface states: the total of each bin, a sheet species no reaction touches held
+        state_rows = np.zeros(0, dtype=int)
+        if self.state_laws:
+            first = self.nv * self.mesh.J
+            exp_z = np.exp(y[first:first + self.interface.n_unknowns])
+            n = np.maximum(exp_z - self.c0, 0)
+            state_rows = np.array([first + members[0] for members in self.state_laws], dtype=int)
+            for row, members, total in zip(state_rows, self.state_laws, self.state_totals):
+                scale = abs(total) if total != 0 else 1.0
+                F[row] = (np.sum(n[members]) - total) / scale
+                if need_jacobian:
+                    entries_rows.extend([row] * members.size)
+                    entries_cols.extend(list(first + members))
+                    entries_values.extend(list(exp_z[members] / scale))
         if need_jacobian:
             keep = np.ones(Jm.shape[0])
             keep[self.law_rows] = 0.0
+            keep[state_rows] = 0.0
             Jm = sparse.diags(keep) @ Jm
             Jm = Jm + sparse.csr_matrix((entries_values, (entries_rows, entries_cols)), shape=Jm.shape)
             Jm = Jm.tocsr()
@@ -444,13 +503,22 @@ def steady_state(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=
     Ystart[1:] = np.log(c_start + c0)
     y0 = Ystart.ravel(order='F')
     floating = not mesh.symmetric
+    state_laws = interface_laws(interface, model)
+    state_totals = []
+    if interface is not None and state_laws is not None:
+        z0 = np.asarray(Z0, dtype=float).ravel()
+        y0 = np.append(y0, z0)
+        n0 = np.maximum(np.exp(z0) - c0, 0)
+        state_totals = [float(np.sum(n0[members])) for members in state_laws]
     if floating:
         y0 = np.append(y0, vR0)
     info = Struct(method='', lambda_steps=0, newton_iterations=0, failed_steps=0, laws=[], relative_residual=np.nan,
                   converged=False, pseudo_transient_steps=0)
     reasons = []
-    if interface is not None:
-        reasons.append('interface states')
+    if state_laws is None:
+        reasons.append('interface reactions' if np.size(interface.get('faces', Struct()).get('r_entry', []))
+                       else 'interface states with a capture carrier that does not diffuse')
+        state_laws = []
     if model.get('precips_index', None) is not None and np.size(model.precips_index) > 0:
         reasons.append('precipitates')
     if conditions.get('surface_growth_flag', 'Off') == 'On':
@@ -465,7 +533,8 @@ def steady_state(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=
     for k in np.flatnonzero(laws.is_global):
         laws.node[k] = int(np.argmax(c_start[laws.pivot[k]]))
     drive = _Drive(conditions, model, mesh, bias, light, vR0)
-    problem = _SteadyProblem(model, conditions, mesh, bcL, bcR, laws, totals, totals_global, drive)
+    problem = _SteadyProblem(model, conditions, mesh, bcL, bcR, laws, totals, totals_global, drive,
+                             interface if state_laws or interface is None else None, state_laws, state_totals)
     if laws.names:
         print(f'Steady state: {len(laws.names)} conserved combinations held at their start values: '
               + '; '.join(laws.names))
@@ -517,8 +586,8 @@ def steady_state(model, conditions, defects, mesh, bcL, bcR, Y0, bias=None, vR0=
     if y is None:
         # 3. pseudo-transient
         print(f'Steady state: pseudo-transient time integration ({", ".join(reasons)})')
-        newton_check = interface is None and not any(r in reasons for r in ('precipitates', 'surface growth',
-                                                                            'a free surface Fermi level'))
+        newton_check = (interface is None or problem.interface is not None) and not any(
+            r in reasons for r in ('precipitates', 'surface growth', 'a free surface Fermi level'))
         ends = _pseudo_transient_ends(conditions) if newton_check else [float(_setting(conditions,
                                                                                       'steady_state_time_s'))]
         info.method = 'pseudo-transient'

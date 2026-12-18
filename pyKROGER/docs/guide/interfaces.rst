@@ -105,7 +105,9 @@ States and species on faces and layer boundaries
   on a boundary between two layers.  They capture and emit carriers with
   detailed balance, and at the left contact may exchange with the metal
   (``metal_exchange_rate_s``).  Their charge enters Poisson's equation at
-  their node.
+  their node.  In a steady-state run (``steady_state``) their occupancies
+  are unknowns of the steady equations, with the total of each energy bin
+  held, so Newton solves them directly (tests/test_d3rp_steady_interface_states.py).
 * ``interfaces``: chemical species on a face, made and removed by reactions
   with the bulk species at the face (``X@face``), the band carriers there
   (``e^{-}@face``), the sheet itself (``S@sheet``) and the reservoir beyond
