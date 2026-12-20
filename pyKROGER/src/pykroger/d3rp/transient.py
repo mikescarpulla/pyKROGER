@@ -33,8 +33,11 @@ MATLAB: D3RP/D3RP_transient.m.
    full wafer, d3rp.trap_tunneling): traps near the left contact exchange
    electrons with the metal; their face current is part of the total
    current, and the currents hold J_trap_tunneling (-e times the electrons
-   from the metal into the traps) and J_trap_tunneling_left (its share at the
-   first face), and J_faces J_trap_tunneling.  Field enhancement
+   from the metal into the traps beyond the contact node: the part of the
+   current that crosses the first face; the traps at the contact node
+   exchange with the metal in a loop that crosses no face) and
+   J_trap_tunneling_left (its share at the first face), and J_faces
+   J_trap_tunneling.  Field enhancement
    (conditions.trap_field_enhancement_reactions) raises the rates of chosen
    capture reactions with the field (Hurkx), and Poole-Frenkel lowering
    (conditions.trap_poole_frenkel_reactions) raises their emission rates

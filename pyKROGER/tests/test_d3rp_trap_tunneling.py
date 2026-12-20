@@ -23,8 +23,10 @@ from pykroger.struct import Struct
 
 E_REF = 0.24
 # MATLAB (Octave 8.4) KROGER.D3RP1D_TD of the reverse-bias run below: the end
-# values of J_total, J_trap_tunneling and J_trap_tunneling_left (A/cm2)
-MATLAB_REVERSE_RUN = (-2.712628810345e+01, -1.098113475680e-07, -1.094379936425e-07)
+# values of J_total, J_trap_tunneling and J_trap_tunneling_left (A/cm2); with
+# one barrier on the left the two trap currents are the same (the exchange of
+# the traps at the contact node crosses no face and is left out)
+MATLAB_REVERSE_RUN = (-2.712628801339e+01, -1.094379936425e-07, -1.094379936425e-07)
 
 
 def _quiet(function, *args, **kwargs):
@@ -168,9 +170,21 @@ def test_hurkx_gamma_matches_the_integral(depth, field):
 
 
 def test_hurkx_gamma_vanishes_at_low_field():
+    """Gamma falls smoothly to 0 at F = 0 (the field enters as F_eff =
+    F^2/sqrt(F^2 + (1 V/cm)^2)): no jump at 1 V/cm, where a hard cut made the
+    capture rates jump by ~3e-4 and stalled a run."""
     gamma = hurkx_gamma(0.8, [0.0, 0.5, 10.0, 1e3], 0.3, 0.025852)[0]
-    assert gamma[0] == 0 and gamma[1] == 0
-    assert 0 < gamma[2] < gamma[3] < 0.05
+    assert gamma[0] == 0
+    assert 0 < gamma[1] < gamma[2] < gamma[3] < 0.05
+    fields = np.linspace(0.9, 1.1, 21)
+    gamma_near, dgamma_near = hurkx_gamma(0.8, fields, 0.3, 0.025852)
+    steps = np.diff(gamma_near)
+    assert np.all(steps > 0) and np.max(steps) < 1.1 * np.min(steps)
+    # dGamma/dF is that of the function (central differences)
+    step = 1e-6
+    up = hurkx_gamma(0.8, fields + step, 0.3, 0.025852)[0]
+    down = hurkx_gamma(0.8, fields - step, 0.3, 0.025852)[0]
+    assert np.allclose(dgamma_near, (up - down) / (2 * step), rtol=1e-6)
 
 
 def test_zero_bias_run_has_no_trap_current(reverse):

@@ -11,7 +11,7 @@ from pykroger.d3rp.assemble import assemble
 from pykroger.d3rp.geometry import surface_bc
 from pykroger.d3rp.problem_check import check_conditions
 from pykroger.d3rp.trap_tunneling import (field_enhancement_factors, field_enhancement_setup,
-                                          hurkx_gamma_with_depth, node_field)
+                                          hurkx_gamma_with_depth, node_field, smooth_field)
 from pykroger.struct import Struct
 
 from test_d3rp_trap_tunneling import E_REF, _ab, _biased, _fine_mesh, _quiet
@@ -19,7 +19,7 @@ from test_d3rp_trap_tunneling import E_REF, _ab, _biased, _fine_mesh, _quiet
 # MATLAB (Octave 8.4) examples/E30_poole_frenkel.m: M_i^{0} summed over the
 # nodes within 50 nm at the end of the reverse run without and with the
 # lowering, and the end J_total with it (A/cm2)
-MATLAB_REVERSE_RUN = (4.028767520343e+05, 9.754210160714e+04, -2.712626415502e+01)
+MATLAB_REVERSE_RUN = (4.028767520343e+05, 9.754210168032e+04, -2.712626413179e+01)
 
 # the AB wafer: reaction 1 (X_B^- + h) and 2 (M_i^+ + e) have a trap that
 # attracts the emitted carrier; reaction 0 (X_B^0 + e) does not
@@ -66,8 +66,10 @@ def test_factors_follow_the_formula():
     forward, backward = out[0], out[5]
     field = np.abs(node_field(phi, mesh.x, kT)[0])
     assert np.all(forward == 1.0)
+    # the field enters as F_eff = F^2/sqrt(F^2 + (1 V/cm)^2) (smooth_field)
+    effective = smooth_field(field)[0]
     for k in range(setup.reactions.size):
-        lowering = np.minimum(setup.poole_frenkel_beta * np.sqrt(field), setup.depth_eV[k])
+        lowering = np.minimum(setup.poole_frenkel_beta * np.sqrt(effective), setup.depth_eV[k])
         assert np.allclose(backward[k], np.exp(lowering / kT), rtol=1e-13)
     # the lowering is capped at the depth of the level (no barrier left)
     assert np.max(backward) > 1.5
@@ -82,7 +84,7 @@ def test_hurkx_at_the_lowered_depth():
     phi = _phi(conditions, mesh)
     out = field_enhancement_factors(setup, phi, mesh.x, conditions)
     field = np.abs(node_field(phi, mesh.x, kT)[0])
-    lowering = np.minimum(setup.poole_frenkel_beta * np.sqrt(field), setup.depth_eV[1])
+    lowering = np.minimum(setup.poole_frenkel_beta * np.sqrt(smooth_field(field)[0]), setup.depth_eV[1])
     gamma = hurkx_gamma_with_depth(setup.depth_eV[1] - lowering, field, setup.mass[1], kT)[0]
     assert np.allclose(out[0][1], 1 + gamma, rtol=1e-13)
     assert np.allclose(out[5][1], (1 + gamma) * np.exp(lowering / kT), rtol=1e-13)

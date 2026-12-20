@@ -53,8 +53,13 @@ K_r = kb/kf of the reaction and N the carrier's effective density of states,
 F the field at the node (central difference), m the tunneling mass
 trap_field_enhancement_mass_electron (default schottky_tunneling_mass) or
 trap_field_enhancement_mass_hole (default schottky_tunneling_mass_hole;
-d3rp.barrier.tunneling_mass).  The integral is a composite Simpson rule
-with FIELD_ENHANCEMENT_INTERVALS intervals in s, where u = (depth/kT) s^2.
+d3rp.barrier.tunneling_mass).  The integral is taken where the integrand
+lives (hurkx_gamma_with_depth): 8 panels of 16-point Gauss-Legendre around
+the maximum of u - K u^{3/2} (inside [0, dE/kT] or at its end), in
+v = sqrt(u) so that the u^{3/2} at u = 0 does not slow it; relative error
+below 1e-13 (the former 1600-interval Simpson rule over the whole range was
+good to 2e-7 and took most of the run time of a junction with field
+enhancement on).
 """
 
 import numpy as np
@@ -65,8 +70,22 @@ from .schottky_tunneling import _sigmoid, _sub_points
 
 DEFAULT_DEPTH_NM = 20.0
 DEFAULT_SUB_POINTS = 8
-FIELD_ENHANCEMENT_INTERVALS = 1600
+# the Hurkx and Poole-Frenkel factors take the field F through
+# F_eff = F^2/sqrt(F^2 + F0^2), F0 = SMALLEST_FIELD_V_CM: the same as |F| to
+# F0^2/(2 F^2) (5e-11 at 1e5 V/cm) and smooth through F = 0, where the
+# factors' own slopes are infinite; a hard cut at F0 made the capture rates
+# jump by ~3e-4 where the field crosses zero, which stalled Newton
 SMALLEST_FIELD_V_CM = 1.0
+# the Hurkx integral: panel ends at these multiples of the width around the
+# maximum, and the 16-point Gauss-Legendre rule (nodes and weights of
+# x >= 0; the rule is symmetric) on each panel
+HURKX_PANEL_ENDS = np.array([-30.0, -12.0, -6.0, -3.0, 0.0, 3.0, 6.0, 12.0, 30.0])
+_GAUSS_NODES = np.array([0.09501250983763744, 0.2816035507792589, 0.45801677765722737, 0.6178762444026438,
+                         0.755404408355003, 0.8656312023878318, 0.9445750230732326, 0.9894009349916499])
+_GAUSS_WEIGHTS = np.array([0.18945061045506864, 0.18260341504492364, 0.16915651939500265, 0.1495959888165767,
+                           0.12462897125553407, 0.0951585116824926, 0.062253523938647456, 0.027152459411754176])
+GAUSS_NODES = np.concatenate([-_GAUSS_NODES[::-1], _GAUSS_NODES])
+GAUSS_WEIGHTS = np.concatenate([_GAUSS_WEIGHTS[::-1], _GAUSS_WEIGHTS])
 
 
 def _names(value):
@@ -181,8 +200,13 @@ def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, cond
     volumes of the nodes 0..m-1 (cm).  Returns a Struct:
       rate        R (reactions x m, cm^-3 s^-1, metal -> trap)
       face_flux   carriers from the metal across the frame faces 0..m-2 (1/(cm2 s))
-      J_A_cm2     the net exchange current, q e sum R V (A/cm2, q the
-                  carrier's charge: -1 electrons, +1 holes)
+      J_A_cm2     the net exchange current of the traps beyond the contact
+                  node, q e sum R V over the nodes 1..m-1 (A/cm2, q the
+                  carrier's charge: -1 electrons, +1 holes): the part of the
+                  current that the tunneling carries across the first face.
+                  The traps at the contact node exchange with the metal
+                  too, but that loop (metal, traps and the carriers the
+                  contact holds there) crosses no face
       level_eV    s (E_T - E_F(metal)) (reactions x m)
       transmission P (reactions x m)
     and with need_derivatives: drate_db (reactions x m x m), drate_dtrap and
@@ -234,7 +258,8 @@ def trap_tunneling_terms(setup, x_nm, barrier, c_trap, c_filled, volume, T, cond
     per_area = rate * np.asarray(volume, dtype=float)[None, :m]
     node_flux = per_area.sum(axis=0)
     face_flux = np.cumsum(node_flux[::-1])[::-1][1:]               # face k: nodes j > k
-    out = Struct(rate=rate, face_flux=face_flux, J_A_cm2=float(setup.barrier.charge * conditions.q * node_flux.sum()), level_eV=level,
+    out = Struct(rate=rate, face_flux=face_flux, J_A_cm2=float(setup.barrier.charge * conditions.q * node_flux[1:].sum()),
+                 level_eV=level,
                  transmission=transmission, num_nodes=m)
     if not need_derivatives:
         return out
@@ -334,13 +359,6 @@ def node_depths(setup, model, kT):
     return setup.depth_eV[:, None] - kT * (delta_ln_K - profile.shift_lnN[setup.carrier])
 
 
-def _simpson_weights(n):
-    weights = np.ones(n + 1)
-    weights[1:-1:2] = 4.0
-    weights[2:-1:2] = 2.0
-    return weights / (3.0 * n)
-
-
 def hurkx_gamma(depth_eV, field_V_cm, mass, kT):
     """Gamma and dGamma/dF (per V/cm) of Hurkx et al. for one level depth
     (eV), the fields at the nodes (V/cm), the tunneling mass / m0 and kT (eV)."""
@@ -348,31 +366,55 @@ def hurkx_gamma(depth_eV, field_V_cm, mass, kT):
     return gamma, dgamma
 
 
+def smooth_field(field_V_cm):
+    """F_eff = F^2/sqrt(F^2 + F0^2) and dF_eff/d|F| (F0 = SMALLEST_FIELD_V_CM):
+    the field magnitude that the Hurkx and Poole-Frenkel factors take."""
+    magnitude = np.abs(np.asarray(field_V_cm, dtype=float))
+    square = magnitude ** 2 + SMALLEST_FIELD_V_CM ** 2
+    effective = magnitude ** 2 / np.sqrt(square)
+    derivative = magnitude * (magnitude ** 2 + 2.0 * SMALLEST_FIELD_V_CM ** 2) / square ** 1.5
+    return effective, derivative
+
+
 def hurkx_gamma_with_depth(depth_eV, field_V_cm, mass, kT):
     """Gamma, dGamma/dF (per V/cm) and dGamma/d depth (per eV) of Hurkx et al.
     for the level depth (eV; one value or one per node), the fields at the
-    nodes (V/cm), the tunneling mass / m0 and kT (eV)."""
-    field = np.abs(np.atleast_1d(np.asarray(field_V_cm, dtype=float)))
+    nodes (V/cm), the tunneling mass / m0 and kT (eV).  The field enters as
+    F_eff (smooth_field)."""
+    field, dfield = smooth_field(np.atleast_1d(np.asarray(field_V_cm, dtype=float)))
     depth = np.broadcast_to(np.asarray(depth_eV, dtype=float), field.shape)
     gamma = np.zeros(field.size)
     dgamma = np.zeros(field.size)
     dgamma_ddepth = np.zeros(field.size)
-    on = (field > SMALLEST_FIELD_V_CM) & (depth > 0)
+    # Gamma ~ (F_eff)^(2/3) below 1e-30 V/cm: zero there
+    on = (field > 1e-30) & (depth > 0)
     if not np.any(on):
         return gamma, dgamma, dgamma_ddepth
     upper = depth[on] / kT
-    # u = upper s^2 puts the Simpson points close together near u = 0, where
-    # the integrand peaks at low field
-    n = FIELD_ENHANCEMENT_INTERVALS
-    s = np.arange(n + 1) / n
-    u = upper[:, None] * s[None, :] ** 2
-    weights = 2.0 * upper[:, None] * s[None, :] * _simpson_weights(n)[None, :]
     kT_J = kT * Q
     K = 4.0 / 3.0 * np.sqrt(2.0 * mass * M0 * kT_J ** 3) / (Q * HBAR * field[on] * 100.0)
-    integrand = np.exp(u - K[:, None] * u ** 1.5)
-    gamma[on] = np.sum(integrand * weights, axis=1)
-    dgamma[on] = (K / field[on]) * np.sum(integrand * u ** 1.5 * weights, axis=1)
-    dgamma_ddepth[on] = integrand[:, -1] / kT
+    # the integrand exp(u - K u^1.5) peaks at u = (2/(3K))^2, or at the upper
+    # end when that is beyond it; its width there: the curvature
+    # 1/sqrt(9 K^2/8) at a peak, K^(-2/3) for the fall exp(-K u^1.5) at high
+    # K, and 1/slope where it still rises at the upper end
+    peak = (2.0 / (3.0 * K)) ** 2
+    width = np.maximum(1.0 / (np.sqrt(1.125) * K), K ** (-2.0 / 3.0))
+    at_end = peak >= upper
+    centre = np.where(at_end, upper, peak)
+    slope = 1.0 - 1.5 * K * np.sqrt(upper)
+    width = np.where(at_end & (slope > 0), np.minimum(width, 1.0 / np.maximum(slope, 1e-300)), width)
+    ends = np.clip(centre[:, None] + width[:, None] * HURKX_PANEL_ENDS[None, :], 0.0, upper[:, None])
+    # panels in v = sqrt(u): the integrand 2 v exp(v^2 - K v^3) is smooth at 0
+    ends = np.sqrt(ends)
+    half = 0.5 * (ends[:, 1:] - ends[:, :-1])
+    middle = 0.5 * (ends[:, 1:] + ends[:, :-1])
+    v = middle[:, :, None] + half[:, :, None] * GAUSS_NODES[None, None, :]
+    u = v * v
+    weights = 2.0 * v * half[:, :, None] * GAUSS_WEIGHTS[None, None, :]
+    integrand = np.exp(u - K[:, None, None] * u * v)
+    gamma[on] = np.sum(integrand * weights, axis=(1, 2))
+    dgamma[on] = (K / field[on]) * np.sum(integrand * u * v * weights, axis=(1, 2)) * dfield[on]
+    dgamma_ddepth[on] = np.exp(upper - K * upper ** 1.5) / kT
     return gamma, dgamma, dgamma_ddepth
 
 
@@ -398,7 +440,7 @@ def field_enhancement_factors(setup, phi, x_cm, conditions, depth_nodes=None):
     respect to phi at the left and right neighbour of each node:
     (forward, dforward_dleft, dforward_dright, left, right, backward,
     dbackward_dleft, dbackward_dright).  Hurkx: both times 1 + Gamma(F);
-    Poole-Frenkel: the emission also times exp(dE/kT), dE = beta sqrt(|F|)
+    Poole-Frenkel: the emission also times exp(dE/kT), dE = beta sqrt(F_eff) (smooth_field)
     (at most the depth), and Gamma at the lowered depth.  depth_nodes
     (reactions x J, eV; node_depths) gives the depth at every node, else
     setup.depth_eV holds at every node."""
@@ -419,10 +461,12 @@ def field_enhancement_factors(setup, phi, x_cm, conditions, depth_nodes=None):
         lowering = np.zeros(J)
         dlowering = np.zeros(J)
         if poole_frenkel[k]:
-            root = np.sqrt(magnitude)
+            # dE = beta sqrt(F_eff) (smooth_field), at most the depth
+            effective, deffective = smooth_field(magnitude)
+            root = np.sqrt(effective)
             lowering = setup.poole_frenkel_beta * root
-            below = (lowering < depth) & (magnitude > SMALLEST_FIELD_V_CM)
-            dlowering[below] = setup.poole_frenkel_beta / (2.0 * root[below])
+            below = (lowering < depth) & (root > 0)
+            dlowering[below] = setup.poole_frenkel_beta * deffective[below] / (2.0 * root[below])
             lowering = np.minimum(lowering, np.maximum(depth, 0.0))
         if hurkx[k]:
             gamma, dgamma, dgamma_ddepth = hurkx_gamma_with_depth(depth - lowering, magnitude,

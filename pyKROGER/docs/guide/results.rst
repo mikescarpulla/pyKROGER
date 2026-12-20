@@ -136,6 +136,16 @@ What a failure means:
   of large drift and diffusion fluxes).
 * **Step rejections, Newton failures, positivity retries**: the run was
   hard for the time stepper; a smaller ``solver.dt_max`` usually helps.
+  Where the time step collapses on Newton failures, the equations may jump
+  at the solution: tunneled electrons are placed at the last exit from the
+  barrier, and that exit jumps when a second hump of the barrier (a pile
+  of mobile charge at the contact) touches their energy.  Newton then
+  cycles about 1e-3 around the jump, far inside the time step's own
+  tolerance but above ``solver.newton_tol`` (1e-8).  Setting
+  ``solver.newton_floor`` (default 1e-5: a stalled update below it is
+  accepted) to about 1e-3 lets such steps through.  An accepted step is
+  converged only to that floor, so look at the element conservation check
+  of such a run.
 * **Detailed balance** (info): how far the last state is from
   equilibrium, judged only when equilibrium is expected.
 
