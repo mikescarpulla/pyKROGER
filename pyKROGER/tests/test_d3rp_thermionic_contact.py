@@ -15,7 +15,7 @@ from pykroger.d3rp.geometry import mesh_from_nodes, surface_bc
 from pykroger.d3rp.problem_check import check_conditions
 from pykroger.d3rp.site_exclusion import site_exclusion_setup
 from pykroger.d3rp.thermionic_contact import (FREE_ELECTRON_RICHARDSON_A_CM2K2, image_force_coefficient_eV,
-                                              thermionic_contact_velocity)
+                                              image_force_factor, thermionic_contact_velocity)
 from pykroger.kinetics import kinetic_network
 from pykroger.kinetics.diffusion import kinetic_band_params
 from pykroger.struct import Struct
@@ -199,3 +199,38 @@ def test_switch_per_contact():
     bad = copy.deepcopy(conditions)
     bad.schottky_thermionic_emission_contact = [True, False, True]
     assert any('[left, right] pair' in m for m in check_conditions(bad).errors)
+
+
+def test_lowering_stays_finite_when_the_field_pushes_into_the_metal():
+    """A field above ~1e8 V/cm that pushes the electron into the metal (a pile
+    of mobile donors at a blocking contact) made F+ = (F + sqrt(F^2 + F0^2))/2
+    cancel to 0, so d ln(factor)/dF was 0/0: the v18 run of the ion-strike
+    study stalled on the NaN Jacobian.  F+ is now F0^2/(2 (root - F)) for
+    F < 0.  MATLAB: examples/E38_image_potential.m (e)."""
+    bc = Struct(image_force_charge=np.array([-1.0, 0.0]), image_force_coefficient_eV=0.0012)
+    kT = 0.025852
+    h_cm = 1e-7
+    scale = bc.image_force_coefficient_eV / kT
+    for x in (-1e5, -1e3, -10.0):
+        factor, d_inner, d_surface = image_force_factor(bc, 0.0, x, h_cm, kT)
+        assert np.all(np.isfinite(factor)) and np.all(np.isfinite(d_inner)) and np.all(np.isfinite(d_surface))
+        field = kT * x / h_cm                                         # V/cm, < 0
+        # far from the floor: ln(factor) = scale/(2 sqrt|F|), d/dF = scale/(4 |F|^1.5)
+        assert abs(np.log(factor[0]) / (scale / (2 * np.sqrt(-field))) - 1) < 1e-6
+        assert abs(d_inner[0] / (scale / (4 * (-field) ** 1.5) * kT / h_cm) - 1) < 1e-6
+        assert d_surface[0] == -d_inner[0]
+        assert factor[1] == 1.0 and d_inner[1] == 0.0
+    # where the former formula kept its digits (a field that lowers the
+    # barrier, or one of a few V/cm) the values are the same
+    for x in (-1e-4, -1e-6, 0.0, 1e-6, 3.0):
+        factor, d_inner, _ = image_force_factor(bc, 0.0, x, h_cm, kT)
+        field = kT * x / h_cm
+        root = np.sqrt(field ** 2 + 1.0)
+        former = 0.5 * (field + root)
+        assert abs(factor[0] - np.exp(scale * np.sqrt(former))) < 1e-12
+        expected = scale * 0.25 * (1 + field / root) / np.sqrt(former) * kT / h_cm
+        assert abs(d_inner[0] / expected - 1) < 1e-11
+    # MATLAB D3RP_image_force_factor.m gives the same
+    factor, d_inner, _ = image_force_factor(bc, 0.0, -1e3, h_cm, kT)
+    assert abs(factor[0] - 1.0000014434785776) < 1e-15
+    assert abs(d_inner[0] / 7.217387678510747e-10 - 1) < 1e-13

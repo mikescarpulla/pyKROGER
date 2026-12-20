@@ -147,10 +147,16 @@ def image_force_factor(bc, phi_surface, phi_inner, h_cm, kT):
     charge = np.asarray(bc.image_force_charge, dtype=float)
     field = -charge * kT * (phi_inner - phi_surface) / h_cm               # V/cm, > 0: a barrier maximum at the metal
     root = np.sqrt(field ** 2 + IMAGE_FORCE_FIELD_FLOOR_V_CM ** 2)
-    positive_field = 0.5 * (field + root)
+    # F+ = (F + root)/2, written for F < 0 as F0^2/(2 (root - F)): the sum
+    # cancels to 0 in floating point once |F| is above ~1e8 F0 (a field
+    # that pushes the carrier into the metal), and dF+/dF / sqrt(F+) was
+    # then 0/0
+    positive_field = np.where(field >= 0, 0.5 * (field + root),
+                              0.5 * IMAGE_FORCE_FIELD_FLOOR_V_CM ** 2 / (root - np.minimum(field, 0.0)))
     scale = bc.image_force_coefficient_eV / kT
     ln_factor = scale * np.sqrt(positive_field)
-    dln_dfield = scale * 0.25 * (1 + field / root) / np.sqrt(positive_field)
+    # d ln(factor)/dF = scale (1 + F/root)/(4 sqrt(F+)) = scale sqrt(F+)/(2 root)
+    dln_dfield = scale * 0.5 * np.sqrt(positive_field) / root
     active = charge != 0
     ln_factor = np.where(active, ln_factor, 0.0)
     dln_dfield = np.where(active, dln_dfield, 0.0)
