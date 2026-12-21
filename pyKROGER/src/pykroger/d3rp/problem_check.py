@@ -39,7 +39,10 @@ Current step control (solver.current_step_control): a value other than true
 or false, or a current_atol_A_cm2 that is not one positive number, is an
 error.  Held tunneling floor (solver.tunneling_floor_hold): a value other than
 true or false is an error; the switch on without schottky_tunneling_feedback
-is a note (it does nothing).
+is a note (it does nothing).  Smooth tunneling exit
+(schottky_tunneling_exit_spread): anything but one number of 0 or more is an
+error; a positive value without schottky_tunneling_feedback is a note (it
+does nothing).
 Tunneling feedback (schottky_tunneling_feedback, d3rp.schottky_tunneling): a
 value other than true or false, or the switch on without
 schottky_tunneling_mass, schottky_ifl_eps_r and schottky_richardson_A_cm2K2
@@ -481,6 +484,25 @@ def _check_named_barriers(conditions, feature, needs_richardson, report, carrier
                 message = f'{feature} with the {name} barrier needs conditions.{field} ({meaning}), one positive number'
                 if message not in report.errors:
                     report.errors.append(message)
+
+
+def _check_tunneling_exit_spread(conditions, report):
+    """conditions.schottky_tunneling_exit_spread (d3rp.schottky_tunneling): tau
+    of the smooth tunneling exit, 0 or absent for the deepest exit alone."""
+    from .schottky_tunneling import EXIT_SPREAD_FIELD
+    value = conditions.get(EXIT_SPREAD_FIELD, None)
+    if value is None:
+        return
+    try:
+        number = np.asarray(value, dtype=float).ravel()
+    except (TypeError, ValueError):
+        number = np.array([np.nan, np.nan])
+    if isinstance(value, (bool, np.bool_)) or number.size != 1 or not (np.isfinite(number[0]) and number[0] >= 0):
+        report.errors.append(f'conditions.{EXIT_SPREAD_FIELD} (the smooth tunneling exit, in units of the WKB '
+                             'exponent) must be one number, 0 or more (0 for the deepest exit alone)')
+    elif number[0] > 0 and not bool(conditions.get(TUNNELING_FEEDBACK_FIELD, False)):
+        report.notes.append(f'conditions.{EXIT_SPREAD_FIELD} is set without {TUNNELING_FEEDBACK_FIELD}: '
+                            'it does nothing')
 
 
 def _check_tunneling_feedback(conditions, solver, report):
@@ -1377,6 +1399,7 @@ def check_conditions(conditions, defects=None, rxns=None, solver='D3RP1D', start
     _check_image_potential(conditions, report)
     _check_current_step_control(conditions, report)
     _check_tunneling_feedback(conditions, solver, report)
+    _check_tunneling_exit_spread(conditions, report)
     from .barrier import barrier_problems
     for problem in barrier_problems(None, conditions):
         if problem not in report.errors:

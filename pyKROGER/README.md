@@ -150,7 +150,10 @@ thermionic Schottky contact (`schottky_thermionic_emission_contact`), the
 tunneling current through the Schottky barrier fed back into the solver
 (`schottky_tunneling_feedback`), with its energy floor held from step to step
 while it is still good (`conditions.solver.tunneling_floor_hold`, for runs at a
-tight `rtol` whose steps the floor's small jumps would otherwise keep small),
+tight `rtol` whose steps the floor's small jumps would otherwise keep small)
+and its exit spread over the last part of the barrier
+(`schottky_tunneling_exit_spread`, so the exit moves continuously when a
+second hump of the barrier rises through an energy),
 the total current in the step control
 (`conditions.solver.current_step_control`) and defect states on either
 contact or on layer boundaries (`conditions.interface_defects`, plots in

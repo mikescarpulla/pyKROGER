@@ -84,7 +84,7 @@ SECTIONS = Struct(
                          'mu_O_fixed', 'mu_Ga2O3', 'schottky_tunneling_mass', 'schottky_ifl_eps_r',
                          'schottky_richardson_A_cm2K2', 'schottky_field_depth_nm',
                          'schottky_thermionic_emission_contact', 'schottky_tunneling_feedback',
-                         'schottky_trap_tunneling_reactions', 'schottky_trap_tunneling_depth_nm',
+                         'schottky_tunneling_exit_spread', 'schottky_trap_tunneling_reactions', 'schottky_trap_tunneling_depth_nm',
                          'schottky_trap_tunneling_coupling', 'schottky_barriers', 'schottky_tunneling_mass_hole',
                          'schottky_richardson_hole_A_cm2K2', 'image_potential_flag', 'image_potential_cutoff_nm'],
     initial_conditions=['init_mode', 'init_mu', 'ambient_init', 'T_init', 'fixed_element_names',

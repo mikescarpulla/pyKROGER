@@ -11,7 +11,7 @@ import pytest
 from pykroger.d3rp.problem import load_problem, problem_conditions
 from pykroger.d3rp.problem_check import check_files, check_stages
 from pykroger.d3rp.schottky import schottky_leakage_wkb
-from pykroger.d3rp.schottky_tunneling import tunneling_floor_eV, tunneling_source
+from pykroger.d3rp.schottky_tunneling import tunneling_floor_eV, tunneling_per_energy, tunneling_source
 from pykroger.d3rp.solution_check import SOLUTION_CHECK_TOLERANCES, _check_tunneling
 from pykroger.struct import Struct
 
@@ -165,3 +165,120 @@ def test_post_run_check():
     assert rows[0].status == 'not checked'
     # without feedback there is no row
     assert _check_tunneling(Struct(currents=Struct(t=np.zeros(1))), tolerances) == []
+
+
+# the smooth tunneling exit (conditions.schottky_tunneling_exit_spread;
+# MATLAB examples/E46_tunneling_exit_spread.m)
+SPREAD = Struct(**dict(CONDITIONS.items()), schottky_tunneling_exit_spread=1.0)
+# MATLAB (Octave 8.4) E46 (d), the profile of _two_humps(0.25) with tau = 1:
+# floor_eV, J_net_A_cm2, J_forward_A_cm2, sum(generation), mean exit depth (nm)
+MATLAB_SPREAD = (-6.889469953684e-02, 1.605016747327e+01, 1.617108455293e+01, 1.001772659310e+20,
+                 5.988943620399e+00)
+
+
+def _two_humps(height):
+    """The profile of _bumped() with a second hump of the given height at 12
+    nm, which rises through the energies near 0.0926 eV."""
+    x_nm, _, EFn = _bumped()
+    barrier = (np.maximum(1.0 - 4e6 * x_nm * 1e-7, -0.05) + 0.1 * np.exp(-((x_nm - 3) / 1.5) ** 2)
+               + height * np.exp(-((x_nm - 12) / 2.0) ** 2))
+    return x_nm, barrier, EFn
+
+
+def _largest_step(conditions, heights, floor):
+    previous = None
+    largest = 0.0
+    for height in heights:
+        x_nm, barrier, EFn = _two_humps(height)
+        generation = tunneling_source(x_nm, barrier, EFn, T, conditions, floor, False).generation
+        if previous is not None:
+            largest = max(largest, np.abs(generation - previous).max() / np.abs(generation).max())
+        previous = generation
+    return largest
+
+
+def test_exit_spread_removes_the_jump():
+    floor = tunneling_floor_eV(*_two_humps(0.25), T, CONDITIONS)
+    heights = 0.0926 + np.arange(101) * 1e-6
+    assert _largest_step(CONDITIONS, heights, floor) > 0.1
+    coarse = _largest_step(SPREAD, heights, floor)
+    assert coarse < 1e-3
+    # continuous: finer steps give smaller changes
+    assert _largest_step(SPREAD, 0.0926 + np.arange(101) * 1e-7, floor) < 0.5 * coarse
+
+
+@pytest.mark.parametrize('tau', [0.3, 1.0])
+def test_exit_spread_derivatives_match_finite_differences(tau):
+    conditions = Struct(**dict(CONDITIONS.items()), schottky_tunneling_exit_spread=tau)
+    x_nm, barrier, EFn = _two_humps(0.25)
+    floor = tunneling_floor_eV(x_nm, barrier, EFn, T, conditions)
+    source = tunneling_source(x_nm, barrier, EFn, T, conditions, floor, True)
+    total = source.generation.sum()
+    assert total * E_CHARGE == pytest.approx(source.J_net_A_cm2, rel=1e-12)
+    beyond = total - np.cumsum(source.generation)[:-1]
+    assert np.allclose(source.face_flux, beyond[:source.face_flux.size], rtol=0, atol=1e-12 * abs(total))
+    scale = np.abs(source.dgeneration_db).max() + np.abs(source.dgeneration_df).max()
+    step = 1e-7
+    worst = 0.0
+    for name, analytic_generation, analytic_flux in (('b', source.dgeneration_db, source.dface_flux_db),
+                                                     ('f', source.dgeneration_df, source.dface_flux_df)):
+        for j in range(source.num_nodes):
+            shifted = []
+            for sign in (1, -1):
+                b, f = barrier.copy(), EFn.copy()
+                (b if name == 'b' else f)[j] += sign * step
+                shifted.append(tunneling_source(x_nm, b, f, T, conditions, floor, False))
+            generation_fd = (shifted[0].generation - shifted[1].generation) / (2 * step)
+            flux_fd = (shifted[0].face_flux - shifted[1].face_flux) / (2 * step)
+            worst = max(worst, np.abs(generation_fd - analytic_generation[:, j]).max() / scale,
+                        np.abs(flux_fd - analytic_flux[:, j]).max() / scale)
+    assert worst < 1e-6
+
+
+def test_exit_spread_limits_and_off_by_default():
+    x_nm, barrier, EFn = _two_humps(0.25)
+    floor = tunneling_floor_eV(x_nm, barrier, EFn, T, CONDITIONS)
+    deepest = tunneling_source(x_nm, barrier, EFn, T, CONDITIONS, floor, True)
+    narrow = tunneling_source(x_nm, barrier, EFn, T, Struct(**dict(CONDITIONS.items()),
+                                                            schottky_tunneling_exit_spread=1e-3), floor, False)
+    assert np.abs(narrow.generation - deepest.generation).max() < 1e-3 * np.abs(deepest.generation).max()
+    zero = tunneling_source(x_nm, barrier, EFn, T, Struct(**dict(CONDITIONS.items()), schottky_tunneling_exit_spread=0),
+                            floor, True)
+    assert np.array_equal(zero.generation, deepest.generation)
+    assert np.array_equal(zero.dgeneration_db, deepest.dgeneration_db)
+    # the per-energy current (post-processing) uses the same shares
+    per_energy = tunneling_per_energy(x_nm * 1e-3, barrier, EFn, T, SPREAD, energy_floor_eV=floor)
+    spread = tunneling_source(x_nm, barrier, EFn, T, SPREAD, floor, False)
+    assert per_energy.J_net_A_cm2 == pytest.approx(spread.J_net_A_cm2, rel=1e-12)
+    # no backflow: the shares change nothing (the supply is the same at every exit)
+    no_back = np.full(x_nm.size, -10.0)
+    assert (tunneling_source(x_nm, barrier, no_back, T, SPREAD, floor, False).J_net_A_cm2
+            == pytest.approx(tunneling_source(x_nm, barrier, no_back, T, CONDITIONS, floor, False).J_net_A_cm2,
+                             rel=1e-12))
+
+
+def test_exit_spread_matlab_equals_python():
+    x_nm, barrier, EFn = _two_humps(0.25)
+    floor = tunneling_floor_eV(x_nm, barrier, EFn, T, CONDITIONS)
+    source = tunneling_source(x_nm, barrier, EFn, T, SPREAD, floor, False)
+    total = source.generation.sum()
+    python = (source.floor_eV, source.J_net_A_cm2, source.J_forward_A_cm2, total,
+              (source.generation * x_nm[:source.num_nodes]).sum() / total)
+    assert python == pytest.approx(MATLAB_SPREAD, rel=1e-10)
+
+
+def test_checker_exit_spread():
+    problem, folder = _v7()
+    problem.boundary_conditions.schottky_tunneling_exit_spread = -1
+    report = _report(problem, folder)
+    assert any('schottky_tunneling_exit_spread' in error for error in report.errors), report.errors
+    problem.boundary_conditions.schottky_tunneling_exit_spread = [1, 2]
+    report = _report(problem, folder)
+    assert any('schottky_tunneling_exit_spread' in error for error in report.errors), report.errors
+    problem.boundary_conditions.schottky_tunneling_exit_spread = 1
+    report = _report(problem, folder)
+    assert not any('schottky_tunneling_exit_spread' in error for error in report.errors), report.errors
+    assert any('schottky_tunneling_exit_spread is set without' in note for note in report.notes), report.notes
+    problem.boundary_conditions.schottky_tunneling_feedback = True
+    report = _report(problem, folder)
+    assert not any('schottky_tunneling_exit_spread' in message for message in report.errors + report.notes)
