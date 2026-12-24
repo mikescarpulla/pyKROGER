@@ -1,0 +1,888 @@
+{
+ "format": "KROGER doped extract 1",
+ "source_file": "doped repository (SMTG-Bham/doped, MIT licence) examples/CdTe/CdTe_LZ_thermo_wout_meta.json.gz",
+ "doped_version": "3.2.1",
+ "pymatgen_version": "2026.12.15",
+ "host": {
+  "formula": "CdTe",
+  "elements": [
+   "Cd",
+   "Te"
+  ],
+  "space_group": "F-43m",
+  "primitive_lattice_constants_A": [
+   4.626871198307556,
+   4.626871198307556,
+   4.626871198307556
+  ],
+  "primitive_lattice_angles_deg": [
+   59.99999999999999,
+   59.99999999999999,
+   59.99999999999999
+  ],
+  "primitive_volume_A3": 70.0401764998796,
+  "conventional_lattice_constants_A": [
+   6.543384,
+   6.543384,
+   6.543384
+  ],
+  "conventional_lattice_angles_deg": [
+   90.0,
+   90.0,
+   90.0
+  ],
+  "band_gap_eV": 1.4985999999999997,
+  "vbm_eV": 1.6465,
+  "dielectric_tensor": [
+   [
+    9.13,
+    0.0,
+    0.0
+   ],
+   [
+    0.0,
+    9.13,
+    0.0
+   ],
+   [
+    0.0,
+    0.0,
+    9.13
+   ]
+  ],
+  "el_refs": {
+   "Te": -4.47069234,
+   "Cd": -1.01586484
+  },
+  "chempot_limits": {
+   "Cd-CdTe": {
+    "Cd": 0.0,
+    "Te": -1.2513173828125002
+   },
+   "CdTe-Te": {
+    "Cd": -1.2513173828125,
+    "Te": 0.0
+   }
+  },
+  "sites": [
+   {
+    "element": "Cd",
+    "wyckoff": "1a",
+    "multiplicity": 1,
+    "density_cm3": 1.4277519703305129e+22,
+    "name": "Cd"
+   },
+   {
+    "element": "Te",
+    "wyckoff": "1c",
+    "multiplicity": 1,
+    "density_cm3": 1.4277519703305129e+22,
+    "name": "Te"
+   }
+  ],
+  "dos": {
+   "Nc_300K_cm3": 2.0860882324544026e+17,
+   "Nv_300K_cm3": 1.042616542452663e+19,
+   "dos_gap_eV": 1.5265054032974998
+  },
+  "all_elements": [
+   "Cd",
+   "Te"
+  ]
+ },
+ "entries": [
+  {
+   "doped_name": "v_Cd_0",
+   "group": "v_Cd",
+   "charge": 0,
+   "E_abs_mu0_eV": 4.165717260000008,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 6.0,
+   "multiplicity": 1.0,
+   "defect_type": "Vacancy",
+   "site_element": "Cd",
+   "element_changes": {
+    "Cd": -1
+   },
+   "site_class": 0,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C2v",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "v_Cd_-1",
+   "group": "v_Cd",
+   "charge": -1,
+   "E_abs_mu0_eV": 4.648609020833337,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.16542218083332663
+   },
+   "stable": false,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 4.0,
+   "multiplicity": 1.0,
+   "defect_type": "Vacancy",
+   "site_element": "Cd",
+   "element_changes": {
+    "Cd": -1
+   },
+   "site_class": 0,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C3v",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "v_Cd_-2",
+   "group": "v_Cd",
+   "charge": -2,
+   "E_abs_mu0_eV": 4.866487929384454,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.49864973938442775
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Vacancy",
+   "site_element": "Cd",
+   "element_changes": {
+    "Cd": -1
+   },
+   "site_class": 0,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "v_Te_+2",
+   "group": "v_Te",
+   "charge": 2,
+   "E_abs_mu0_eV": 5.127798329359984,
+   "corrections_eV": {
+    "LZ_charge_correction": -0.02175544064002294
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Vacancy",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": -1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "v_Te_+1",
+   "group": "v_Te",
+   "charge": 1,
+   "E_abs_mu0_eV": 6.996025981749906,
+   "corrections_eV": {
+    "LZ_charge_correction": -0.06021122825008536
+   },
+   "stable": false,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Vacancy",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": -1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "v_Te_0",
+   "group": "v_Te",
+   "charge": 0,
+   "E_abs_mu0_eV": 7.508564809999996,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 6.0,
+   "multiplicity": 1.0,
+   "defect_type": "Vacancy",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": -1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C2v",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "v_Te_-1",
+   "group": "v_Te",
+   "charge": -1,
+   "E_abs_mu0_eV": 9.352617785944549,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.17566128594451966
+   },
+   "stable": false,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 12.0,
+   "multiplicity": 1.0,
+   "defect_type": "Vacancy",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": -1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Cs",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "v_Te_-2",
+   "group": "v_Te",
+   "charge": -2,
+   "E_abs_mu0_eV": 10.633612442107967,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.4829833121079478
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 12.0,
+   "multiplicity": 1.0,
+   "defect_type": "Vacancy",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": -1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Cs",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_Te_+2",
+   "group": "Cd_Te",
+   "charge": 2,
+   "E_abs_mu0_eV": 4.596366779923607,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.12376193992362183
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Cd",
+   "element_changes": {
+    "Te": -1,
+    "Cd": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_Te_+1",
+   "group": "Cd_Te",
+   "charge": 1,
+   "E_abs_mu0_eV": 5.838111601996868,
+   "corrections_eV": {
+    "LZ_charge_correction": -0.03121213800311405
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 6.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Cd",
+   "element_changes": {
+    "Te": -1,
+    "Cd": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C2v",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_Te_0",
+   "group": "Cd_Te",
+   "charge": 0,
+   "E_abs_mu0_eV": 7.082501330000014,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 12.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Cd",
+   "element_changes": {
+    "Te": -1,
+    "Cd": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Cs",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_Te_-1",
+   "group": "Cd_Te",
+   "charge": -1,
+   "E_abs_mu0_eV": 8.874324860366134,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.1936774403661136
+   },
+   "stable": false,
+   "spin_degeneracy": 4.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Cd",
+   "element_changes": {
+    "Te": -1,
+    "Cd": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_Te_-2",
+   "group": "Cd_Te",
+   "charge": -2,
+   "E_abs_mu0_eV": 10.578586613884092,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.5440524738840802
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 24.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Cd",
+   "element_changes": {
+    "Te": -1,
+    "Cd": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Te_Cd_+2",
+   "group": "Te_Cd",
+   "charge": 2,
+   "E_abs_mu0_eV": -1.2946092030721053,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.5579653169278918
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Te",
+   "element_changes": {
+    "Cd": -1,
+    "Te": 1
+   },
+   "site_class": 0,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Te_Cd_+1",
+   "group": "Te_Cd",
+   "charge": 1,
+   "E_abs_mu0_eV": -1.0811214867296743,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.17842432327030747
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 4.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Te",
+   "element_changes": {
+    "Cd": -1,
+    "Te": 1
+   },
+   "site_class": 0,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C3v",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Te_Cd_0",
+   "group": "Te_Cd",
+   "charge": 0,
+   "E_abs_mu0_eV": -0.7443139099999883,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 4.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Te",
+   "element_changes": {
+    "Cd": -1,
+    "Te": 1
+   },
+   "site_class": 0,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C3v",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Te_Cd_-1",
+   "group": "Te_Cd",
+   "charge": -1,
+   "E_abs_mu0_eV": 0.722684959102597,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.09776098910258743
+   },
+   "stable": false,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 12.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Te",
+   "element_changes": {
+    "Cd": -1,
+    "Te": 1
+   },
+   "site_class": 0,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Cs",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Te_Cd_-2",
+   "group": "Te_Cd",
+   "charge": -2,
+   "E_abs_mu0_eV": 2.0032578922316366,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.28842534223163174
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 12.0,
+   "multiplicity": 1.0,
+   "defect_type": "Substitution",
+   "site_element": "Te",
+   "element_changes": {
+    "Cd": -1,
+    "Te": 1
+   },
+   "site_class": 0,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Cs",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_i_Td_Cd2.83_+2",
+   "group": "Cd_i_Td_Cd2.83",
+   "charge": 2,
+   "E_abs_mu0_eV": -1.295187697522585,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.4437396624774209
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Interstitial",
+   "site_element": "Cd",
+   "element_changes": {
+    "Cd": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Cd",
+    "distance_A": 2.8333683853583174
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_i_Td_Cd2.83_+1",
+   "group": "Cd_i_Td_Cd2.83",
+   "charge": 1,
+   "E_abs_mu0_eV": -0.2716894773686849,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.1256576926312996
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Interstitial",
+   "site_element": "Cd",
+   "element_changes": {
+    "Cd": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Cd",
+    "distance_A": 2.8333683853583174
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_i_Td_Cd2.83_0",
+   "group": "Cd_i_Td_Cd2.83",
+   "charge": 0,
+   "E_abs_mu0_eV": 1.1400024400000177,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Interstitial",
+   "site_element": "Cd",
+   "element_changes": {
+    "Cd": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Cd",
+    "distance_A": 2.8333683853583174
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_i_Td_Te2.83_+2",
+   "group": "Cd_i_Td_Te2.83",
+   "charge": 2,
+   "E_abs_mu0_eV": -1.7783716279309436,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.41659970206903985
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Interstitial",
+   "site_element": "Cd",
+   "element_changes": {
+    "Cd": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Te",
+    "distance_A": 2.8333683853583174
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_i_Td_Te2.83_+1",
+   "group": "Cd_i_Td_Te2.83",
+   "charge": 1,
+   "E_abs_mu0_eV": -0.2316357654485759,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.1438300145514198
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Interstitial",
+   "site_element": "Cd",
+   "element_changes": {
+    "Cd": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Te",
+    "distance_A": 2.8333683853583174
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Cd_i_Td_Te2.83_0",
+   "group": "Cd_i_Td_Te2.83",
+   "charge": 0,
+   "E_abs_mu0_eV": 1.4551517099999955,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 1.0,
+   "defect_type": "Interstitial",
+   "site_element": "Cd",
+   "element_changes": {
+    "Cd": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Te",
+    "distance_A": 2.8333683853583174
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Td",
+   "bulk_site_symmetry": "Td",
+   "site_density_cm3": 1.4277519703305129e+22
+  },
+  {
+   "doped_name": "Te_i_Td_Te2.83_+2",
+   "group": "Te_i_Td_Te2.83_b",
+   "charge": 2,
+   "E_abs_mu0_eV": -3.147075058269883,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.6646610617301116
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 0.5,
+   "multiplicity": 24.0,
+   "defect_type": "Interstitial",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Cd",
+    "distance_A": 1.493207899048573
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "Cs",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 3.426604728793231e+23
+  },
+  {
+   "doped_name": "Te_i_Td_Te2.83_+1",
+   "group": "Te_i_Td_Te2.83_a",
+   "charge": 1,
+   "E_abs_mu0_eV": -2.9325789593516194,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.24033234064836995
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 0.5,
+   "multiplicity": 12.0,
+   "defect_type": "Interstitial",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Te",
+    "distance_A": 1.4696693194935562
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C2v",
+   "bulk_site_symmetry": "Cs",
+   "site_density_cm3": 1.7133023643966156e+23
+  },
+  {
+   "doped_name": "Te_i_Td_Te2.83_0",
+   "group": "Te_i_Td_Te2.83_a",
+   "charge": 0,
+   "E_abs_mu0_eV": -2.623085869999983,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 0.5,
+   "multiplicity": 24.0,
+   "defect_type": "Interstitial",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Te",
+    "distance_A": 1.4847250466062378
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C2",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 3.426604728793231e+23
+  },
+  {
+   "doped_name": "Te_i_Td_Te2.83_-1",
+   "group": "Te_i_Td_Te2.83_a",
+   "charge": -1,
+   "E_abs_mu0_eV": -0.06912882852708124,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.09522655147289323
+   },
+   "stable": false,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 0.5,
+   "multiplicity": 24.0,
+   "defect_type": "Interstitial",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Te",
+    "distance_A": 1.4932487585872762
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C2",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 3.426604728793231e+23
+  },
+  {
+   "doped_name": "Te_i_Td_Te2.83_-2",
+   "group": "Te_i_Td_Te2.83_a",
+   "charge": -2,
+   "E_abs_mu0_eV": 2.8876082887028423,
+   "corrections_eV": {
+    "LZ_charge_correction": 0.2931559087028392
+   },
+   "stable": false,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 0.5,
+   "multiplicity": 24.0,
+   "defect_type": "Interstitial",
+   "site_element": "Te",
+   "element_changes": {
+    "Te": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Te",
+    "distance_A": 1.5020172284222728
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C2",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 3.426604728793231e+23
+  }
+ ],
+ "reference_concentrations": {
+  "T_K": 1000.0,
+  "fermi_level_eV": 0.7492999999999999,
+  "limits": {
+   "Cd-CdTe": {
+    "v_Cd_0": 11435272.15791188,
+    "v_Cd_-1": 335601330.52900225,
+    "v_Cd_-2": 19997610760.50805,
+    "v_Te_+2": 3.951252629184744e+17,
+    "v_Te_+1": 1813917872878.8757,
+    "v_Te_0": 84910747324152.75,
+    "v_Te_-1": 1032073169.7567203,
+    "v_Te_-2": 1079089.24242803,
+    "Cd_Te_+2": 1429876299828430.8,
+    "Cd_Te_+1": 56580534015747.56,
+    "Cd_Te_0": 180935852549.88092,
+    "Cd_Te_-1": 335982.0149740512,
+    "Cd_Te_-2": 31.02214814867268,
+    "Te_Cd_+2": 0.0025624658271284646,
+    "Te_Cd_+1": 10.283077950833013,
+    "Te_Cd_0": 616.5431099306674,
+    "Te_Cd_-1": 0.8934527604279617,
+    "Te_Cd_-2": 0.0009387368372275527,
+    "Cd_i_Td_Cd2.83_+2": 1.0227427831462624e+16,
+    "Cd_i_Td_Cd2.83_+1": 848981469106521.6,
+    "Cd_i_Td_Cd2.83_0": 194786960112.2334,
+    "Cd_i_Td_Te2.83_+2": 2.7855198369499377e+18,
+    "Cd_i_Td_Te2.83_+1": 533379582789991.3,
+    "Cd_i_Td_Te2.83_0": 5026636308.066978,
+    "Te_i_Td_Te2.83_+2": 505.9677948885017,
+    "Te_i_Td_Te2.83_+1": 250851.04164745993,
+    "Te_i_Td_Te2.83_0": 41299536.99018883,
+    "Te_i_Td_Te2.83_-1": 0.06635963503704286,
+    "Te_i_Td_Te2.83_-2": 2.488172949355463e-13
+   },
+   "CdTe-Te": {
+    "v_Cd_0": 23153068360398.777,
+    "v_Cd_-1": 679494151103580.9,
+    "v_Cd_-2": 4.048928985589032e+16,
+    "v_Te_+2": 195151884303.4869,
+    "v_Te_+1": 895891.8198483406,
+    "v_Te_0": 41937314.2975791,
+    "v_Te_-1": 509.73967680384715,
+    "v_Te_-2": 0.532960857617697,
+    "Cd_Te_+2": 348.7983084890779,
+    "Cd_Te_+1": 13.802029280763447,
+    "Cd_Te_0": 0.04413676855963024,
+    "Cd_Te_-1": 8.195810960693717e-08,
+    "Cd_Te_-2": 7.567418804866511e-12,
+    "Te_Cd_+2": 10504664346.576004,
+    "Te_Cd_+1": 42154818682685.05,
+    "Te_Cd_0": 2527478944869887.5,
+    "Te_Cd_-1": 3662652300942.1064,
+    "Te_Cd_-2": 3848291470.0534115,
+    "Cd_i_Td_Cd2.83_+2": 5051314102.636014,
+    "Cd_i_Td_Cd2.83_+1": 419310909.68755674,
+    "Cd_i_Td_Cd2.83_0": 96205.04146679614,
+    "Cd_i_Td_Te2.83_+2": 1375764842091.813,
+    "Cd_i_Td_Te2.83_+1": 263435523.86816582,
+    "Cd_i_Td_Te2.83_0": 2482.64952734747,
+    "Te_i_Td_Te2.83_+2": 1024436216.4225717,
+    "Te_i_Td_Te2.83_+1": 507899701497.0403,
+    "Te_i_Td_Te2.83_0": 83619435548376.19,
+    "Te_i_Td_Te2.83_-1": 134358.77565193982,
+    "Te_i_Td_Te2.83_-2": 5.037819615781045e-07
+   }
+  }
+ }
+}

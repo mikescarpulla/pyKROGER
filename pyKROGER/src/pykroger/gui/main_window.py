@@ -107,6 +107,9 @@ class MainWindow(Window):
         self.database_menu = ttk.Combobox(database_frame, values=[], state='readonly', width=34)
         self.database_menu.grid(row=0, column=0, sticky='ew')
         ttk.Button(database_frame, text='Browse...', command=self.on_browse_database).grid(row=0, column=1, padx=3)
+        tooltip(ttk.Button(database_frame, text='From doped...', command=self.on_from_doped),
+                'Convert doped output (defect formation energies, host) into a KROGER defect database and material '
+                'file (pykroger.gui.doped_window)').grid(row=0, column=2, padx=3)
         database_frame.columnconfigure(0, weight=1)
         label(left, 'Temperatures (K)', 2)
         self.temperature_edit = ttk.Entry(left)
@@ -192,6 +195,11 @@ class MainWindow(Window):
         set_choices(self.database_menu, self.database_list, self.database_list.index(material.default_database))
         set_text(self.temperature_edit, material.default_T)
         self.status_text.configure(text=f'{material.name}: press "Load the problem".')
+
+    def on_from_doped(self):
+        """Opens the doped to KROGER converter window."""
+        from .doped_window import DopedWindow
+        return DopedWindow(master=self.top)
 
     def on_browse_database(self):
         path = self.ask_open('KROGER defect database')

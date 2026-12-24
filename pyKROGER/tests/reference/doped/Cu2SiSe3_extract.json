@@ -1,0 +1,1191 @@
+{
+ "format": "KROGER doped extract 1",
+ "source_file": "doped repository (SMTG-Bham/doped, MIT licence) examples/Cu2SiSe3/Cu2SiSe3_thermo.json",
+ "doped_version": "3.2.1",
+ "pymatgen_version": "2026.12.15",
+ "host": {
+  "formula": "Cu2SiSe3",
+  "elements": [
+   "Cu",
+   "Si",
+   "Se"
+  ],
+  "space_group": "Cc",
+  "primitive_lattice_constants_A": [
+   13.407872049913998,
+   11.836062,
+   12.968342733071832
+  ],
+  "primitive_lattice_angles_deg": [
+   90.0,
+   78.3588211090157,
+   90.0
+  ],
+  "primitive_volume_A3": 2015.696693556944,
+  "conventional_lattice_constants_A": [
+   6.703936024957001,
+   11.836062,
+   6.671492767535185
+  ],
+  "conventional_lattice_angles_deg": [
+   90.0,
+   107.83730674504706,
+   90.0
+  ],
+  "band_gap_eV": 1.5168999999999997,
+  "vbm_eV": 3.6711,
+  "dielectric_tensor": [
+   [
+    8.73,
+    0.0,
+    -0.48
+   ],
+   [
+    0.0,
+    7.78,
+    0.0
+   ],
+   [
+    -0.48,
+    0.0,
+    10.11
+   ]
+  ],
+  "el_refs": {
+   "Se": -4.46760058453125,
+   "Si": -6.29297978,
+   "Cu": -3.65231386
+  },
+  "chempot_limits": {
+   "Cu2SiSe3-Cu15Si4-SiSe2": {
+    "Cu": -0.08450546145161297,
+    "Si": -0.07785835830645027,
+    "Se": -0.7581051863155253
+   },
+   "Cu2SiSe3-Cu3Se2-Cu2Se": {
+    "Cu": -0.0950008799999944,
+    "Si": -1.1011916137499798,
+    "Se": -0.40999715546876025
+   },
+   "Cu2SiSe3-Cu2Se-Cu": {
+    "Cu": 0.0,
+    "Si": -0.7211880937500004,
+    "Se": -0.5999989154687491
+   },
+   "Cu2SiSe3-Cu15Si4-Cu": {
+    "Cu": 0.0,
+    "Si": -0.39475383874999803,
+    "Se": -0.7088103338020835
+   },
+   "Cu2SiSe3-Cu3Se2-CuSe": {
+    "Cu": -0.29276313000000487,
+    "Si": -1.595597238750008,
+    "Se": -0.11335378046874389
+   },
+   "Cu2SiSe3-Se-CuSe": {
+    "Cu": -0.40611691046874876,
+    "Si": -1.7089510192187518,
+    "Se": 0.0
+   },
+   "Cu2SiSe3-SiSe2-Se": {
+    "Cu": -0.46355805460937427,
+    "Si": -1.5940687309375008,
+    "Se": 0.0
+   }
+  },
+  "sites": [
+   {
+    "element": "Cu",
+    "wyckoff": "16a",
+    "multiplicity": 16,
+    "density_cm3": 7.937702160817677e+21,
+    "name": "Cu1"
+   },
+   {
+    "element": "Cu",
+    "wyckoff": "16a",
+    "multiplicity": 16,
+    "density_cm3": 7.937702160817677e+21,
+    "name": "Cu2"
+   },
+   {
+    "element": "Si",
+    "wyckoff": "16a",
+    "multiplicity": 16,
+    "density_cm3": 7.937702160817677e+21,
+    "name": "Si"
+   },
+   {
+    "element": "Se",
+    "wyckoff": "16a",
+    "multiplicity": 16,
+    "density_cm3": 7.937702160817677e+21,
+    "name": "Se1"
+   },
+   {
+    "element": "Se",
+    "wyckoff": "16a",
+    "multiplicity": 16,
+    "density_cm3": 7.937702160817677e+21,
+    "name": "Se2"
+   },
+   {
+    "element": "Se",
+    "wyckoff": "16a",
+    "multiplicity": 16,
+    "density_cm3": 7.937702160817677e+21,
+    "name": "Se3"
+   }
+  ],
+  "dos": null,
+  "all_elements": [
+   "Cu",
+   "Si",
+   "Se"
+  ]
+ },
+ "entries": [
+  {
+   "doped_name": "v_Cu_1_-1",
+   "group": "v_Cu_2",
+   "charge": -1,
+   "E_abs_mu0_eV": 4.644295437713562,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.2327041577135483
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Vacancy",
+   "site_element": "Cu",
+   "element_changes": {
+    "Cu": -1
+   },
+   "site_class": 0,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "v_Cu_2_-1",
+   "group": "v_Cu_2",
+   "charge": -1,
+   "E_abs_mu0_eV": 4.66826604060483,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.23739461060481992
+   },
+   "stable": false,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Vacancy",
+   "site_element": "Cu",
+   "element_changes": {
+    "Cu": -1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "v_Si_0",
+   "group": "v_Si",
+   "charge": 0,
+   "E_abs_mu0_eV": 9.341364899999974,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Vacancy",
+   "site_element": "Si",
+   "element_changes": {
+    "Si": -1
+   },
+   "site_class": 2,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "v_Si_-1",
+   "group": "v_Si",
+   "charge": -1,
+   "E_abs_mu0_eV": 9.475825383420126,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.3025323234200963
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Vacancy",
+   "site_element": "Si",
+   "element_changes": {
+    "Si": -1
+   },
+   "site_class": 2,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "v_Si_-2",
+   "group": "v_Si",
+   "charge": -2,
+   "E_abs_mu0_eV": 9.968034323333589,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.8736478733335863
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Vacancy",
+   "site_element": "Si",
+   "element_changes": {
+    "Si": -1
+   },
+   "site_class": 2,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "v_Se_0",
+   "group": "v_Se",
+   "charge": 0,
+   "E_abs_mu0_eV": 6.498584269999981,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Vacancy",
+   "site_element": "Se",
+   "element_changes": {
+    "Se": -1
+   },
+   "site_class": 3,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Cu_Si_0",
+   "group": "Cu_Si",
+   "charge": 0,
+   "E_abs_mu0_eV": 4.635030780000022,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Cu",
+   "element_changes": {
+    "Si": -1,
+    "Cu": 1
+   },
+   "site_class": 2,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Cu_Si_-1",
+   "group": "Cu_Si",
+   "charge": -1,
+   "E_abs_mu0_eV": 4.8907985226944914,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.23795232269449645
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Cu",
+   "element_changes": {
+    "Si": -1,
+    "Cu": 1
+   },
+   "site_class": 2,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Cu_Si_-2",
+   "group": "Cu_Si",
+   "charge": -2,
+   "E_abs_mu0_eV": 5.565871161905639,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.775914541905638
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Cu",
+   "element_changes": {
+    "Si": -1,
+    "Cu": 1
+   },
+   "site_class": 2,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Si_Cu_1",
+   "group": "Si_Cu",
+   "charge": 1,
+   "E_abs_mu0_eV": -0.7844531115922235,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.20300768840777006
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Si",
+   "element_changes": {
+    "Cu": -1,
+    "Si": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Si_Cu_0",
+   "group": "Si_Cu",
+   "charge": 0,
+   "E_abs_mu0_eV": 0.12652553999998872,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Si",
+   "element_changes": {
+    "Cu": -1,
+    "Si": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Si_Se_0",
+   "group": "Si_Se",
+   "charge": 0,
+   "E_abs_mu0_eV": 0.4813392300000032,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Si",
+   "element_changes": {
+    "Se": -1,
+    "Si": 1
+   },
+   "site_class": 5,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Si_Se_-1",
+   "group": "Si_Se",
+   "charge": -1,
+   "E_abs_mu0_eV": 0.8812957014407301,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.17107446144075938
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Si",
+   "element_changes": {
+    "Se": -1,
+    "Si": 1
+   },
+   "site_class": 5,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Si_Se_-2",
+   "group": "Si_Se",
+   "charge": -2,
+   "E_abs_mu0_eV": 2.1597719467604204,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.6806663067604317
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Si",
+   "element_changes": {
+    "Se": -1,
+    "Si": 1
+   },
+   "site_class": 5,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Se_Cu_2",
+   "group": "Se_Cu",
+   "charge": 2,
+   "E_abs_mu0_eV": 1.1165072275789019,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.5830192275788915
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Se",
+   "element_changes": {
+    "Cu": -1,
+    "Se": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Se_Cu_1",
+   "group": "Se_Cu",
+   "charge": 1,
+   "E_abs_mu0_eV": 1.1434697093185706,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.20154359931853616
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Se",
+   "element_changes": {
+    "Cu": -1,
+    "Se": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Se_Cu_0",
+   "group": "Se_Cu",
+   "charge": 0,
+   "E_abs_mu0_eV": 1.780618899999979,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Se",
+   "element_changes": {
+    "Cu": -1,
+    "Se": 1
+   },
+   "site_class": 1,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Se_Si_0",
+   "group": "Se_Si",
+   "charge": 0,
+   "E_abs_mu0_eV": 4.487020939999979,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Se",
+   "element_changes": {
+    "Si": -1,
+    "Se": 1
+   },
+   "site_class": 2,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Se_Si_-1",
+   "group": "Se_Si",
+   "charge": -1,
+   "E_abs_mu0_eV": 5.139833971271709,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.17304505127166633
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Se",
+   "element_changes": {
+    "Si": -1,
+    "Se": 1
+   },
+   "site_class": 2,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Se_Si_-2",
+   "group": "Se_Si",
+   "charge": -2,
+   "E_abs_mu0_eV": 6.175179406530551,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.6661658865305612
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Substitution",
+   "site_element": "Se",
+   "element_changes": {
+    "Si": -1,
+    "Se": 1
+   },
+   "site_class": 2,
+   "nearest_host_atom": null,
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Cu_1",
+   "group": "Int_Cu",
+   "charge": 1,
+   "E_abs_mu0_eV": -3.2698360763070253,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.22947372369300104
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Cu",
+   "element_changes": {
+    "Cu": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 2.282598207604621
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Cu_0",
+   "group": "Int_Cu",
+   "charge": 0,
+   "E_abs_mu0_eV": -1.9180928900000254,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Cu",
+   "element_changes": {
+    "Cu": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 2.0685554221603706
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Si_2",
+   "group": "Int_Si",
+   "charge": 2,
+   "E_abs_mu0_eV": -4.20134504634324,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.8574806436567467
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Si",
+   "element_changes": {
+    "Si": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Cu",
+    "distance_A": 2.2674057120372115
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Si_1",
+   "group": "Int_Si",
+   "charge": 1,
+   "E_abs_mu0_eV": -3.6911221635081928,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.26711858649179654
+   },
+   "stable": false,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Si",
+   "element_changes": {
+    "Si": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Cu",
+    "distance_A": 2.330769526727028
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Si_0",
+   "group": "Int_Si",
+   "charge": 0,
+   "E_abs_mu0_eV": -3.404233340000019,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Si",
+   "element_changes": {
+    "Si": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 1.6121407443387625
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Si_-1",
+   "group": "Int_Si",
+   "charge": -1,
+   "E_abs_mu0_eV": -2.1493954817338237,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.0742505682661435
+   },
+   "stable": true,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Si",
+   "element_changes": {
+    "Si": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 1.5606588342562486
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Si_-2",
+   "group": "Int_Si",
+   "charge": -2,
+   "E_abs_mu0_eV": -0.22833849605417278,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.4819732239458103
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Si",
+   "element_changes": {
+    "Si": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 1.6664462994809417
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Se_2",
+   "group": "Int_Se",
+   "charge": 2,
+   "E_abs_mu0_eV": -3.0086031249211853,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.49418744507882095
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Se",
+   "element_changes": {
+    "Se": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 1.3579042612460135
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Se_1",
+   "group": "Int_Se",
+   "charge": 1,
+   "E_abs_mu0_eV": -2.6185229330620485,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.16607167693794755
+   },
+   "stable": false,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Se",
+   "element_changes": {
+    "Se": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 1.353565834683934
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Se_0",
+   "group": "Int_Se",
+   "charge": 0,
+   "E_abs_mu0_eV": -2.751363690000005,
+   "corrections_eV": {},
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Se",
+   "element_changes": {
+    "Se": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 1.3433222747068259
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Se_-1",
+   "group": "Int_Se",
+   "charge": -1,
+   "E_abs_mu0_eV": -0.9758448273331384,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.0690058026668727
+   },
+   "stable": false,
+   "spin_degeneracy": 2.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Se",
+   "element_changes": {
+    "Se": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 1.5617327325794905
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  },
+  {
+   "doped_name": "Int_Se_-2",
+   "group": "Int_Se",
+   "charge": -2,
+   "E_abs_mu0_eV": -0.29799795067743595,
+   "corrections_eV": {
+    "kumagai_charge_correction": 0.34627046932260364
+   },
+   "stable": true,
+   "spin_degeneracy": 1.0,
+   "orientational_degeneracy": 1.0,
+   "multiplicity": 16.0,
+   "defect_type": "Interstitial",
+   "site_element": "Se",
+   "element_changes": {
+    "Se": 1
+   },
+   "site_class": null,
+   "nearest_host_atom": {
+    "element": "Se",
+    "distance_A": 1.5292664313509052
+   },
+   "complex_parts": [],
+   "relaxed_point_symmetry": "C1",
+   "bulk_site_symmetry": "C1",
+   "site_density_cm3": 7.937702160817677e+21
+  }
+ ],
+ "reference_concentrations": {
+  "T_K": 1000.0,
+  "fermi_level_eV": 0.7584499999999998,
+  "limits": {
+   "Cu2SiSe3-Cu15Si4-SiSe2": {
+    "v_Cu_1_-1": 1.4081088545643703e+21,
+    "v_Cu_2_-1": 1.0661779780638122e+21,
+    "v_Si_0": 8489826.728843026,
+    "v_Si_-1": 23697229572.864067,
+    "v_Si_-2": 260293586173.2589,
+    "v_Se_0": 3052597235824386.5,
+    "Cu_Si_0": 1306376485076.04,
+    "Cu_Si_-1": 223072191204735.22,
+    "Cu_Si_-2": 1174029022601848.8,
+    "Si_Cu_1": 569999061.8085605,
+    "Si_Cu_0": 194175112.55826065,
+    "Si_Se_0": 50424165935679.734,
+    "Si_Se_-1": 6462440890243220.0,
+    "Si_Se_-2": 7736591408802.943,
+    "Se_Cu_2": 26.62435210401309,
+    "Se_Cu_1": 64682.066992425185,
+    "Se_Cu_0": 528619.3522393316,
+    "Se_Si_0": 114108.41515718584,
+    "Se_Si_-1": 777561.1613648393,
+    "Se_Si_-2": 15639.144408762379,
+    "Int_Cu_1": 5293989343733720.0,
+    "Int_Cu_0": 10832956533700.994,
+    "Int_Si_2": 2094.552795926052,
+    "Int_Si_1": 74667.38084154933,
+    "Int_Si_0": 8885147.713051524,
+    "Int_Si_-1": 55977.04239428187,
+    "Int_Si_-2": 0.0386989006741223,
+    "Int_Se_2": 1205.4514406269989,
+    "Int_Se_1": 173253.42913649153,
+    "Int_Se_0": 2688806548.2399163,
+    "Int_Se_-1": 40252.057623728986,
+    "Int_Se_-2": 51283.77106342189
+   },
+   "Cu2SiSe3-Cu3Se2-Cu2Se": {
+    "v_Cu_1_-1": 1.5904895166653292e+21,
+    "v_Cu_2_-1": 1.2042711694576674e+21,
+    "v_Si_0": 1219751732977.8438,
+    "v_Si_-1": 3404632127540932.0,
+    "v_Si_-2": 3.7396941416861496e+16,
+    "v_Se_0": 53738092508891.945,
+    "Cu_Si_0": 1.6616761638646138e+17,
+    "Cu_Si_-1": 2.837418976692475e+19,
+    "Cu_Si_-2": 1.4933337095616866e+20,
+    "Si_Cu_1": 4481.218344796438,
+    "Si_Cu_0": 1526.5658047543225,
+    "Si_Se_0": 6178440.180160299,
+    "Si_Se_-1": 791838669.361844,
+    "Si_Se_-2": 947959.5017715032,
+    "Se_Cu_2": 1708.2872110568228,
+    "Se_Cu_1": 4150168.514757074,
+    "Se_Cu_0": 33917583.24933977,
+    "Se_Si_0": 931274155412.1656,
+    "Se_Si_-1": 6345917720738.277,
+    "Se_Si_-2": 127635906436.67014,
+    "Int_Cu_1": 4686930151234399.0,
+    "Int_Cu_0": 9590746657794.654,
+    "Int_Si_2": 0.014578696492943586,
+    "Int_Si_1": 0.5197066816979911,
+    "Int_Si_0": 61.84321161801031,
+    "Int_Si_-1": 0.3896164915136799,
+    "Int_Si_-2": 2.693556011746028e-07,
+    "Int_Se_2": 68475.77879638418,
+    "Int_Se_1": 9841676.810386168,
+    "Int_Se_0": 152737900688.70685,
+    "Int_Se_-1": 2286521.7967702863,
+    "Int_Se_-2": 2913179.28273973
+   },
+   "Cu2SiSe3-Cu2Se-Cu": {
+    "v_Cu_1_-1": 5.281380386764404e+20,
+    "v_Cu_2_-1": 3.9989035250320815e+20,
+    "v_Si_0": 14829892174.684546,
+    "v_Si_-1": 41393937783252.23,
+    "v_Si_-2": 454676631219949.56,
+    "v_Se_0": 487358979024037.94,
+    "Cu_Si_0": 6084099420771245.0,
+    "Cu_Si_-1": 1.0388991265560686e+18,
+    "Cu_Si_-2": 5.467726476999997e+18,
+    "Si_Cu_1": 122390.07277230134,
+    "Si_Cu_0": 41693.237320725886,
+    "Si_Se_0": 4608706185.605717,
+    "Si_Se_-1": 590659076899.0923,
+    "Si_Se_-2": 707114852.9602969,
+    "Se_Cu_2": 62.547621837036246,
+    "Se_Cu_1": 151955.2269318965,
+    "Se_Cu_0": 1241866.21369918,
+    "Se_Si_0": 1248467884.221856,
+    "Se_Si_-1": 8507349231.386856,
+    "Se_Si_-2": 171108936.21782485,
+    "Int_Cu_1": 1.4114706241501816e+16,
+    "Int_Cu_0": 28882566486676.68,
+    "Int_Si_2": 1.1990910050028203,
+    "Int_Si_1": 42.74563281878843,
+    "Int_Si_0": 5086.575388103803,
+    "Int_Si_-1": 32.045775189910124,
+    "Int_Si_-2": 2.21543729010282e-05,
+    "Int_Se_2": 7550.40513041826,
+    "Int_Se_1": 1085181.4814990098,
+    "Int_Se_0": 16841473718.736683,
+    "Int_Se_-1": 252120.76749770637,
+    "Int_Se_-2": 321218.45401176217
+   },
+   "Cu2SiSe3-Cu15Si4-Cu": {
+    "v_Cu_1_-1": 5.281380386764404e+20,
+    "v_Cu_2_-1": 3.9989035250320815e+20,
+    "v_Si_0": 335723510.8077125,
+    "v_Si_-1": 937088277854.9344,
+    "v_Si_-2": 10293104839693.994,
+    "v_Se_0": 1722798100603900.8,
+    "Cu_Si_0": 137733652651317.73,
+    "Cu_Si_-1": 2.351890748995886e+16,
+    "Cu_Si_-2": 1.2378001858491438e+17,
+    "Si_Cu_1": 5406328.493641245,
+    "Si_Cu_0": 1841712.581857373,
+    "Si_Se_0": 719648909407.6356,
+    "Si_Se_-1": 92231342898307.34,
+    "Si_Se_-2": 110415898142.5589,
+    "Se_Cu_2": 17.69397418547981,
+    "Se_Cu_1": 42986.31640523395,
+    "Se_Cu_0": 351309.09987695393,
+    "Se_Si_0": 7995317.6963465605,
+    "Se_Si_-1": 54481946.006246224,
+    "Se_Si_-2": 1095799.3577849097,
+    "Int_Cu_1": 1.4114706241501816e+16,
+    "Int_Cu_0": 28882566486676.68,
+    "Int_Si_2": 52.96736671507879,
+    "Int_Si_1": 1888.1999777619449,
+    "Int_Si_0": 224688.95420073194,
+    "Int_Si_-1": 1415.5558828072128,
+    "Int_Si_-2": 0.0009786236314804253,
+    "Int_Se_2": 2135.9193130574217,
+    "Int_Se_1": 306984.86299338273,
+    "Int_Se_0": 4764251501.058971,
+    "Int_Se_-1": 71321.94991123342,
+    "Int_Se_-2": 90868.85905897981
+   },
+   "Cu2SiSe3-Cu3Se2-CuSe": {
+    "v_Cu_1_-1": 7.937702160817677e+21,
+    "v_Cu_2_-1": 7.937702160817677e+21,
+    "v_Si_0": 378413069408292.1,
+    "v_Si_-1": 1.0562455118989798e+18,
+    "v_Si_-2": 1.1601944072248236e+19,
+    "v_Se_0": 1718958676632.061,
+    "Cu_Si_0": 5.194732638281566e+18,
+    "Cu_Si_-1": 8.870340254760213e+20,
+    "Cu_Si_-2": 4.6684603953542065e+21,
+    "Si_Cu_1": 143.3439259943188,
+    "Si_Cu_0": 48.83134873270788,
+    "Si_Se_0": 637.0409530508002,
+    "Si_Se_-1": 81644.17650470168,
+    "Si_Se_-2": 97.74134034691205,
+    "Se_Cu_2": 529975.2314257862,
+    "Se_Cu_1": 1287539065.3446867,
+    "Se_Cu_0": 10522515719.620539,
+    "Se_Si_0": 9032106386548948.0,
+    "Se_Si_-1": 6.154686419771517e+16,
+    "Se_Si_-2": 1237896573184062.8,
+    "Int_Cu_1": 472292020259632.75,
+    "Int_Cu_0": 966439218987.5487,
+    "Int_Si_2": 4.699200886383609e-05,
+    "Int_Si_1": 0.0016751882450373847,
+    "Int_Si_0": 0.19934132999670215,
+    "Int_Si_-1": 0.0012558641049677751,
+    "Int_Si_-2": 8.68223081813055e-10,
+    "Int_Se_2": 2140690.050087891,
+    "Int_Se_1": 307670536.85977143,
+    "Int_Se_0": 4774892816449.332,
+    "Int_Se_-1": 71481252.8705946,
+    "Int_Se_-2": 91071821.51555847
+   },
+   "Cu2SiSe3-Se-CuSe": {
+    "v_Cu_1_-1": 7.937702160817677e+21,
+    "v_Cu_2_-1": 7.937702160817677e+21,
+    "v_Si_0": 1410080924210589.0,
+    "v_Si_-1": 3.935888498620558e+18,
+    "v_Si_-2": 4.3232333506916835e+19,
+    "v_Se_0": 461304325051.07043,
+    "Cu_Si_0": 5.194732638281566e+18,
+    "Cu_Si_-1": 8.870340254760213e+20,
+    "Cu_Si_-2": 4.6684603953542065e+21,
+    "Si_Cu_1": 143.3439259943188,
+    "Si_Cu_0": 48.83134873270788,
+    "Si_Se_0": 45.87874531645151,
+    "Si_Se_-1": 5879.89259166506,
+    "Si_Se_-2": 7.03918647488742,
+    "Se_Cu_2": 7358874.445935186,
+    "Se_Cu_1": 17877888935.711597,
+    "Se_Cu_0": 146108473461.5751,
+    "Se_Si_0": 1.2541366641254109e+17,
+    "Se_Si_-1": 8.545977610190084e+17,
+    "Se_Si_-2": 1.7188587162097438e+16,
+    "Int_Cu_1": 126745543447122.08,
+    "Int_Cu_0": 259356200750.23016,
+    "Int_Si_2": 1.2610900556491849e-05,
+    "Int_Si_1": 0.0004495579755439724,
+    "Int_Si_0": 0.053495769816341104,
+    "Int_Si_-1": 0.000337027033385765,
+    "Int_Si_-2": 2.329986567997425e-10,
+    "Int_Se_2": 7976855.051534871,
+    "Int_Se_1": 1146472968.4045331,
+    "Int_Se_0": 17792686933761.195,
+    "Int_Se_-1": 266360649.9350213,
+    "Int_Se_-2": 339361001.5980687
+   },
+   "Cu2SiSe3-SiSe2-Se": {
+    "v_Cu_1_-1": 7.937702160817677e+21,
+    "v_Cu_2_-1": 7.937702160817677e+21,
+    "v_Si_0": 371760109223405.25,
+    "v_Si_-1": 1.0376754362218435e+18,
+    "v_Si_-2": 1.13979678404002e+19,
+    "v_Se_0": 461304325051.07043,
+    "Cu_Si_0": 7.032201795486189e+17,
+    "Cu_Si_-1": 1.2007937079651718e+20,
+    "Cu_Si_-2": 6.319777717227453e+20,
+    "Si_Cu_1": 1058.8907891409892,
+    "Si_Cu_0": 360.7203098123964,
+    "Si_Se_0": 174.01744294885506,
+    "Si_Se_-1": 22302.350828425024,
+    "Si_Se_-2": 26.699536405169003,
+    "Se_Cu_2": 14331842.222236015,
+    "Se_Cu_1": 34818243656.108055,
+    "Se_Cu_0": 284554873760.58307,
+    "Se_Si_0": 3.306462595381578e+16,
+    "Se_Si_-1": 2.2531001698102285e+17,
+    "Se_Si_-2": 4531676821565912.0,
+    "Int_Cu_1": 65079180076521.234,
+    "Int_Cu_0": 133169880640.64255,
+    "Int_Si_2": 4.7832970430778025e-05,
+    "Int_Si_1": 0.0017051671492283255,
+    "Int_Si_0": 0.20290871094685609,
+    "Int_Si_-1": 0.0012783388505918677,
+    "Int_Si_-2": 8.837606649253671e-10,
+    "Int_Se_2": 7976855.051534871,
+    "Int_Se_1": 1146472968.4045331,
+    "Int_Se_0": 17792686933761.195,
+    "Int_Se_-1": 266360649.9350213,
+    "Int_Se_-2": 339361001.5980687
+   }
+  }
+ }
+}

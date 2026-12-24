@@ -253,6 +253,26 @@ light) and KROGER.D3RP1D (profiles vs depth).  Every window saves its results
 need tkinter (part of the standard Python installers; on Linux the package
 `python3-tk`).
 
+## Importing defects from doped
+
+```
+pip install doped                                   # only to read the doped file
+python -m pykroger.gui.doped CdTe_thermo.json.gz    # or: pykroger-doped
+```
+
+The converter window turns the output of
+[doped](https://github.com/SMTG-Bham/doped) (a `DefectThermodynamics` JSON
+file, or a dict of `DefectEntry` objects) into a KROGER defect database
+(KROGER JSON and .mat) and a KROGER material file.  It fills in what doped
+gives (formation energies, charge states, degeneracies, site densities, band
+gap, dielectric constant, Nc and Nv from the bulk DOS; KROGER's dilute
+concentrations then equal doped's) and asks, with typed and checked fields,
+for what it does not: diffusion (doped computes no migration barriers), the
+two constituents of each complex and its binding energies against them
+(doped identifies no complex constituents), and the remaining host values.
+Its choices are kept in a recipe that `python -m pykroger.doped_import
+recipe.json` rebuilds from.  See docs/guide/doped_import.rst.
+
 ## Examples and tests
 
 `examples/` holds Python versions of the KROGER examples (`E01_...py`,
