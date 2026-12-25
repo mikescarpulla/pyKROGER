@@ -1,0 +1,9 @@
+# DASP-format example made by make_cdte_example.py from the doped CdTe example
+level = 2
+correction = LZ
+epsilon = 9.13
+doping = T
+impurity = Cl
+ddc_temperature = 1000 300
+ddc_mass = 0.041036 0.556798
+ddc_path = 2 3

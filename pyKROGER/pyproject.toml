@@ -20,6 +20,7 @@ doped = ["doped>=3.0"]
 [project.scripts]
 pykroger-gui = "pykroger.gui:main"
 pykroger-doped = "pykroger.gui.doped_window:main"
+pykroger-dasp = "pykroger.gui.dasp_window:main"
 
 [project.urls]
 "KROGER (MATLAB)" = "https://github.com/mikescarpulla/KROGER"
