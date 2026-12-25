@@ -1,0 +1,30 @@
+
+
+
+DEFECT STUDY	V_Cd-Cl_Te
+
+HOST CELL
+Name 	 CdTe_host 
+Method 	 PBE 
+Energy 	 -335.12345 	eV 
+VBM energy 	 2.50000 	eV 
+CBM energy 	 4.00000 	eV 
+Gap 	 1.50000 	eV 
+VBM correction	0.00000	eV 
+CBM correction	0.00000	eV 
+
+DEFECTS
+Name	Type	atom(s)	coordinates	chemical potential(s) (eV)	number of affected atoms
+Vac_Cd(1)	Vacancy	Cd (1)	[0.0, 0.0, 0.0]	-1.00000	1
+Subs(Te(1)_by_Cl(1))	Substitutional	Te (1)&Cl (1)	[0.25, 0.25, 0.25]	-1.50000	1
+
+DEFECT CELLS
+Name	Charge	Energy (eV)	VBM correction	PHS correction (holes)	PHS correction (electrons)	Potential alignment	Moss-Burstein correction (holes)	Moss-Burstein correction (electrons)	Makov-Payne correction	Total
+VCd_ClTe_q0	0	 -330.40000	 0.00000	 0.00000	 0.00000	 0.00000	 0.00000	 0.00000	 0.00000	 0.00000
+VCd_ClTe_q-1	-1	 -327.80000	 0.00000	 0.00000	 0.00000	 0.12000	 0.00000	 0.00000	 0.00000	 0.12000
+
+CORRECTIONS PARAMETERS
+Name	Nb of electrons	Spheres radius (A)
+
+TRANSITION LEVELS
+

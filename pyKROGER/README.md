@@ -273,6 +273,23 @@ two constituents of each complex and its binding energies against them
 Its choices are kept in a recipe that `python -m pykroger.doped_import
 recipe.json` rebuilds from.  See docs/guide/doped_import.rst.
 
+## Importing defects from other point-defect programs
+
+```
+python -m pykroger.gui.defect_import [file] [--program KEY] [--formula CdTe]    # or: pykroger-defect-import
+```
+
+The same converter for pymatgen-analysis-defects (and atomate2), pydefect,
+SC-Fermi and py-sc-fermi, Spinney, DefAP, PyDEF, PyCDT (legacy pymatgen) and
+AiiDA-defects.  Besides the doped converter's tabs it asks for the element
+changes and host sites of defects a program records only by name, the cell
+volume and sites per cell where it gives no structure, and the elemental
+reference energies or the chemical potentials the energies were computed at.
+None of these programs computes migration barriers; pymatgen-analysis-defects
+(DefectComplex), pydefect (its complex maker) and PyDEF (multi-defect studies)
+record complex constituents.  `python -m pykroger.defect_import recipe.json`
+rebuilds the files.  See docs/guide/defect_program_import.rst.
+
 ## Examples and tests
 
 `examples/` holds Python versions of the KROGER examples (`E01_...py`,

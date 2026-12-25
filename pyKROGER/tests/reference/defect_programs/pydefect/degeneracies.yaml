@@ -1,0 +1,60 @@
+Al_Mg1:
+  0:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 1
+    spin: 1
+  1:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 1
+    spin: 1
+Mg_i1:
+  0:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 2
+    spin: 1
+  2:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 2
+    spin: 1
+Va_Mg1:
+  -2:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 1
+    spin: 1
+  -1:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 1
+    spin: 2
+  0:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 1
+    spin: 1
+Va_Mg1_Va_O1:
+  0:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 6
+    spin: 1
+Va_O1:
+  0:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 1
+    spin: 1
+  1:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 1
+    spin: 2
+  2:
+    final_site_sym: m-3m
+    initial_site_sym: m-3m
+    site: 1
+    spin: 1

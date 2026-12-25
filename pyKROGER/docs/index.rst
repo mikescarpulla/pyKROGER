@@ -91,6 +91,7 @@ KROGER is developed by Mike Scarpulla's group at the University of Utah.
    guide/tutorial
    guide/files
    guide/doped_import
+   guide/defect_program_import
    guide/interfaces
    guide/problem_classes
    guide/under_the_hood

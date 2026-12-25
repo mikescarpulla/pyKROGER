@@ -1,0 +1,934 @@
+{
+ "defects": [
+  {
+   "@module": "pymatgen.analysis.defects.core",
+   "@class": "DefectEntry",
+   "defect": {
+    "@module": "pymatgen.analysis.defects.core",
+    "@class": "Vacancy",
+    "structure": {
+     "@module": "pymatgen.core.structure",
+     "@class": "Structure",
+     "charge": 0.0,
+     "lattice": {
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ],
+      "a": 3.2162901334217344,
+      "b": 3.2162901334217344,
+      "c": 5.239962,
+      "alpha": 90.0,
+      "beta": 90.0,
+      "gamma": 120.0000027445008,
+      "volume": 46.9428220153705
+     },
+     "properties": {},
+     "sites": [
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.49912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        2.61536983344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.99912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        5.23535083344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.87588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        4.589577916560001
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.37588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        1.96959691656
+       ]
+      }
+     ]
+    },
+    "defect_site": {
+     "species": [
+      {
+       "element": "N",
+       "occu": 1
+      }
+     ],
+     "abc": [
+      0.666667,
+      0.333333,
+      0.87588
+     ],
+     "lattice": {
+      "@module": "pymatgen.core.lattice",
+      "@class": "Lattice",
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ]
+     },
+     "@module": "pymatgen.core.sites",
+     "@class": "PeriodicSite",
+     "properties": {},
+     "label": "N"
+    },
+    "charge": 3,
+    "multiplicity": 2
+   },
+   "uncorrected_energy": -6.1,
+   "corrections": {
+    "charge_correction": 0.9
+   },
+   "parameters": {
+    "vbm": 5.12
+   },
+   "entry_id": null
+  },
+  {
+   "@module": "pymatgen.analysis.defects.core",
+   "@class": "DefectEntry",
+   "defect": {
+    "@module": "pymatgen.analysis.defects.core",
+    "@class": "Vacancy",
+    "structure": {
+     "@module": "pymatgen.core.structure",
+     "@class": "Structure",
+     "charge": 0.0,
+     "lattice": {
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ],
+      "a": 3.2162901334217344,
+      "b": 3.2162901334217344,
+      "c": 5.239962,
+      "alpha": 90.0,
+      "beta": 90.0,
+      "gamma": 120.0000027445008,
+      "volume": 46.9428220153705
+     },
+     "properties": {},
+     "sites": [
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.49912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        2.61536983344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.99912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        5.23535083344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.87588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        4.589577916560001
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.37588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        1.96959691656
+       ]
+      }
+     ]
+    },
+    "defect_site": {
+     "species": [
+      {
+       "element": "N",
+       "occu": 1
+      }
+     ],
+     "abc": [
+      0.666667,
+      0.333333,
+      0.87588
+     ],
+     "lattice": {
+      "@module": "pymatgen.core.lattice",
+      "@class": "Lattice",
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ]
+     },
+     "@module": "pymatgen.core.sites",
+     "@class": "PeriodicSite",
+     "properties": {},
+     "label": "N"
+    },
+    "charge": 1,
+    "multiplicity": 2
+   },
+   "uncorrected_energy": 5.3,
+   "corrections": {
+    "charge_correction": 0.1
+   },
+   "parameters": {
+    "vbm": 5.12
+   },
+   "entry_id": null
+  },
+  {
+   "@module": "pymatgen.analysis.defects.core",
+   "@class": "DefectEntry",
+   "defect": {
+    "@module": "pymatgen.analysis.defects.core",
+    "@class": "Vacancy",
+    "structure": {
+     "@module": "pymatgen.core.structure",
+     "@class": "Structure",
+     "charge": 0.0,
+     "lattice": {
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ],
+      "a": 3.2162901334217344,
+      "b": 3.2162901334217344,
+      "c": 5.239962,
+      "alpha": 90.0,
+      "beta": 90.0,
+      "gamma": 120.0000027445008,
+      "volume": 46.9428220153705
+     },
+     "properties": {},
+     "sites": [
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.49912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        2.61536983344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.99912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        5.23535083344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.87588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        4.589577916560001
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.37588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        1.96959691656
+       ]
+      }
+     ]
+    },
+    "defect_site": {
+     "species": [
+      {
+       "element": "N",
+       "occu": 1
+      }
+     ],
+     "abc": [
+      0.666667,
+      0.333333,
+      0.87588
+     ],
+     "lattice": {
+      "@module": "pymatgen.core.lattice",
+      "@class": "Lattice",
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ]
+     },
+     "@module": "pymatgen.core.sites",
+     "@class": "PeriodicSite",
+     "properties": {},
+     "label": "N"
+    },
+    "charge": 0,
+    "multiplicity": 2
+   },
+   "uncorrected_energy": 10.8,
+   "corrections": {
+    "charge_correction": 0.0
+   },
+   "parameters": {
+    "vbm": 5.12
+   },
+   "entry_id": null
+  },
+  {
+   "@module": "pymatgen.analysis.defects.core",
+   "@class": "DefectEntry",
+   "defect": {
+    "@module": "pymatgen.analysis.defects.core",
+    "@class": "Substitution",
+    "structure": {
+     "@module": "pymatgen.core.structure",
+     "@class": "Structure",
+     "charge": 0.0,
+     "lattice": {
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ],
+      "a": 3.2162901334217344,
+      "b": 3.2162901334217344,
+      "c": 5.239962,
+      "alpha": 90.0,
+      "beta": 90.0,
+      "gamma": 120.0000027445008,
+      "volume": 46.9428220153705
+     },
+     "properties": {},
+     "sites": [
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.49912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        2.61536983344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.99912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        5.23535083344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.87588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        4.589577916560001
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.37588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        1.96959691656
+       ]
+      }
+     ]
+    },
+    "defect_site": {
+     "species": [
+      {
+       "element": "Mg",
+       "occu": 1
+      }
+     ],
+     "abc": [
+      0.666667,
+      0.333333,
+      0.49912
+     ],
+     "lattice": {
+      "@module": "pymatgen.core.lattice",
+      "@class": "Lattice",
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ]
+     },
+     "@module": "pymatgen.core.sites",
+     "@class": "PeriodicSite",
+     "properties": {},
+     "label": "Mg"
+    },
+    "charge": 0,
+    "multiplicity": 2
+   },
+   "uncorrected_energy": 2.6,
+   "corrections": {
+    "charge_correction": 0.0
+   },
+   "parameters": {
+    "vbm": 5.12
+   },
+   "entry_id": null
+  },
+  {
+   "@module": "pymatgen.analysis.defects.core",
+   "@class": "DefectEntry",
+   "defect": {
+    "@module": "pymatgen.analysis.defects.core",
+    "@class": "Substitution",
+    "structure": {
+     "@module": "pymatgen.core.structure",
+     "@class": "Structure",
+     "charge": 0.0,
+     "lattice": {
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ],
+      "a": 3.2162901334217344,
+      "b": 3.2162901334217344,
+      "c": 5.239962,
+      "alpha": 90.0,
+      "beta": 90.0,
+      "gamma": 120.0000027445008,
+      "volume": 46.9428220153705
+     },
+     "properties": {},
+     "sites": [
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.49912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        2.61536983344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "Ga",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.99912
+       ],
+       "properties": {},
+       "label": "Ga",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        5.23535083344
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.666667,
+        0.333333,
+        0.87588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        -0.928464856926,
+        4.589577916560001
+       ]
+      },
+      {
+       "species": [
+        {
+         "element": "N",
+         "occu": 1
+        }
+       ],
+       "abc": [
+        0.333333,
+        0.666667,
+        0.37588
+       ],
+       "properties": {},
+       "label": "N",
+       "xyz": [
+        1.608145,
+        0.9284648569260001,
+        1.96959691656
+       ]
+      }
+     ]
+    },
+    "defect_site": {
+     "species": [
+      {
+       "element": "Mg",
+       "occu": 1
+      }
+     ],
+     "abc": [
+      0.666667,
+      0.333333,
+      0.49912
+     ],
+     "lattice": {
+      "@module": "pymatgen.core.lattice",
+      "@class": "Lattice",
+      "matrix": [
+       [
+        1.608145,
+        -2.785389,
+        0.0
+       ],
+       [
+        1.608145,
+        2.785389,
+        0.0
+       ],
+       [
+        0.0,
+        0.0,
+        5.239962
+       ]
+      ],
+      "pbc": [
+       true,
+       true,
+       true
+      ]
+     },
+     "@module": "pymatgen.core.sites",
+     "@class": "PeriodicSite",
+     "properties": {},
+     "label": "Mg"
+    },
+    "charge": -1,
+    "multiplicity": 2
+   },
+   "uncorrected_energy": 8.2,
+   "corrections": {
+    "charge_correction": 0.1
+   },
+   "parameters": {
+    "vbm": 5.12
+   },
+   "entry_id": null
+  }
+ ],
+ "bulk_entry": null,
+ "epsilon": [
+  [
+   9.5,
+   0,
+   0
+  ],
+  [
+   0,
+   9.5,
+   0
+  ],
+  [
+   0,
+   0,
+   10.4
+  ]
+ ],
+ "mu_range": {
+  "Ga-GaN": {
+   "Ga": -3.03,
+   "N": -9.86
+  },
+  "GaN-N2": {
+   "Ga": -4.32,
+   "N": -8.57
+  }
+ },
+ "vbm": 5.12,
+ "gap": 1.73
+}

@@ -1,0 +1,115 @@
+{
+ "defect_info": {
+  "V_Li": {
+   "N_site": 3,
+   "species": {
+    "Li": -1
+   },
+   "defect_position": [
+    0.25,
+    0.0,
+    0.0
+   ],
+   "charges": [
+    -1.0,
+    0.0
+   ]
+  },
+  "V_O": {
+   "N_site": 1,
+   "species": {
+    "O": -1
+   },
+   "defect_position": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "charges": [
+    2.0
+   ]
+  },
+  "Mg-Li": {
+   "N_site": 3,
+   "species": {
+    "Mg": 1,
+    "Li": -1
+   },
+   "defect_position": [
+    0.25,
+    0.0,
+    0.0
+   ],
+   "charges": [
+    1.0
+   ]
+  }
+ },
+ "defect_formation_energy": {
+  "intrinsic": {
+   "uncorrected": {
+    "V_Li": {
+     "-1.0": 1.1,
+     "0.0": 3.0
+    },
+    "V_O": {
+     "2.0": 1.5
+    },
+    "Mg-Li": {
+     "1.0": 0.7
+    }
+   },
+   "electrostatic": {
+    "V_Li": {
+     "-1.0": 1.1,
+     "0.0": 3.0
+    },
+    "V_O": {
+     "2.0": 1.5
+    },
+    "Mg-Li": {
+     "1.0": 0.7
+    }
+   },
+   "electrostatic and alignment": {
+    "V_Li": {
+     "-1.0": 1.1,
+     "0.0": 3.0
+    },
+    "V_O": {
+     "2.0": 1.5
+    },
+    "Mg-Li": {
+     "1.0": 0.7
+    }
+   }
+  }
+ },
+ "fermi_level": {
+  "intrinsic": 2.1
+ },
+ "chemical_potential": {
+  "intrinsic": {
+   "Li": [
+    -2.9
+   ],
+   "O": [
+    -7.5
+   ],
+   "Cl": [
+    -3.0
+   ],
+   "Mg": [
+    -2.4
+   ]
+  }
+ },
+ "ref_energy": {
+  "Li": -1.9,
+  "O": -4.9,
+  "Cl": -1.8,
+  "Mg": -1.5
+ },
+ "unitcell_volume": 60.5,
+ "band_gap": 4.9
+}

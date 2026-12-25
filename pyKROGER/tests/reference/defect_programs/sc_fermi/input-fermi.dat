@@ -1,0 +1,22 @@
+# SC-Fermi input written from the same py-sc-fermi DefectSystem
+1
+18
+1.5
+900
+5
+V_Cd 3 1
+0 2.6 1
+-1 2.9 2
+-2 3.2 1
+Te_Cd 2 1
+0 3.1 1
+2 2.0 1
+Cd_i 2 2
+0 2.4 1
+2 0.9 1
+Cl_Te 2 1
+1 0.8 1
+0 2.0 2
+V_Cd+Cl_Te 2 4
+-1 2.3 1
+0 2.6 2
