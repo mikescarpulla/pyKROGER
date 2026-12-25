@@ -104,17 +104,17 @@ Every KROGER formation energy is at :math:`E_F` = VBM with every element at its
 elemental reference.  The programs give their energies in one of three ways,
 and the *Energy reference* tab asks for what is missing:
 
-========================  =====================================  ==========================================
-programs                  their energies                         asked for
-========================  =====================================  ==========================================
-pymatgen-analysis-defects formation energies against the         nothing
-pydefect                  elemental references
-DefAP, PyDEF, PyCDT,      total energies (absolute chemical      the elemental reference energies
-AiiDA-defects             potentials)                            :math:`E_{\mathrm{ref},i}` (eV/atom, same
-                                                                 DFT set-up); hints from the file
-SC-Fermi, py-sc-fermi,    formation energies at the chemical     those chemical potentials,
-Spinney                   potentials of one condition            :math:`\mu_i - E_{\mathrm{ref},i}`
-========================  =====================================  ==========================================
+============================  =====================================  ==========================================
+programs                      their energies                         asked for
+============================  =====================================  ==========================================
+pymatgen-analysis-defects     formation energies against the         nothing
+pydefect                      elemental references
+DefAP, PyDEF, PyCDT,          total energies (absolute chemical      the elemental reference energies
+AiiDA-defects                 potentials)                            :math:`E_{\mathrm{ref},i}` (eV/atom, same
+                                                                     DFT set-up); hints from the file
+SC-Fermi, py-sc-fermi,        formation energies at the chemical     those chemical potentials,
+Spinney                       potentials of one condition            :math:`\mu_i - E_{\mathrm{ref},i}`
+============================  =====================================  ==========================================
 
 For the last group KROGER's formation energy is :math:`E_\mathrm{file} +
 \sum_i \Delta m_i \mu_i` (atoms added :math:`\Delta m_i > 0`); KROGER's own
