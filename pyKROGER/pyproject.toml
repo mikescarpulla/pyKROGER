@@ -22,6 +22,7 @@ defect-programs = ["pymatgen-analysis-defects", "pyyaml"]
 pykroger-gui = "pykroger.gui:main"
 pykroger-doped = "pykroger.gui.doped_window:main"
 pykroger-defect-import = "pykroger.gui.defect_import:run"
+pykroger-dasp = "pykroger.gui.dasp_window:main"
 
 [project.urls]
 "KROGER (MATLAB)" = "https://github.com/mikescarpulla/KROGER"
