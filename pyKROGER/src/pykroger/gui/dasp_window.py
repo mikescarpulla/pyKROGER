@@ -44,8 +44,9 @@ QUESTIONS_TEXT = (
     "Does DASP compute migration paths or barriers?  No.  DASP's modules are TSC (stability and chemical "
     'potentials), DEC (formation energies and transition levels), DDC (defect and carrier densities, Fermi level)'
     ' and CDC (photoluminescence, carrier capture); none computes migration, NEB paths or diffusion, and neither '
-    'its manual nor its paper mentions them.  Give D0 and Em for each mobile defect on the Defects tab; defects '
-    'you leave at D0 = 0 are immobile.\n\n'
+    'its manual nor its paper mentions them.  Give D0 and Em for each mobile defect on the Defects tab, or read Em '
+    'from NEB results (atomate2, pymatgen, pymatgen-analysis-diffusion) on the Migration tab; defects you leave at '
+    'D0 = 0 are immobile.\n\n'
     'Does DASP say which defects make up a complex?  No.  DASP generates vacancies, antisites, interstitials and '
     "one dopant's substitutions and interstitials; a complex is a calculation you set up and name yourself, and "
     'DASP stores no composition for any defect.  So the composition of every defect, and the parts of a complex, '
@@ -76,8 +77,9 @@ class DaspWindow(DopedWindow):
         names_frame = ttk.Frame(self.notebook)
         self.notebook.insert(self.tabs['refs'], names_frame, text='2 Defect names')
         self.tabs['names'] = names_frame
-        titles = {'refs': '3 Chemical potentials', 'defects': '4 Defects', 'sites': '5 Sites',
-                  'complexes': '6 Complexes', 'material': '7 Host material', 'save': '8 Check and save'}
+        titles = {'refs': '3 Chemical potentials', 'defects': '4 Defects', 'migration': '5 Migration (NEB)',
+                  'sites': '6 Sites', 'complexes': '7 Complexes', 'material': '8 Host material',
+                  'save': '9 Check and save'}
         for key, title in titles.items():
             self.notebook.tab(self.tabs[key], text=title)
         self.unit_tree.heading('doped group', text='DASP defect')
@@ -120,6 +122,8 @@ class DaspWindow(DopedWindow):
         self.read, self.recipe, self.extract = read, recipe, extract
         self.extract_path = path
         self.refresh()
+        if self.neb_extract is not None:
+            self.match_neb_again()
 
     def load_recipe(self, path):
         try:
@@ -139,6 +143,7 @@ class DaspWindow(DopedWindow):
             self.error(f'Could not open the recipe {path}: {error}')
             return
         self.read, self.recipe, self.extract = read, recipe, extract
+        self._neb_files_for_recipe(path)
         self.refresh()
 
     def refresh(self):
@@ -538,6 +543,9 @@ class DaspWindow(DopedWindow):
         save_dasp_read(read_path, self.read)
         paths.append(read_path)
         self.recipe['read_file'] = os.path.basename(read_path)
+        neb_path = self._write_neb_extract(os.path.join(folder, f'{base}_neb_extract.json'))
+        if neb_path:
+            paths.append(neb_path)
         recipe_path = os.path.join(folder, f'{base}_dasp_recipe.json')
         dasp.save_recipe(recipe_path, self.recipe)
         paths.append(recipe_path)
@@ -551,6 +559,7 @@ class DaspWindow(DopedWindow):
         read_path = os.path.splitext(path)[0] + '_read.json'
         save_dasp_read(read_path, self.read)
         self.recipe['read_file'] = os.path.basename(read_path)
+        self._write_neb_extract(os.path.splitext(path)[0] + '_neb_extract.json')
         dasp.save_recipe(path, self.recipe)
         return path
 

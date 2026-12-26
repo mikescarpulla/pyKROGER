@@ -1,0 +1,1625 @@
+{
+ "structure": {
+  "@module": "pymatgen.core.structure",
+  "@class": "Structure",
+  "charge": 0.0,
+  "lattice": {
+   "matrix": [
+    [
+     4.03,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     4.03,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     4.03
+    ]
+   ],
+   "pbc": [
+    true,
+    true,
+    true
+   ],
+   "a": 4.03,
+   "b": 4.03,
+   "c": 4.03,
+   "alpha": 90.0,
+   "beta": 90.0,
+   "gamma": 90.0,
+   "volume": 65.45082700000002
+  },
+  "properties": {},
+  "sites": [
+   {
+    "species": [
+     {
+      "element": "Li",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "properties": {},
+    "label": "Li",
+    "xyz": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "Li",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.5,
+     0.5,
+     0.0
+    ],
+    "properties": {},
+    "label": "Li",
+    "xyz": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "Li",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.5,
+     0.0,
+     0.5
+    ],
+    "properties": {},
+    "label": "Li",
+    "xyz": [
+     2.015,
+     0.0,
+     2.015
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "Li",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.0,
+     0.5,
+     0.5
+    ],
+    "properties": {},
+    "label": "Li",
+    "xyz": [
+     0.0,
+     2.015,
+     2.015
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "F",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "properties": {},
+    "label": "F",
+    "xyz": [
+     2.015,
+     2.015,
+     2.015
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "F",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.0,
+     0.0,
+     0.5
+    ],
+    "properties": {},
+    "label": "F",
+    "xyz": [
+     0.0,
+     0.0,
+     2.015
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "F",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.0,
+     0.5,
+     0.0
+    ],
+    "properties": {},
+    "label": "F",
+    "xyz": [
+     0.0,
+     2.015,
+     0.0
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "F",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.5,
+     0.0,
+     0.0
+    ],
+    "properties": {},
+    "label": "F",
+    "xyz": [
+     2.015,
+     0.0,
+     0.0
+    ]
+   }
+  ]
+ },
+ "host_structure": {
+  "@module": "pymatgen.core.structure",
+  "@class": "Structure",
+  "charge": 0.0,
+  "lattice": {
+   "matrix": [
+    [
+     4.03,
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     4.03,
+     0.0
+    ],
+    [
+     0.0,
+     0.0,
+     4.03
+    ]
+   ],
+   "pbc": [
+    true,
+    true,
+    true
+   ],
+   "a": 4.03,
+   "b": 4.03,
+   "c": 4.03,
+   "alpha": 90.0,
+   "beta": 90.0,
+   "gamma": 90.0,
+   "volume": 65.45082700000002
+  },
+  "properties": {},
+  "sites": [
+   {
+    "species": [
+     {
+      "element": "F",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.5,
+     0.5,
+     0.5
+    ],
+    "properties": {},
+    "label": "F",
+    "xyz": [
+     2.015,
+     2.015,
+     2.015
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "F",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.0,
+     0.0,
+     0.5
+    ],
+    "properties": {},
+    "label": "F",
+    "xyz": [
+     0.0,
+     0.0,
+     2.015
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "F",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.0,
+     0.5,
+     0.0
+    ],
+    "properties": {},
+    "label": "F",
+    "xyz": [
+     0.0,
+     2.015,
+     0.0
+    ]
+   },
+   {
+    "species": [
+     {
+      "element": "F",
+      "occu": 1
+     }
+    ],
+    "abc": [
+     0.5,
+     0.0,
+     0.0
+    ],
+    "properties": {},
+    "label": "F",
+    "xyz": [
+     2.015,
+     0.0,
+     0.0
+    ]
+   }
+  ]
+ },
+ "migrating_specie": [
+  "Li"
+ ],
+ "hops": [
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    -1,
+    -1,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -0.5,
+     -0.5,
+     0.0
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -2.015,
+     -2.015,
+     0.0
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 1
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    -1,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 1
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    -1,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     -0.5,
+     0.0
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     -2.015,
+     0.0
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 1
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 1
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    -1,
+    0,
+    -1
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -0.5,
+     0.0,
+     -0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -2.015,
+     0.0,
+     -2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 2
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    -1,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -0.5,
+     0.0,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -2.015,
+     0.0,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 2
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    -1
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.0,
+     -0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     0.0,
+     -2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 2
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.0,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     0.0,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 2
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    -1,
+    -1
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     -0.5,
+     -0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     -2.015,
+     -2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    -1,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     -0.5,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     -2.015,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    -1
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.5,
+     -0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     2.015,
+     -2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.5,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     2.015,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    -1
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.5,
+     -0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     2.015,
+     -2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 1,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.5,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     2.015,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 1,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    1,
+    0,
+    -1
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     1.0,
+     0.5,
+     -0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     4.03,
+     2.015,
+     -2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 1,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    1,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     1.0,
+     0.5,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     4.03,
+     2.015,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 1,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    -1
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.0,
+     -0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     0.0,
+     -2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 1,
+   "eindex": 2
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.0,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     0.0,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 1,
+   "eindex": 2
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    1,
+    -1
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     1.0,
+     -0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     4.03,
+     -2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 1,
+   "eindex": 2
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    1,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.5,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     1.0,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     2.015,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     4.03,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 1,
+   "eindex": 2
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    -1,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.0,
+     0.5
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     -0.5,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     0.0,
+     2.015
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     -2.015,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 2,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    0,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.0,
+     0.5
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.5,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     0.0,
+     2.015
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     2.015,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 2,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    1,
+    -1,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.0,
+     0.5
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     1.0,
+     -0.5,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     0.0,
+     2.015
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     4.03,
+     -2.015,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 2,
+   "eindex": 3
+  },
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    1,
+    0,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.5,
+     0.0,
+     0.5
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     1.0,
+     0.5,
+     0.5
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     2.015,
+     0.0,
+     2.015
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     4.03,
+     2.015,
+     2.015
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787,
+   "iindex": 0,
+   "eindex": 1
+  }
+ ],
+ "unique_hops": [
+  {
+   "hop_label": 0,
+   "to_jimage": [
+    -1,
+    -1,
+    0
+   ],
+   "ipos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -0.5,
+     -0.5,
+     0.0
+    ]
+   },
+   "ipos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "epos_cart": {
+    "@module": "numpy",
+    "@class": "array",
+    "dtype": "float64",
+    "data": [
+     -2.015,
+     -2.015,
+     0.0
+    ]
+   },
+   "barrier": 0.71,
+   "hop_distance": 2.849640328181787
+  }
+ ]
+}

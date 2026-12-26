@@ -17,6 +17,7 @@ mat = ["mat-io>=0.5"]
 test = ["pytest>=7"]
 doped = ["doped>=3.0"]
 defect-programs = ["pymatgen-analysis-defects", "pyyaml"]
+neb = ["pymatgen"]
 
 [project.scripts]
 pykroger-gui = "pykroger.gui:main"

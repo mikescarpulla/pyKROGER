@@ -189,6 +189,8 @@ class DefectImportWindow(DopedWindow):
             return
         self.extract_path = path
         self._set(raw, common.default_recipe(raw, path))
+        if self.neb_extract is not None and self.extract is not None:
+            self.match_neb_again()
 
     def load_recipe(self, path):
         try:
@@ -207,6 +209,8 @@ class DefectImportWindow(DopedWindow):
         except Exception as error:  # reported in the window
             self.error(f'Could not open the recipe {path}: {error}')
             return
+        self.recipe = recipe
+        self._neb_files_for_recipe(path)
         self._set(raw, recipe)
 
     def _set(self, raw, recipe):
@@ -243,11 +247,13 @@ class DefectImportWindow(DopedWindow):
                           ).grid(row=0, column=0, padx=6, pady=6)
             self.unit_tree.delete(*self.unit_tree.get_children())
             self.complex_list.delete(0, 'end')
+            self._fill_migration()
             return
         self._fill_units()
         self._fill_sites()
         self._fill_complexes()
         self._fill_material()
+        self._fill_migration()
         self._relabel(self.top)
 
     # ------------------------------------------------------------------
@@ -273,8 +279,9 @@ class DefectImportWindow(DopedWindow):
                  f"{len(x['entries'])} entries in {len(common.raw_groups(x))} defect groups"]
         lines += list(x.get('notes', []))
         lines += ['', f"Does {self.program_name} compute migration paths or barriers?  "
-                  f"{program.get('migration', '')}  Give D0 and Em for each mobile defect on the Defects tab; "
-                  'defects left at D0 = 0 are immobile.',
+                  f"{program.get('migration', '')}  Give D0 and Em for each mobile defect on the Defects tab, "
+                  'or read Em from NEB results (atomate2, pymatgen, pymatgen-analysis-diffusion) on the Migration '
+                  'tab; defects left at D0 = 0 are immobile.',
                   '', f"Does {self.program_name} say which defects make up a complex?  {program.get('complexes', '')}  "
                   'The binding energy of a complex is always given against the two constituents you choose on the '
                   'Complexes tab.']
@@ -569,6 +576,9 @@ class DefectImportWindow(DopedWindow):
         common.save_extract(extract_path, self.raw)
         paths.append(extract_path)
         self.recipe['extract_file'] = os.path.basename(extract_path)
+        neb_path = self._write_neb_extract(os.path.join(folder, f'{base}_neb_extract.json'))
+        if neb_path:
+            paths.append(neb_path)
         recipe_path = os.path.join(folder, f'{base}_{key}_recipe.json')
         common.save_recipe(recipe_path, self._recipe_to_save())
         paths.append(recipe_path)
@@ -582,6 +592,7 @@ class DefectImportWindow(DopedWindow):
         extract_path = os.path.splitext(path)[0] + '_extract.json'
         common.save_extract(extract_path, self.raw)
         self.recipe['extract_file'] = os.path.basename(extract_path)
+        self._write_neb_extract(os.path.splitext(path)[0] + '_neb_extract.json')
         common.save_recipe(path, self._recipe_to_save())
         return path
 

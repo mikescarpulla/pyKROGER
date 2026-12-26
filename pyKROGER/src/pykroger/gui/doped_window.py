@@ -19,13 +19,17 @@ on its tabs, for what doped does not give:
   3 Defects           KROGER names, which charge states to keep, merging of
                       doped groups, diffusion (D0, Em; doped computes no
                       migration barriers)
-  4 Sites             interstitial sites per primitive cell
-  5 Complexes         the two constituents of each complex (KROGER forms a
+  4 Migration (NEB)   Em from NEB results (atomate2 / emmet, pymatgen
+                      NEBAnalysis or a VASP NEB folder, pymatgen-analysis-
+                      diffusion MigrationGraph; pykroger.gui.migration_tab):
+                      each hop matched to a defect and charge state
+  5 Sites             interstitial sites per primitive cell
+  6 Complexes         the two constituents of each complex (KROGER forms a
                       complex A-B from A + B in rxns_generate) and its
                       binding energies against them; complexes doped did
                       not compute, from constituents and binding energies
-  6 Host material     band, carrier and lattice values for the material file
-  7 Check and save    build, compare with doped's concentrations, save
+  7 Host material     band, carrier and lattice values for the material file
+  8 Check and save    build, compare with doped's concentrations, save
 
 Every field says what kind of value it takes and shows an example; numbers
 and vectors use the MATLAB notation of the other KROGER windows
@@ -43,6 +47,7 @@ import numpy as np
 from ..doped_import import convert
 from ..doped_import.extract import load_extract, read_any, save_extract
 from ..io import save_defects
+from .migration_tab import MigrationTabMixin
 from .typed_fields import TypedField, value_text
 from .widgets import Window, tk_root, tooltip
 
@@ -50,7 +55,8 @@ QUESTIONS_TEXT = (
     'Does doped compute migration paths or barriers?  No.  doped writes linearly interpolated structures between two '
     'defect configurations (doped.utils.configurations: start paths for NEB and configuration-coordinate '
     'calculations), but the NEB runs and the barriers come from outside doped.  Give D0 and Em for each mobile defect '
-    'on the Defects tab; defects you leave at D0 = 0 are immobile.\n\n'
+    'on the Defects tab, or read Em from NEB results (atomate2, pymatgen, pymatgen-analysis-diffusion) on the '
+    'Migration tab; defects you leave at D0 = 0 are immobile.\n\n'
     'Does doped say which defects make up a complex?  No, not for doped\'s own files: doped 3.2 generates and parses '
     'point defects only (vacancies, substitutions, interstitials); complexes are on its development list.  A complex '
     'built with pymatgen\'s DefectComplex keeps its parts, and those are used.  Otherwise this window proposes the '
@@ -85,7 +91,7 @@ MATERIAL_FIELDS = (
 )
 
 
-class DopedWindow(Window):
+class DopedWindow(MigrationTabMixin, Window):
     """The doped to KROGER converter."""
 
     def __init__(self, path=None, master=None):
@@ -115,13 +121,14 @@ class DopedWindow(Window):
         self.notebook.pack(fill='both', expand=True, padx=4, pady=4)
         self.tabs = {}
         for key, title in (('start', '1 Start'), ('refs', '2 Reference energies'), ('defects', '3 Defects'),
-                           ('sites', '4 Sites'), ('complexes', '5 Complexes'), ('material', '6 Host material'),
-                           ('save', '7 Check and save')):
+                           ('migration', '4 Migration (NEB)'), ('sites', '5 Sites'), ('complexes', '6 Complexes'),
+                           ('material', '7 Host material'), ('save', '8 Check and save')):
             frame = ttk.Frame(self.notebook)
             self.notebook.add(frame, text=title)
             self.tabs[key] = frame
         self._build_start_tab()
         self._build_defects_tab()
+        self._build_migration_tab()
         self._build_complexes_tab()
         self._build_save_tab()
         if path:
@@ -158,6 +165,8 @@ class DopedWindow(Window):
         self.extract_path = path
         self.recipe = convert.default_recipe(self.extract, path)
         self.refresh()
+        if self.neb_extract is not None:
+            self.match_neb_again()
 
     def load_recipe(self, path):
         try:
@@ -178,6 +187,7 @@ class DopedWindow(Window):
             return
         self.extract = extract
         self.recipe = convert.sync_recipe(extract, recipe)
+        self._neb_files_for_recipe(path)
         self.refresh()
 
     def refresh(self):
@@ -190,6 +200,7 @@ class DopedWindow(Window):
         self._fill_sites()
         self._fill_complexes()
         self._fill_material()
+        self._fill_migration()
 
     # ------------------------------------------------------------------
     # 1 start
@@ -261,7 +272,8 @@ class DopedWindow(Window):
         mobile = [n for n, s in self.recipe['defects'].items() if np.any(np.asarray(s['D0_cm2_s'], dtype=float) > 0)]
         if not mobile:
             items.append(('defects', 'Diffusion: every defect is immobile (doped has no migration barriers; give D0 '
-                                     'and Em of the mobile ones)'))
+                                     'and Em of the mobile ones, or read Em from NEB results on the Migration tab)'))
+        items += self.migration_missing_items()
         return items
 
     def _go_to_need(self, _event=None):
@@ -793,7 +805,7 @@ class DopedWindow(Window):
         self.base_name = tk.StringVar(value='')
         tooltip(ttk.Entry(bar, textvariable=self.base_name, width=24),
                 'Files: <base>_defects.json (and .mat), <material name>.json, <base>_doped_recipe.json, '
-                '<base>_doped_extract.json').pack(side='left')
+                '<base>_doped_extract.json (and <base>_neb_extract.json with NEB hops)').pack(side='left')
         ttk.Button(bar, text='Save files', command=self.save_dialog).pack(side='left', padx=8)
         self.save_mat = tk.BooleanVar(value=True)
         ttk.Checkbutton(bar, text='also .mat', variable=self.save_mat).pack(side='left')
@@ -857,6 +869,9 @@ class DopedWindow(Window):
         save_extract(extract_path, self.extract)
         paths.append(extract_path)
         self.recipe['extract_file'] = os.path.basename(extract_path)
+        neb_path = self._write_neb_extract(os.path.join(folder, f'{base}_neb_extract.json'))
+        if neb_path:
+            paths.append(neb_path)
         recipe_path = os.path.join(folder, f'{base}_doped_recipe.json')
         convert.save_recipe(recipe_path, self.recipe)
         paths.append(recipe_path)
@@ -877,6 +892,7 @@ class DopedWindow(Window):
         extract_path = os.path.splitext(path)[0] + '_extract.json'
         save_extract(extract_path, self.extract)
         self.recipe['extract_file'] = os.path.basename(extract_path)
+        self._write_neb_extract(os.path.splitext(path)[0] + '_neb_extract.json')
         convert.save_recipe(path, self.recipe)
         return path
 

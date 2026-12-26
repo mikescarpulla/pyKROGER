@@ -290,6 +290,21 @@ None of these programs computes migration barriers; pymatgen-analysis-defects
 record complex constituents.  `python -m pykroger.defect_import recipe.json`
 rebuilds the files.  See docs/guide/defect_program_import.rst.
 
+## Migration barriers from NEB results
+
+```
+python -m pykroger.neb_import neb_output.json --host CdTe    # lists the hops of NEB files
+```
+
+Every converter window (doped, DASP, the other programs) has a Migration (NEB) tab that reads NEB results:
+atomate2 / emmet `NebResult` (ASE and machine-learned-potential NEB), `NebTaskDoc` (VASP NEB) and
+`NebPathwayResult` (ApproxNEB), pymatgen `NEBAnalysis` (JSON, or a VASP NEB folder with pymatgen installed) and
+pymatgen-analysis-diffusion `MigrationGraph` hops with barriers added to them.  No tool records which defect or
+charge state a hop is for, so the moving atom, the element changes (supercell composition minus whole host formula
+units) and the structure charge are worked out from the images; a hop that matches one defect and one kept charge
+state fills that charge state's Em, and the others are listed for you to assign.  D0 stays on the Defects tab.  See
+docs/guide/neb_import.rst.
+
 ## Examples and tests
 
 `examples/` holds Python versions of the KROGER examples (`E01_...py`,
